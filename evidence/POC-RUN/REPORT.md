@@ -1,10 +1,10 @@
 # ผลรัน POC ในเครื่อง
 
-- เวลา: 2026-12-08T06:43:30+00:00 · commit `70b31ad` (มีงานยังไม่ commit)
+- เวลา: 2026-12-08T06:50:02+00:00 · commit `ebe00f3` (มีงานยังไม่ commit)
 - สภาพแวดล้อม: Windows 11, Python 3.12.10
 - คำสั่ง: `.venv/Scripts/python.exe scripts/run_poc.py` · ค่าใช้จ่าย 0 (ไม่เรียก API)
-- เทสต์ทั้งหมด: 334/334 ผ่าน
-- รายการตรวจ: PASS 42, FAIL 0, BLOCKED 15, NOT_RUN 11
+- เทสต์ทั้งหมด: 336/336 ผ่าน
+- รายการตรวจ: PASS 45, FAIL 0, BLOCKED 16, NOT_RUN 9
 - PASS หมายถึงผ่านเฉพาะขอบเขตของการตรวจนั้น ข้อมูลในเทสต์เป็นข้อมูลสมมติ
 - สถานะใน `ssot/poc.yaml` ยังไม่เปลี่ยน
 
@@ -22,10 +22,10 @@
 | P09 Budget and privacy | BLOCKED | 3/4 |
 | P10 40 UC release evaluation | BLOCKED | 1/2 |
 | P11 PDF evidence fidelity | BLOCKED | 1/2 |
-| P12 Reliability, security, load | NOT_RUN | 1/2 |
+| P12 Reliability, security, load | BLOCKED | 3/4 |
 | P13 Backup, recovery, handover | BLOCKED | 1/2 |
 | P14 Portability | BLOCKED | 7/10 |
-| P15 Orchestrator | BLOCKED | 7/11 |
+| P15 Orchestrator | BLOCKED | 8/11 |
 | P16 Central configuration | BLOCKED | 8/12 |
 | P17 Resource management | NOT_RUN | 0/1 |
 
@@ -111,7 +111,9 @@
 | การตรวจ | ผล | หลักฐาน/เหตุผล |
 |---|---|---|
 | auth, isolation, secret scan, recovery | PASS | 7/7 กรณี |
-| 10k/100k volume, bursts, OCI loss, D1 quota | NOT_RUN | ยังไม่ได้ทำ load test |
+| 10,000 requests from 8 senders, one engine turn at a time, no AI | PASS | ผิดพลาด 0/10000, 88 คำขอ/วินาที, p50 92 ms, p95 103 ms, สูงสุด 173 ms |
+| simultaneous messages of one user | PASS | 1/1 กรณี |
+| 100k volume, OCI loss, D1 quota, security test | BLOCKED | ต้องมีทรัพยากรจริงและการอนุมัติ |
 
 ### P13 Backup, recovery, handover
 | การตรวจ | ผล | หลักฐาน/เหตุผล |
@@ -130,7 +132,7 @@
 | PT-06 preserve conversation state | PASS | 1/1 กรณี |
 | PT-07 switch DB backend | BLOCKED | ยังไม่อนุมัติสร้าง D1 |
 | PT-08 40 UC on alternate runtime | NOT_RUN | ยังไม่ได้รันบน Workers |
-| PT-09 rebuild from Git (tests on a fresh clone) | PASS | 334 passed in 10.70s |
+| PT-09 rebuild from Git (tests on a fresh clone) | PASS | 336 passed in 11.66s |
 | PT-10 failed migration rolls back | PASS | 1/1 กรณี |
 
 ### P15 Orchestrator
@@ -144,7 +146,7 @@
 | ORC-P-06 concurrent budget | PASS | 1/1 กรณี |
 | ORC-P-07 duplicate event | PASS | 1/1 กรณี |
 | ORC-P-08 recover interrupted work | PASS | 2/2 กรณี |
-| ORC-P-09 trace correlation | NOT_RUN | ยังไม่มีรหัสติดตามคำขอในระบบ |
+| ORC-P-09 trace correlation (one process) | PASS | 1/1 กรณี |
 | ORC-P-10 alternate host | NOT_RUN | ยังไม่ได้รันบนเครื่องอื่น |
 | ORC-P-11 replay 40 UC | PASS | 40/40 กรณี |
 
