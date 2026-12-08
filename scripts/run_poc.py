@@ -290,8 +290,9 @@ def check_billing() -> tuple[str, str]:
     except Exception as error:
         return NOT_RUN, f"อ่านยอดจากผู้ให้บริการไม่ได้ ({type(error).__name__})"
     ours = budget_ledger(Database(ROOT / "data" / "state" / "p6ri.db"), BangkokClock()).used()
-    note = f"ผู้ให้บริการ {billed:.4f} USD, บัญชีเรา {ours:.4f} USD, ต่าง {billed - ours:.4f} (บัญชีเริ่มนับหลังใช้ไปแล้วราว 0.027 ดู evidence/POC-QA/COMPLIANCE_D01_D04.md; "
-            "ยังไม่ได้เทียบส่วนที่เพิ่มก่อนและหลังเรียกใช้จริง)"
+    note = (f"ผู้ให้บริการ {billed:.4f} USD, บัญชีเรา {ours:.4f} USD, ต่าง {billed - ours:.4f} "
+            "(บัญชีเริ่มนับหลังใช้ไปแล้วราว 0.027 ดู evidence/POC-QA/COMPLIANCE_D01_D04.md; "
+            "ยังไม่ได้เทียบส่วนที่เพิ่มก่อนและหลังเรียกใช้จริง)")
     return (PASS if billed - ours <= 0.001 else FAIL), note
 
 
