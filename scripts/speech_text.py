@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from typing import NamedTuple
 
 _DIGITS = ("ศูนย์", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า")
 _PLACES = ("", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน")
@@ -28,7 +29,7 @@ READINGS = json.loads(
 CHUNK_CHARACTERS = 220
 
 
-# A voice runs letter names together ("กอบอขอ"), so each one is synthesised on its own.
+# The voice model cannot say letter names reliably ("กอ บอ ขอ"): a person records them.
 _LETTER = "\u2063"  # invisible mark around a letter name
 LETTER_PAUSE, EDGE_PAUSE, PHRASE_PAUSE = 0.06, 0.1, 0.25
 
@@ -89,19 +90,29 @@ def speech_text(written: str) -> str:
     return _prepare(written).replace(_LETTER, "")
 
 
-def speech_parts(written: str) -> list[tuple[str, float]]:
-    """What to synthesise one piece at a time, each with the pause that follows it."""
-    pieces = re.split(f"{_LETTER}([^{_LETTER} ]+){_LETTER}", _prepare(written))
-    parts: list[tuple[str, float]] = []
+class Part(NamedTuple):
+    text: str
+    pause: float  # silence after it, in seconds
+    letters: bool = False  # letter names: use a recording, the voice cannot say them well
+
+
+def clip_name(part: Part) -> str:
+    """File name (without extension) of the recording for a run of letter names."""
+    return part.text.replace(" ", "")
+
+
+def speech_parts(written: str) -> list[Part]:
+    """What to produce one piece at a time."""
+    run = f"((?:{_LETTER}[^{_LETTER} ]+{_LETTER} ?)+)"
+    pieces = re.split(run, _prepare(written))
+    parts: list[Part] = []
     for number, piece in enumerate(pieces):
-        if number % 2:  # a letter name
-            parts.append((piece, LETTER_PAUSE))
+        after = EDGE_PAUSE if number + 1 < len(pieces) else PHRASE_PAUSE
+        if number % 2:
+            parts.append(Part(" ".join(piece.replace(_LETTER, "").split()), after, True))
         elif piece.strip():
-            if parts and parts[-1][1] == LETTER_PAUSE:
-                parts[-1] = (parts[-1][0], EDGE_PAUSE)
             texts = chunks(piece)
-            after = EDGE_PAUSE if number + 1 < len(pieces) else PHRASE_PAUSE
-            parts += [(t, PHRASE_PAUSE) for t in texts[:-1]] + [(texts[-1], after)]
+            parts += [Part(t, PHRASE_PAUSE) for t in texts[:-1]] + [Part(texts[-1], after)]
     return parts
 
 

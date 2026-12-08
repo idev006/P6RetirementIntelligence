@@ -19,6 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 HOME = ROOT / "data" / "voice"
 OUT = HOME / "out"
+# Recordings of letter names by a person (a voice is personal data: never in Git).
+CLIPS = Path(os.environ.get("P6RI_VOICE_CLIPS", HOME / "clips"))
 # Keep model downloads and caches inside the ignored data folder; send no usage reports.
 os.environ.setdefault("HF_HOME", str(HOME / "hf"))
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
@@ -45,6 +47,7 @@ SENTENCES = {
                 "ผู้ที่ไม่สะดวกมาด้วยตนเองอาจมอบอำนาจให้ผู้อื่นดำเนินการแทนได้"),
 }
 RATE = 24_000
+SPEECH_LEVEL = 0.08  # average strength of the synthetic voice before loudness filtering
 LOUDNESS = "loudnorm=I=-16:TP=-1.5:LRA=11"  # clear on a phone speaker
 VOICES = {
     "paradee-small": ("makham_paradee", {}),
@@ -53,13 +56,31 @@ VOICES = {
 }
 
 
+def recording(name: str, level: float):
+    """A person's clip: silence trimmed, loudness matched to the synthetic voice."""
+    import numpy
+
+    found = sorted(CLIPS.glob(f"{name}.*"))
+    if not found:
+        return None
+    trim = "silenceremove=start_periods=1:start_threshold=-45dB,areverse"
+    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(found[0]), "-af", f"{trim},{trim}",
+                          "-f", "f32le", "-ac", "1", "-ar", str(RATE), "-"],
+                         capture_output=True, check=True).stdout
+    audio = numpy.frombuffer(raw, dtype=numpy.float32)
+    if not len(audio):
+        raise SystemExit(f"{found[0].name}: no sound in the recording")
+    loudness = float(numpy.sqrt(numpy.mean(audio**2)))
+    return numpy.clip(audio * (level / max(loudness, 1e-6)), -0.99, 0.99)
+
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     import numpy
     import soundfile
     from pythaitts import TTS, preprocess_text
     from pythaitts.pretrained.makham import MakHamTTS
-    from speech_text import Unspeakable, negation_kept, speech_parts, speech_text
+    from speech_text import Unspeakable, clip_name, negation_kept, speech_parts, speech_text
 
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
@@ -73,6 +94,7 @@ def main() -> int:
     results = {"read_as": spoken, "library_would_read": {k: preprocess_text(v) for k, v in SENTENCES.items()},
                "voices": {}}
     engines: dict[str, object] = {}
+    missing: set[str] = set()
     for voice, (model, options) in VOICES.items():
         started = time.perf_counter()
         engine = engines.get(model) or engines.setdefault(model, TTS(pretrained=model))
@@ -82,9 +104,15 @@ def main() -> int:
             wav, m4a = OUT / f"{voice}-{name}.wav", OUT / f"{voice}-{name}.m4a"
             started = time.perf_counter()
             pieces = []
-            for part, pause in speech_parts(text):
-                pieces += [engine.tts(part, return_type="waveform", **options),
-                           numpy.zeros(int(RATE * pause), dtype="float32")]
+            for part in speech_parts(text):
+                audio = None
+                if part.letters:
+                    audio = recording(clip_name(part), SPEECH_LEVEL)
+                    if audio is None:
+                        missing.add(clip_name(part))
+                if audio is None:
+                    audio = engine.tts(part.text, return_type="waveform", **options)
+                pieces += [audio, numpy.zeros(int(RATE * part.pause), dtype="float32")]
             soundfile.write(wav, numpy.concatenate(pieces[:-1]), RATE)
             seconds = time.perf_counter() - started
             audio, rate = soundfile.read(wav)
@@ -106,6 +134,9 @@ def main() -> int:
         print(f"{voice}: load {load_seconds:.1f}s, {audio_total:.0f}s of audio in {synth_total:.1f}s, "
               f"{sum(f['m4a_bytes'] for f in files) / 1024:.0f} KB, "
               f"{sum(f['characters'] for f in files) / audio_total:.1f} characters per second")
+    if missing:
+        print("NOT RELIABLE, no recording yet (synthetic voice used):", ", ".join(sorted(missing)))
+    results["missing_recordings"] = sorted(missing)
     (OUT / "results.json").write_text(json.dumps(results, ensure_ascii=False, indent=1),
                                       encoding="utf-8")
     print(*(f"{k}: {v}" for k, v in results["read_as"].items()), sep="\n")
