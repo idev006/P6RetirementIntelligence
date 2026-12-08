@@ -81,9 +81,11 @@ class LineBot:
         delivered = False
         try:
             if message.user_key in self._testers:
-                result = self._gateway.chat(message.user_key, message.text)
+                result = self._gateway.chat(message.user_key, message.text,
+                                            request_id=message.event_id)
                 texts = messages(result, self._gateway.theme())
-                log.info("answered kind=%s code=%s", result["kind"], result["code"])
+                log.info("answered request=%s kind=%s code=%s", result["request_id"],
+                         result["kind"], result["code"])
             else:
                 texts = [CLOSED]
                 log.info("message from an unlisted user")

@@ -21,6 +21,7 @@ class Command:
     payload: Mapping[str, str] = field(default_factory=dict)
     role: str = ""  # set by a trusted entry point only, never from user input
     config: Mapping = field(default_factory=dict)  # one version, pinned by the CoreEngine
+    request_id: str = ""  # correlates logs of one request; never user data
 
 
 @dataclass(frozen=True)

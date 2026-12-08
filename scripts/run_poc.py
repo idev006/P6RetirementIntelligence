@@ -15,6 +15,7 @@ import platform
 import subprocess
 import sys
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
@@ -85,7 +86,8 @@ PLAN: dict[str, list[tuple[str, tuple]]] = {
         ("page numbers, scanned or garbled files", blocked("ต้องให้ผู้เชี่ยวชาญตรวจกับหน้าต้นฉบับ"))],
     "P12 Reliability, security, load": [
         ("auth, isolation, secret scan, recovery", t("check_secrets:detects;theme:role_cannot_be_claimed_in_payload_or_chat;durable:unanswered_messages_are_recovered_or_expired,concurrent_session_write_is_detected")),
-        ("10k/100k volume, bursts, OCI loss, D1 quota", todo("ยังไม่ได้ทำ load test"))],
+        ("10,000 requests, 8 at a time, on this computer", ("real", "load")),
+        ("100k volume, OCI loss, D1 quota, security test", blocked("ต้องมีทรัพยากรจริงและการอนุมัติ"))],
     "P13 Backup, recovery, handover": [
         ("local backup, restore elsewhere, release rollback", t("poc_gaps:backup_restores_to_a_new_place_with_the_same_answers;knowledge_db:new_draft_does_not_change_what_users_see_and_rollback_restores")),
         ("D1/R2 restore, rebuild OCI, operator walkthrough", blocked("ยังไม่มีทรัพยากรและผู้ดูแล"))],
@@ -109,7 +111,7 @@ PLAN: dict[str, list[tuple[str, tuple]]] = {
         ("ORC-P-06 concurrent budget", t("budget:parallel_reservations_never_exceed_the_limit")),
         ("ORC-P-07 duplicate event", t("line_bot:redelivery_is_answered_once")),
         ("ORC-P-08 recover interrupted work", t("durable:unanswered_messages_are_recovered_or_expired,uncertain_delivery_is_not_resent")),
-        ("ORC-P-09 trace correlation", todo("ยังไม่มีรหัสติดตามคำขอในระบบ")),
+        ("ORC-P-09 trace correlation (one process)", t("poc_gaps:one_request_id_follows_the_request_and_logs_hold_no_user_text")),
         ("ORC-P-10 alternate host", todo("ยังไม่ได้รันบนเครื่องอื่น")),
         ("ORC-P-11 replay 40 UC", t("use_cases:use_case"))],
     "P16 Central configuration": [
@@ -188,7 +190,40 @@ def check_clone() -> tuple[str, str]:
     return (PASS if done.returncode == 0 else FAIL), summary
 
 
-REAL = {"exact_text": check_exact_text, "sha256": check_sha256, "clone": check_clone}
+def check_load() -> tuple[str, str]:
+    """Local capacity only: real knowledge database, durable sessions, no network, no AI."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from p6ri.adapters.sqlite_store import Database, SqliteSessions
+    from p6ri.composition import KNOWLEDGE_FILE, BangkokClock, build_gateway, open_knowledge
+
+    if not (ROOT / KNOWLEDGE_FILE).is_file():
+        return NOT_RUN, "ไม่มีฐานความรู้ในเครื่องนี้"
+    questions = json.loads((ROOT / "docs/project/poc_questions.json").read_text(encoding="utf-8"))
+    texts = [c["q"] for c in questions["dev"]]
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        sessions = SqliteSessions(Database(Path(folder) / "load.db"), BangkokClock())
+        gateway = build_gateway(open_knowledge(str(ROOT / KNOWLEDGE_FILE), preview=True),
+                                preview=True, sessions=sessions)
+
+        def one(number: int) -> tuple[bool, float]:
+            started = time.perf_counter()
+            reply = gateway.chat(f"load-{number % 500}", texts[number % len(texts)])
+            return reply["kind"] != "error", (time.perf_counter() - started) * 1000
+
+        began = time.perf_counter()
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            done = list(pool.map(one, range(10_000)))
+        seconds = time.perf_counter() - began
+    errors = sum(not ok for ok, _ in done)
+    times = sorted(ms for _, ms in done)
+    note = (f"ผิดพลาด {errors}/10000, {10_000 / seconds:.0f} คำขอ/วินาที, "
+            f"p50 {times[5000]:.0f} ms, p95 {times[9500]:.0f} ms, สูงสุด {times[-1]:.0f} ms")
+    return (PASS if errors == 0 else FAIL), note
+
+
+REAL = {"exact_text": check_exact_text, "sha256": check_sha256, "clone": check_clone,
+        "load": check_load}
 
 
 def overall(statuses: list[str]) -> str:

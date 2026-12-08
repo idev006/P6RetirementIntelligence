@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 
@@ -29,11 +30,17 @@ class CoreEngine:
         engine = self._routes.get(command.name)
         if engine is None:
             return Reply(Kind.ERROR, code="unknown_command")
+        started = time.perf_counter()
         try:
             if self._settings:  # pin one configuration version for the whole request
                 command = replace(command, config=self._settings()[1])
-            return engine.handle(command)
+            reply = engine.handle(command)
+            log.info("request=%s command=%s kind=%s code=%s ms=%d", command.request_id,
+                     command.name, reply.kind.value, reply.code,
+                     (time.perf_counter() - started) * 1000)
+            return reply
         except Exception as exc:
             # Log the type only: messages may contain personal data.
-            log.error("engine %s failed: %s", engine.name, type(exc).__name__)
+            log.error("request=%s engine %s failed: %s", command.request_id, engine.name,
+                      type(exc).__name__)
             return Reply(Kind.ERROR, code="engine_failure")

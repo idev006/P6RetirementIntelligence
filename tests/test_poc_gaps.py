@@ -85,6 +85,15 @@ def test_long_dialogue_keeps_facts_and_what_ai_receives_does_not_grow(base, turn
     assert answers(gateway.chat("other", QUESTION)) == []  # another user is not affected
 
 
+def test_one_request_id_follows_the_request_and_logs_hold_no_user_text(base, caplog):  # noqa: F811
+    caplog.set_level("INFO")
+    gateway = conversation(base, InMemorySessions())
+    assert gateway.chat("user-key", "ข้อความลับของผู้ใช้", request_id="event-1")["request_id"] == "event-1"
+    assert gateway.chat("user-key", "อีกข้อความ")["request_id"] not in ("", "event-1")
+    assert "request=event-1 command=chat" in caplog.text
+    assert "ข้อความลับ" not in caplog.text and "user-key" not in caplog.text
+
+
 def test_changing_the_model_mid_dialogue_loses_nothing(base):  # noqa: F811
     base.release([("A", approve(base, conditions=(MEMBER,)))], "หัวหน้า")
     sessions = InMemorySessions()
