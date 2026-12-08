@@ -26,6 +26,8 @@ class Policy:
     min_score: float = 0.30
     margin: float = 0.05
     max_options: int = 3
+    # Below this similarity a question is not worth offering when nothing was chosen.
+    min_offer: float = 0.20
     # Compound terms that name a different right than their shorter parts. A question
     # that mentions one may only be answered by an FAQ whose question mentions it too.
     key_terms: tuple[str, ...] = ("บำเหน็จดำรงชีพ", "บำเหน็จตกทอด", "เงินช่วยพิเศษ")
@@ -102,7 +104,9 @@ class AskPipeline:
         if choice == NONE:
             return stop(Kind.ABSTAIN, "no_match", "ยังไม่มีคำตอบที่ตรงกับคำถามนี้")
         if choice == UNCLEAR:
-            close = relevant[: policy.max_options]
+            close = [c for c in relevant if c.score >= policy.min_offer][: policy.max_options]
+            if not close:  # saying "not yet" beats asking the user to pick unrelated questions
+                return stop(Kind.ABSTAIN, "no_match", "ยังไม่มีคำตอบที่ตรงกับคำถามนี้", found[:1])
             options = "\n".join(f"{i}) {c.question}" for i, c in enumerate(close, 1))
             return stop(Kind.CLARIFY, "ambiguous", f"หมายถึงข้อใด\n{options}", close)
         if choice:
