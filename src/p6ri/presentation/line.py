@@ -73,7 +73,8 @@ def with_audio(built: list[dict], base_url: str, clip: dict) -> list[dict]:
 class LineBot:
     def __init__(self, webhook: LineWebhook, gateway: Gateway,
                  reply: Callable[[str, list[str]], None], tester_ids: Iterable[str],
-                 inbox=None, outbox=None, audio_url: str = "", identities=None) -> None:
+                 inbox=None, outbox=None, audio_url: str = "", identities=None,
+                 guests=None) -> None:
         self._webhook = webhook
         self._gateway = gateway
         self._reply = reply
@@ -82,6 +83,7 @@ class LineBot:
         self._inbox = inbox  # durable stores; None keeps everything in memory
         self._outbox = outbox
         self._testers = {webhook.pseudonym(user_id) for user_id in tester_ids}
+        self._guests = guests  # people let in by an invitation code
 
     def receive(self, body: bytes, signature: str):
         """Fast path: verify and store. Returns (HTTP status, messages to process)."""
@@ -110,14 +112,28 @@ class LineBot:
         elif answer == "no":
             self._identities.withdraw(user_key)
 
+    def _admit(self, user_key: str, text: str) -> str | None:
+        """The text to answer, or None for someone not let in. A code is never passed on."""
+        if user_key in self._testers:
+            return text
+        if self._guests is None:
+            return None
+        if self._guests.admitted(user_key):
+            return text
+        if self._guests.redeem(text, user_key):
+            log.info("a new user was let in by an invitation code")
+            return "สวัสดี"
+        return None
+
     def process(self, message) -> None:
         """Handle each event once: the outbox is claimed before anything is sent."""
         if self._outbox and not self._outbox.begin(message.event_id):
             return
         delivered = False
         try:
-            if message.user_key in self._testers:
-                result = self._gateway.chat(message.user_key, message.text,
+            text = self._admit(message.user_key, message.text)
+            if text is not None:
+                result = self._gateway.chat(message.user_key, text,
                                             request_id=message.event_id)
                 texts = messages(result, self._gateway.theme())
                 texts = self._add_audio(result, texts)

@@ -8,6 +8,8 @@ from datetime import date
 
 import pytest
 
+from p6ri.adapters.sqlite_store import Database, SqliteGuests
+from p6ri.domain.messages import InboundMessage
 from p6ri.adapters.line_api import LineClient, LineConfig
 from p6ri.adapters.memory import FixedClock
 from p6ri.composition import build_gateway, build_line_bot
@@ -102,3 +104,26 @@ def test_reply_request_shape():
     method, url, headers, body = seen[0]
     assert (method, url) == ("POST", "https://api.line.me/v2/bot/message/reply")
     assert json.loads(body)["messages"][1] == {"type": "text", "text": "สอง"}
+
+
+def test_an_invitation_code_lets_one_new_person_in_and_is_never_passed_on(tmp_path):
+    sent: list = []
+    database = Database(tmp_path / "state.db")
+    guests = SqliteGuests(database)
+    bot = build_line_bot(tmp_path, build_gateway(clock=FixedClock(date(2026, 12, 8))), CONFIG,
+                         lambda token, texts: sent.append(texts), database=database)
+
+    def say(text, user, number):
+        message = InboundMessage(f"i{number}", bot._webhook.pseudonym(user), 1, False, text, "t")
+        bot.process(message)
+        return str(sent[-1])
+
+    first, second = "U" + "2" * 32, "U" + "3" * 32
+    guests.invite("P6-abc123")
+    assert CLOSED in say("สวัสดี", first, 1) and CLOSED in say("P6-WRONG", first, 2)
+    assert CLOSED not in say(" p6-ABC123 ", first, 3) and "p6" not in str(sent[-1]).lower()
+    assert CLOSED not in say("การจองห้องประชุมตัวอย่างทำอย่างไร", first, 4)
+    assert CLOSED in say("P6-ABC123", second, 5)  # used up
+    assert guests.count() == 1 and guests.revoke() == 1
+    assert CLOSED in say("สวัสดี", first, 6)
+

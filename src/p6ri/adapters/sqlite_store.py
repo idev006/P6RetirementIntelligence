@@ -6,6 +6,7 @@ processes cannot interleave a read with its write.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import sqlite3
@@ -41,6 +42,8 @@ CREATE TABLE IF NOT EXISTS questions(id INTEGER PRIMARY KEY, day TEXT NOT NULL,
   user_key TEXT NOT NULL DEFAULT '', at TEXT NOT NULL DEFAULT '', reply TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS identities(user_key TEXT PRIMARY KEY, line_user_id TEXT NOT NULL,
   consented_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS invites(code_hash TEXT PRIMARY KEY, uses_left INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS guests(user_key TEXT PRIMARY KEY, added REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS budget(id TEXT PRIMARY KEY, month TEXT NOT NULL, usd REAL NOT NULL,
   settled INTEGER NOT NULL);
 """
@@ -140,6 +143,43 @@ class SqliteOutbox:
         with self._db.transaction() as c:
             row = c.execute("SELECT status FROM outbox WHERE event_id=?", (event_id,)).fetchone()
         return row[0] if row else ""
+
+
+class SqliteGuests:
+    """People let in by an invitation code. Only hashes of codes and pseudonyms are kept."""
+
+    def __init__(self, database: Database) -> None:
+        self._db = database
+
+    @staticmethod
+    def _hash(code: str) -> str:
+        return hashlib.sha256(code.strip().upper().encode("utf-8")).hexdigest()
+
+    def invite(self, code: str, uses: int = 1) -> None:
+        with self._db.transaction() as c:
+            c.execute("INSERT OR REPLACE INTO invites VALUES(?,?)", (self._hash(code), uses))
+
+    def redeem(self, code: str, user_key: str) -> bool:
+        with self._db.transaction() as c:
+            used = c.execute("UPDATE invites SET uses_left=uses_left-1 WHERE code_hash=? AND uses_left>0",
+                             (self._hash(code),)).rowcount
+            if used:
+                c.execute("INSERT OR IGNORE INTO guests VALUES(?,?)", (user_key, time.time()))
+        return bool(used)
+
+    def admitted(self, user_key: str) -> bool:
+        with self._db.transaction() as c:
+            return c.execute("SELECT 1 FROM guests WHERE user_key=?", (user_key,)).fetchone() is not None
+
+    def count(self) -> int:
+        with self._db.transaction() as c:
+            return c.execute("SELECT COUNT(*) FROM guests").fetchone()[0]
+
+    def revoke(self) -> int:
+        """Forget every open code and everyone let in by a code."""
+        with self._db.transaction() as c:
+            c.execute("DELETE FROM invites")
+            return c.execute("DELETE FROM guests").rowcount
 
 
 class StaleSession(RuntimeError):

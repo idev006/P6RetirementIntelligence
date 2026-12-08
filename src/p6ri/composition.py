@@ -27,7 +27,8 @@ from p6ri.adapters.poc_file import PocFileRepository
 from p6ri.adapters.resource_collectors import (AiSpend, Backups, Host, NotConnected, Stores,
                                                VoiceModels)
 from p6ri.adapters.settings import load_settings
-from p6ri.adapters.sqlite_store import (Database, SqliteBudgetLedger, SqliteGaps, SqliteInbox,
+from p6ri.adapters.sqlite_store import (Database, SqliteBudgetLedger, SqliteGaps, SqliteGuests,
+                                        SqliteInbox,
                                         SqliteOutbox, SqliteQuestions,
                                         SqliteSessions)
 from p6ri.application.config_service import ConfigService
@@ -135,7 +136,8 @@ def build_line_bot(root: Path, gateway: Gateway, config=None, reply=None,
     webhook = LineWebhook(config.channel_secret.encode(), key, inbox)
     return LineBot(webhook, gateway, reply or LineClient(config.access_token).reply,
                    config.tester_ids, inbox if database else None,
-                   SqliteOutbox(database) if database else None, audio_url, identities)
+                   SqliteOutbox(database) if database else None, audio_url, identities,
+                   SqliteGuests(database) if database else None)
 
 
 def pseudonym_key(root: Path) -> bytes:
