@@ -24,3 +24,4 @@ class Session:
     updated: date | None = None
     version: int = 0  # set by durable stores to detect concurrent writes
     muted: bool = False  # the user asked for text only
+    noticed: bool = False  # told that messages are recorded

@@ -6,8 +6,8 @@ Every reply carries text or approved answers; nothing here composes legal conten
 
 from __future__ import annotations
 
-import hashlib
 import re
+import secrets
 import threading
 from dataclasses import dataclass, replace
 
@@ -79,6 +79,9 @@ class ConversationEngine:
                  sessions: SessionStore, clock: Clock, gaps: GapLog, contact: str,
                  questions: QuestionLog | None = None) -> None:
         self._questions = questions
+        # Groups the messages of one conversation. Kept in memory only, so that nothing on disk
+        # links a stored question to a user.
+        self._conversations: dict[str, str] = {}
         self._ask = ask
         self._answer = answer
         self._sessions = sessions
@@ -108,11 +111,13 @@ class ConversationEngine:
         that carried personal numbers; the conversation key changes every day."""
         text = command.payload.get("q", "").strip()
         if (not self._questions or not command.config.get("questions.keep", True) or not text
-                or reply.code in ("personal_data", "invalid_question")):
+                or reply.code in ("personal_data", "invalid_question")
+                or "notice" in reply.data):  # typed before the user was told: not kept
             return
-        seed = f"{command.payload.get('user', '')}|{self._clock.today().isoformat()}"
+        user = command.payload.get("user", "")
+        conversation = self._conversations.setdefault(user, secrets.token_hex(4))
         self._questions.record(
-            hashlib.sha256(seed.encode("utf-8")).hexdigest()[:8], _DIGITS.sub("[ตัวเลข]", text),
+            conversation, _DIGITS.sub("[ตัวเลข]", text),
             reply.code, ",".join(a.faq_id for a in reply.answers),
             command.config.get("questions.retention_days", 90))
 
@@ -134,20 +139,28 @@ class ConversationEngine:
             session = Session(version=session.version)
         if normalize(question) in _RESET:
             self._sessions.delete(user)
+            self._conversations.pop(user, None)
             return replace(say(Kind.INFO, "reset"), choices=self._topic_buttons())
 
+        notice = {}
+        if self._questions and command.config.get("questions.keep", True) and not session.noticed:
+            days = command.config.get("questions.retention_days", 90)
+            notice = {"notice": command.config.get("questions.notice", "").replace("{days}", str(days))}
+            session = replace(session, noticed=True)
+            self._conversations.pop(user, None)
         if normalize(question) in (_MUTE, _UNMUTE):
             muted = normalize(question) == _MUTE
             self._sessions.save(user, replace(session, muted=muted, updated=today))
             reply = say(Kind.INFO, "voice_off" if muted else "voice_on")
             buttons = (Choice(_UNMUTE, _UNMUTE),) if muted else ()
             return replace(reply, choices=buttons + self._topic_buttons(),
-                           data={"muted": "1"} if muted else {})
+                           data={**notice, **({"muted": "1"} if muted else {})})
 
         turn = self._pending(question, session) or self._route(question, session)
         self._sessions.save(user, replace(turn.session, updated=today))
         reply = replace(turn.reply, choices=turn.reply.choices or self._choices(turn.reply))
-        return replace(reply, data={**reply.data, "muted": "1"}) if session.muted else reply
+        muted = {"muted": "1"} if session.muted else {}
+        return replace(reply, data={**reply.data, **notice, **muted})
 
     def _choices(self, reply: Reply) -> tuple[Choice, ...]:
         """What the user can tap next, matching what _pending understands when typed."""

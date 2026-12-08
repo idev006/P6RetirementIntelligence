@@ -27,7 +27,7 @@ from p6ri.adapters.audio_catalog import AudioCatalog  # noqa: E402
 from p6ri.adapters.config_store import SqliteConfigStore  # noqa: E402
 from p6ri.adapters.knowledge_db import KnowledgeBase, KnowledgeRepository  # noqa: E402
 from p6ri.adapters.line_api import LineClient, LineConfig, load_line_config  # noqa: E402
-from p6ri.adapters.sqlite_store import Database, SqliteSessions  # noqa: E402
+from p6ri.adapters.sqlite_store import Database, SqliteQuestions, SqliteSessions  # noqa: E402
 from p6ri.composition import (AUDIO_FOLDER, DATABASE_FILE, KNOWLEDGE_FILE, BangkokClock,  # noqa: E402
                               build_gateway, build_line_bot)
 from p6ri.gateway.line import signature_of  # noqa: E402
@@ -72,7 +72,8 @@ class Reply:
 class Phone:
     def __init__(self, folder: Path, catalog: AudioCatalog, repository) -> None:
         self.sent: list = []
-        gateway = build_gateway(repository, preview=True, audio=catalog,
+        self.questions = SqliteQuestions(Database(folder / "q.db"), BangkokClock())
+        gateway = build_gateway(repository, preview=True, audio=catalog, questions=self.questions,
                                 config_store=SqliteConfigStore(Database(ROOT / DATABASE_FILE)),
                                 sessions=SqliteSessions(Database(folder / "s.db"), BangkokClock()))
         bot = build_line_bot(folder, gateway, LineConfig(SECRET, "unused", (TESTER,)),
@@ -145,8 +146,12 @@ def run(validate: bool) -> tuple[list[tuple[str, str, bool]], int]:
         check("ทักทาย", "ตอบพร้อมปุ่มหัวข้อ", greeting.status == 200 and len(greeting.buttons) >= 3)
         check("เสียง", "คำทักทายมีเสียงที่ดึงได้", greeting.audio and len(phone.fetch(greeting.audio[0])) > 1000)
 
+        check("ความเป็นส่วนตัว", "ข้อความแรกแจ้งการบันทึก และยังไม่บันทึก",
+              "จะบันทึกข้อความ" in greeting.text and phone.questions.rows() == [])
         question = "รับราชการกี่ปีจึงมีสิทธิได้บำนาญ"
         asked = say(question)
+        check("ความเป็นส่วนตัว", "ไม่แจ้งซ้ำ และบันทึกหลังแจ้งแล้ว",
+              "จะบันทึกข้อความ" not in asked.text and [r[2] for r in phone.questions.rows()] == [question])
         check("บริบท", "ถามกลับเรื่องสมาชิก มีปุ่มเป็น/ไม่เป็น", {"เป็น", "ไม่เป็น"} <= set(asked.buttons))
         check("เสียง", "คำถามกลับมีเสียง", asked.audio)
         answered = say("เป็น")
