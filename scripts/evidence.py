@@ -32,6 +32,9 @@ MEMBER = Condition("gpf_member", ("yes",), "ท่านเป็นสมาช
 # words copied out are the document's own, with those glyphs repaired.
 _IGNORED = re.compile(r"\[\d+\]|[\s\uf000-\uf8ff]+")
 # Some files lose the vowel ำ completely; such words cannot be repaired, only retyped.
+# Another family of legacy glyphs has no known mapping, so the words cannot be trusted.
+_UNKNOWN_GLYPH = re.compile("[\uf000-\uf8ff]")
+_LOST_TONE = re.compile("เปน|แลว|ตอง|ไดรับ|ใหแก|ขาราชการ")
 _LOST_VOWEL = re.compile("บาเหน|บานาญ|กาหนด|สาหรับ|จานวน|ดาเนิน|คาขอ|ดารง|สานัก")
 
 
@@ -60,8 +63,9 @@ def excerpt(document: str, start: str, end: str) -> str:
         raise ValueError("end not found after start")
     text = document[positions[begin]:positions[found + len(last) - 1] + 1]
     text = repair(re.sub(r"\[\d+\]", "", text)).strip()
-    if _LOST_VOWEL.search(text):
-        raise ValueError("text damaged: vowels are missing")
+    text = text.replace("\uf0b7", "").replace("\uf0d8", "")  # bullet signs of symbol fonts
+    if _LOST_VOWEL.search(text) or _UNKNOWN_GLYPH.search(text) or _LOST_TONE.search(text):
+        raise ValueError("text damaged: vowels or tone marks are missing")
     if len(text) > LIMIT:
         raise ValueError(f"excerpt of {len(text)} characters is too long")
     return text
@@ -91,7 +95,7 @@ def load(folder: Path) -> tuple[dict[str, int], list[str]]:
     base = KnowledgeBase(ROOT / KNOWLEDGE_FILE)
     index = json.loads((ROOT / "data" / "documents" / "index.json").read_text(encoding="utf-8"))
     questions = {r["faq_id"]: r for r in base.listing()}
-    counts, problems = {"added": 0, "not_found": 0, "rejected": 0}, []
+    counts, problems = {"added": 0, "not_found": 0, "rejected": 0, "low_confidence": 0}, []
     base.backup("before-evidence-drafts")
     for result in sorted(folder.glob("result-*.json")):
         for item in json.loads(result.read_text(encoding="utf-8")):
@@ -102,6 +106,9 @@ def load(folder: Path) -> tuple[dict[str, int], list[str]]:
             if not item.get("found"):
                 base.set_backlog_status(faq_id, "no_source")
                 counts["not_found"] += 1
+                continue
+            if item.get("confidence") == "low":  # left for an expert, not tried on users
+                counts["low_confidence"] += 1
                 continue
             try:
                 name = item["document_id"]

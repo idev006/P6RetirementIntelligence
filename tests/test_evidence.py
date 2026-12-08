@@ -29,6 +29,12 @@ def test_anchor_matches_even_where_the_file_uses_legacy_glyphs():
     assert text == "ข้อ ๕ ให้จ่ายเงินช่วยเหลือสมมติภายในกำหนด"
 
 
+def test_text_with_unknown_glyphs_or_lost_tones_is_not_used():
+    for damaged in ("ข้อ ๙ สมาชิกสมมติ\uf00bต้องแจ้งเจ้าหน้าที่ทุกครั้ง", "ข้อ ๙ สมาชิกสมมติตองแจ้งเจ้าหน้าที่ทุกครั้ง"):
+        with pytest.raises(ValueError, match="damaged"):
+            excerpt(damaged, "ข้อ ๙ สมาชิกสมมติ", "เจ้าหน้าที่ทุกครั้ง")
+
+
 def test_text_that_lost_its_vowels_is_not_used():
     damaged = "ข้อ ๙ ผู้มีสิทธิยื่นคาขอรับบาเหน็จได้ที่หน่วยงานสมมติ"
     with pytest.raises(ValueError, match="damaged"):
