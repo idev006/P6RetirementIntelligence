@@ -8,12 +8,14 @@ the text actually sent to each voice. All sentences are made up; each combined f
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import shutil
 import subprocess
 import sys
 import time
+import wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -53,6 +55,8 @@ VOICES = {
     "paradee-small": ("makham_paradee", {}),
     "makham-female": ("makham", {"speaker_idx": "newvoice_female"}),
     "makham-male": ("makham", {"speaker_idx": "newvoice_male"}),
+    "vachana-female": ("vachana", {"speaker_idx": "th_f_1"}),
+    "vachana-male": ("vachana", {"speaker_idx": "th_m_1"}),
 }
 
 
@@ -72,6 +76,32 @@ def recording(name: str, level: float):
         raise SystemExit(f"{found[0].name}: no sound in the recording")
     loudness = float(numpy.sqrt(numpy.mean(audio**2)))
     return numpy.clip(audio * (level / max(loudness, 1e-6)), -0.99, 0.99)
+
+
+class Vachana:
+    """VachanaTTS behind the same call as the other voices. Models live under data/voice."""
+
+    def __init__(self) -> None:
+        self._voices: dict = {}
+
+    def tts(self, text: str, return_type: str = "waveform", speaker_idx: str = "th_f_1"):
+        import numpy
+        import soundfile
+        from vachanatts.main import download_voice
+        from vachanatts.voice import Voice
+
+        if speaker_idx not in self._voices:
+            base, folder = "https://huggingface.co/VIZINTZOR/VachanaTTS/resolve/main", HOME / "vachana"
+            self._voices[speaker_idx] = Voice.load(
+                download_voice(f"{base}/voices/{speaker_idx}.onnx", str(folder / f"{speaker_idx}.onnx")),
+                download_voice(f"{base}/speaker_config.json", str(folder / "speaker_config.json")))
+        buffer = io.BytesIO()
+        with wave.open(buffer, "wb") as target:
+            self._voices[speaker_idx].synthesize_wav(text, target)
+        buffer.seek(0)
+        audio, rate = soundfile.read(buffer, dtype="float32")
+        times = numpy.arange(0, len(audio), rate / RATE)
+        return numpy.interp(times, numpy.arange(len(audio)), audio).astype("float32")
 
 
 def main() -> int:
@@ -97,7 +127,8 @@ def main() -> int:
     missing: set[str] = set()
     for voice, (model, options) in VOICES.items():
         started = time.perf_counter()
-        engine = engines.get(model) or engines.setdefault(model, TTS(pretrained=model))
+        engine = engines.get(model) or engines.setdefault(
+            model, Vachana() if model == "vachana" else TTS(pretrained=model))
         load_seconds = time.perf_counter() - started
         files = []
         for name, text in SENTENCES.items():
