@@ -1,0 +1,9 @@
+[project]
+name = "p6ri"
+version = "0.0.1"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "scripts"]

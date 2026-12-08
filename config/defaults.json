@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "profiles": {
+    "standard": {"ai.enabled": true, "ai.models": ["deepseek/deepseek-v4.1-flash", "qwen/qwen3.8-flash"]},
+    "economy": {"ai.enabled": true, "ai.models": ["deepseek/deepseek-v4.1-flash"]},
+    "local_only": {"ai.enabled": false},
+    "emergency": {"ai.enabled": false}
+  },
+  "ai": {
+    "note": "งบ USD ต่อเดือนปฏิทิน (Asia/Bangkok) เป็นยอดเครดิต ไม่รวมค่าธรรมเนียมซื้อเครดิต; เพดานรวมทุกอย่าง USD 10. input/output_usd_per_m คือราคาสูงสุดที่ยอมจ่าย (ใช้จองงบและส่งเป็น max_price) ไม่ใช่ราคาถูกสุดที่ประกาศ",
+    "monthly_budget_usd": 9.0,
+    "models": [
+      {"id": "deepseek/deepseek-v4.1-flash", "enabled": true, "input_usd_per_m": 0.30, "output_usd_per_m": 1.20, "providers": [], "approved": "Owner 2026-12-08 (POC)", "evidence": "evidence/POC-QA/AI_BENCHMARK.md", "terms_review": "ยังไม่ตรวจ"},
+      {"id": "qwen/qwen3.8-flash", "enabled": true, "input_usd_per_m": 0.15, "output_usd_per_m": 0.47, "providers": [], "approved": "Owner 2026-12-08 (POC)", "evidence": "evidence/POC-QA/AI_BENCHMARK.md", "terms_review": "ยังไม่ตรวจ"},
+      {"id": "anthropic/claude-haiku-5.5", "enabled": false, "input_usd_per_m": 0.10, "output_usd_per_m": 0.50, "providers": [], "approved": "ประเมินแล้ว ยังไม่เปิดใช้", "evidence": "evidence/POC-QA/AI_BENCHMARK.md", "terms_review": "ยังไม่ตรวจ"}
+    ]
+  }
+}

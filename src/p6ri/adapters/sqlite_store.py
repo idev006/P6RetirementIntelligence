@@ -1,0 +1,220 @@
+"""Durable state for the portable profile (PORT-01): inbox, outbox, sessions, gaps, budget.
+
+Each operation uses its own connection and an immediate transaction, so threads and
+processes cannot interleave a read with its write.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import sqlite3
+import time
+import uuid
+from collections.abc import Callable
+from contextlib import contextmanager
+from dataclasses import asdict
+from datetime import date, timedelta
+from pathlib import Path
+
+from p6ri.application.ports import Clock
+from p6ri.domain.messages import InboundMessage
+from p6ri.domain.session import RETENTION_DAYS, Session
+
+log = logging.getLogger(__name__)
+SCHEMA_VERSION = 1
+REPLY_WINDOW_SECONDS = 60  # a reply token is not usable after about a minute
+ALERT_LEVELS = (0.5, 0.75, 0.9)
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS inbox(event_id TEXT PRIMARY KEY, user_key TEXT NOT NULL,
+  timestamp_ms INTEGER NOT NULL, redelivery INTEGER NOT NULL, text TEXT, reply_token TEXT,
+  status TEXT NOT NULL, received REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS outbox(event_id TEXT PRIMARY KEY, status TEXT NOT NULL,
+  updated REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions(user_key TEXT PRIMARY KEY, version INTEGER NOT NULL,
+  updated TEXT, body TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS gaps(id INTEGER PRIMARY KEY, day TEXT NOT NULL, code TEXT NOT NULL,
+  topic TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS budget(id TEXT PRIMARY KEY, month TEXT NOT NULL, usd REAL NOT NULL,
+  settled INTEGER NOT NULL);
+"""
+
+
+class Database:
+    def __init__(self, path: Path) -> None:
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.transaction() as connection:
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+            if version not in (0, SCHEMA_VERSION):
+                raise RuntimeError(f"unsupported database schema version {version}")
+            for statement in _SCHEMA.split(";"):
+                if statement.strip():
+                    connection.execute(statement)
+            connection.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+
+    @contextmanager
+    def transaction(self):
+        connection = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                yield connection
+            except BaseException:
+                connection.execute("ROLLBACK")
+                raise
+            connection.execute("COMMIT")
+        finally:
+            connection.close()
+
+
+class SqliteInbox:
+    """Stored before the channel is acknowledged; text and token are erased once handled."""
+
+    def __init__(self, database: Database) -> None:
+        self._db = database
+
+    def add(self, message: InboundMessage) -> bool:
+        with self._db.transaction() as c:
+            cursor = c.execute(
+                "INSERT OR IGNORE INTO inbox VALUES(?,?,?,?,?,?,'received',?)",
+                (message.event_id, message.user_key, message.timestamp_ms,
+                 int(message.redelivery), message.text, message.reply_token, time.time()))
+            return cursor.rowcount == 1
+
+    def finish(self, event_id: str, status: str = "processed") -> None:
+        with self._db.transaction() as c:
+            c.execute("UPDATE inbox SET status=?, text=NULL, reply_token=NULL WHERE event_id=?",
+                      (status, event_id))
+
+    def recover(self, now: float | None = None) -> list[InboundMessage]:
+        """After a restart: expire what can no longer be answered, return the rest."""
+        limit = (now or time.time()) - REPLY_WINDOW_SECONDS
+        with self._db.transaction() as c:
+            c.execute("UPDATE inbox SET status='expired', text=NULL, reply_token=NULL "
+                      "WHERE status='received' AND received<?", (limit,))
+            rows = c.execute(
+                "SELECT event_id,user_key,timestamp_ms,redelivery,text,reply_token FROM inbox "
+                "WHERE status='received' AND event_id NOT IN (SELECT event_id FROM outbox) "
+                "ORDER BY timestamp_ms").fetchall()
+        return [InboundMessage(r[0], r[1], r[2], bool(r[3]), r[4], r[5]) for r in rows]
+
+
+class SqliteOutbox:
+    """One delivery attempt per event. An unconfirmed attempt is never repeated blindly."""
+
+    def __init__(self, database: Database) -> None:
+        self._db = database
+
+    def begin(self, event_id: str) -> bool:
+        with self._db.transaction() as c:
+            cursor = c.execute("INSERT OR IGNORE INTO outbox VALUES(?,'sending',?)",
+                               (event_id, time.time()))
+            return cursor.rowcount == 1
+
+    def end(self, event_id: str, delivered: bool) -> None:
+        with self._db.transaction() as c:
+            c.execute("UPDATE outbox SET status=?, updated=? WHERE event_id=?",
+                      ("sent" if delivered else "uncertain", time.time(), event_id))
+
+    def status(self, event_id: str) -> str:
+        with self._db.transaction() as c:
+            row = c.execute("SELECT status FROM outbox WHERE event_id=?", (event_id,)).fetchone()
+        return row[0] if row else ""
+
+
+class StaleSession(RuntimeError):
+    """Another writer changed the session first."""
+
+
+class SqliteSessions:
+    def __init__(self, database: Database, clock: Clock) -> None:
+        self._db = database
+        cutoff = (clock.today() - timedelta(days=RETENTION_DAYS)).isoformat()
+        with self._db.transaction() as c:
+            c.execute("DELETE FROM sessions WHERE updated < ?", (cutoff,))
+
+    def get(self, user: str) -> Session:
+        with self._db.transaction() as c:
+            row = c.execute("SELECT version, body FROM sessions WHERE user_key=?",
+                            (user,)).fetchone()
+        if not row:
+            return Session()
+        data = json.loads(row[1])
+        for name in ("options", "last", "compared"):
+            data[name] = tuple(data[name])
+        data["history"] = tuple(tuple(item) for item in data["history"])
+        data["updated"] = date.fromisoformat(data["updated"]) if data["updated"] else None
+        return Session(**{**data, "version": row[0]})
+
+    def save(self, user: str, session: Session) -> None:
+        body = asdict(session) | {
+            "facts": dict(session.facts),
+            "updated": session.updated.isoformat() if session.updated else ""}
+        with self._db.transaction() as c:
+            row = c.execute("SELECT version FROM sessions WHERE user_key=?", (user,)).fetchone()
+            if (row[0] if row else 0) != session.version:
+                raise StaleSession("session changed since it was read")
+            c.execute("INSERT OR REPLACE INTO sessions VALUES(?,?,?,?)",
+                      (user, session.version + 1, body["updated"],
+                       json.dumps(body, ensure_ascii=False)))
+
+    def delete(self, user: str) -> None:
+        with self._db.transaction() as c:
+            c.execute("DELETE FROM sessions WHERE user_key=?", (user,))
+
+
+class SqliteGaps:
+    def __init__(self, database: Database, clock: Clock) -> None:
+        self._db = database
+        self._clock = clock
+
+    def record(self, code: str, topic: str) -> None:
+        with self._db.transaction() as c:
+            c.execute("INSERT INTO gaps(day,code,topic) VALUES(?,?,?)",
+                      (self._clock.today().isoformat(), code, topic))
+
+
+class SqliteBudgetLedger:
+    def __init__(self, database: Database, clock: Clock,
+                 monthly_usd: float | Callable[[], float]) -> None:
+        self._db = database
+        self._clock = clock
+        self._limit = monthly_usd
+
+    @property
+    def limit(self) -> float:
+        """Read at each reservation, so lowering the budget applies at once."""
+        return self._limit() if callable(self._limit) else self._limit
+
+    def _month(self) -> str:
+        return self._clock.today().strftime("%Y-%m")  # clock is Asia/Bangkok
+
+    def _used(self, connection) -> float:
+        return connection.execute("SELECT COALESCE(SUM(usd),0) FROM budget WHERE month=?",
+                                  (self._month(),)).fetchone()[0]
+
+    def used(self) -> float:
+        with self._db.transaction() as c:
+            return self._used(c)
+
+    def reserve(self, usd: float) -> str | None:
+        with self._db.transaction() as c:
+            before = self._used(c)
+            if usd < 0 or before + usd > self.limit:
+                return None
+            reservation = uuid.uuid4().hex
+            c.execute("INSERT INTO budget VALUES(?,?,?,0)", (reservation, self._month(), usd))
+        for level in ALERT_LEVELS:
+            if before < level * self.limit <= before + usd:
+                log.warning("AI budget reached %d%% of this month", level * 100)
+        return reservation
+
+    def settle(self, reservation: str, usd: float) -> None:
+        with self._db.transaction() as c:
+            c.execute("UPDATE budget SET usd=?, settled=1 WHERE id=?", (usd, reservation))
+
+    def release(self, reservation: str) -> None:
+        with self._db.transaction() as c:
+            c.execute("DELETE FROM budget WHERE id=? AND settled=0", (reservation,))

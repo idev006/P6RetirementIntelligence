@@ -1,0 +1,449 @@
+"""Conversation workflow (ORC-01): route each turn to fixed text, an FAQ or a question back.
+
+Payload: user=<pseudonymous key>  q=<message>
+Every reply carries text or approved answers; nothing here composes legal content.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, replace
+
+from p6ri.application.ports import Clock, Engine, GapLog, SearchCatalog, SessionStore
+from p6ri.domain.dialogue import PERSONAL_AMOUNT, PERSONAL_DATA, Reading, read
+from p6ri.domain.faq import SearchEntry
+from p6ri.domain.messages import Candidate, Choice, Command, Kind, Reply
+from p6ri.domain.session import RETENTION_DAYS, Session
+from p6ri.domain.thai_text import normalize
+
+_RESET = {"reset", "เริ่มใหม่", "เริ่มเรื่องใหม่", "ลืมข้อมูลก่อนหน้า", "เริ่มเรื่องใหม่ลืมข้อมูลก่อนหน้า"}
+_YES = {"ใช่", "เป็น", "เป็นสมาชิก", "เป็นสมาชิกกบข", "ถูกต้อง"}
+_NO = {"ไม่", "ไม่ใช่", "ไม่เป็น", "ไม่ได้เป็น", "ไม่เป็นสมาชิก", "ไม่ได้เป็นสมาชิก"}
+# A whole message stating membership. "สมมติ..." and questions do not match.
+_MEMBERSHIP = re.compile(
+    r"(?:จำผิด|ขอแก้|ที่จริง)? ?(?:ผม|ฉัน|ดิฉัน)?(ไม่ได้เป็น|ไม่เป็น|ไม่ใช่|เป็น)สมาชิก ?(?:กบข)?")
+_JOINERS = re.compile(r"และ|แล้วก็|พร้อมทั้ง")
+_HISTORY_LIMIT = 20
+
+TEXT = {
+    "personal_data": "กรุณาอย่าส่งเลขบัตร เลขบัญชี หรือเบอร์โทรในแชต",
+    "invalid_question": "กรุณาพิมพ์คำถามสั้นๆ เป็นข้อความ",
+    "reset": "เริ่มเรื่องใหม่แล้ว ลบข้อมูลที่แจ้งไว้",
+    "fact_updated": "บันทึกข้อมูลที่ท่านแจ้งแล้ว",
+    "rephrase": "กรุณาพิมพ์คำถามใหม่ให้ละเอียดขึ้น",
+    "thanks": "ยินดีครับ หากมีคำถามอื่นพิมพ์ได้เลย",
+    "not_applicable": "ข้อมูลชุดนี้ใช้กับกรณีของท่านไม่ได้ กรุณาติดต่อเจ้าหน้าที่",
+    "disputed": "ข้อมูลเรื่องนี้อยู่ระหว่างตรวจสอบ กรุณาติดต่อเจ้าหน้าที่",
+    "unavailable": "ยังไม่มีคำตอบที่ใช้ได้สำหรับเรื่องนี้ กรุณาติดต่อเจ้าหน้าที่",
+    "no_match": "ยังไม่มีคำตอบที่ตรงกับคำถามนี้ ลองถามให้เจาะจงขึ้น หรือติดต่อเจ้าหน้าที่",
+    "out_of_scope": "ระบบตอบได้เฉพาะเรื่องสิทธิและสวัสดิการเมื่อเกษียณ ลองเลือกหัวข้อ หรือพิมพ์คำถามใหม่",
+    "no_match_for_subject": "ยังไม่มีคำตอบที่รับรองสำหรับกรณีของบุคคลนี้ กรุณาติดต่อเจ้าหน้าที่",
+    "unverified_claim": "ยังไม่มีข้อมูลที่รับรอง จึงยืนยันเรื่องที่ได้ยินมาไม่ได้ กรุณาตรวจสอบกับเจ้าหน้าที่",
+    "no_context": "หมายถึงเรื่องใด กรุณาถามเรื่องที่ต้องการก่อน",
+    "no_link": "ยังไม่มีลิงก์เอกสารต้นฉบับที่รับรองไว้ กรุณาติดต่อเจ้าหน้าที่",
+    "no_plain_version": "ยังไม่มีฉบับอธิบายแบบง่ายที่รับรองไว้ ระบบจะไม่เรียบเรียงเอง กรุณาสอบถามเจ้าหน้าที่",
+    "no_advice": "ระบบแสดงข้อมูลเปรียบเทียบได้ แต่ไม่แนะนำว่าท่านควรเลือกอะไร กรุณาปรึกษาเจ้าหน้าที่",
+    "which_case": "หมายถึงออกจากงานกรณีใด (พิมพ์เลขข้อ)",
+}
+
+
+def say(kind: Kind, code: str, text: str = "") -> Reply:
+    return Reply(kind, text or TEXT[code], code)
+
+
+def clarify_between(entries: list[SearchEntry], code: str, lead: str) -> Reply:
+    options = "\n".join(f"{i}) {e.question}" for i, e in enumerate(entries, 1))
+    return Reply(Kind.CLARIFY, f"{lead}\n{options}", code,
+                 candidates=tuple(Candidate(e.faq_id, e.question, 1.0) for e in entries))
+
+
+@dataclass(frozen=True)
+class Turn:
+    reply: Reply
+    session: Session
+
+
+class ConversationEngine:
+    name = "conversation"
+    commands = ("chat",)
+
+    def __init__(self, ask: Engine, answer: Engine, catalog: SearchCatalog,
+                 sessions: SessionStore, clock: Clock, gaps: GapLog, contact: str) -> None:
+        self._ask = ask
+        self._answer = answer
+        self._sessions = sessions
+        self._clock = clock
+        self._gaps = gaps
+        self._default_contact = self._contact = contact
+        self._config: dict = {}
+        self._entries = {e.faq_id: e for e in catalog.entries()}
+        self._topics = catalog.topics()
+
+    # ----- turn handling -----
+
+    def handle(self, command: Command) -> Reply:
+        self._config = command.config  # single worker per process; one request at a time
+        self._contact = command.config.get("communication.contact", self._default_contact)
+        user = command.payload.get("user", "")
+        question = command.payload.get("q", "").strip()
+        if not user or not question or len(question) > 300:
+            return replace(say(Kind.ABSTAIN, "invalid_question"), choices=self._topic_buttons())
+        # Checked first so that nothing containing such data reaches state, search or AI.
+        if PERSONAL_DATA.search(question) or PERSONAL_DATA.search(normalize(question)):
+            return replace(say(Kind.ABSTAIN, "personal_data"), choices=self._topic_buttons())
+
+        today = self._clock.today()
+        session = self._sessions.get(user)
+        retention = command.config.get("context.retention_days", RETENTION_DAYS)
+        if session.updated and (today - session.updated).days > retention:
+            session = Session(version=session.version)
+        if normalize(question) in _RESET:
+            self._sessions.delete(user)
+            return replace(say(Kind.INFO, "reset"), choices=self._topic_buttons())
+
+        turn = self._pending(question, session) or self._route(question, session)
+        self._sessions.save(user, replace(turn.session, updated=today))
+        return replace(turn.reply, choices=turn.reply.choices or self._choices(turn.reply))
+
+    def _choices(self, reply: Reply) -> tuple[Choice, ...]:
+        """What the user can tap next, matching what _pending understands when typed."""
+        if reply.code == "missing:gpf_member":
+            return Choice("เป็น", "เป็น"), Choice("ไม่เป็น", "ไม่เป็น")
+        if reply.kind is not Kind.CLARIFY or not reply.candidates:
+            # No dead ends: whatever was not answered still offers somewhere to go.
+            return () if reply.answers else self._topic_buttons()
+        if len(reply.candidates) == 1:
+            return Choice("ใช่", "ใช่"), Choice("ไม่ใช่", "ไม่ใช่")
+        return tuple(Choice(f"ข้อ {i}", str(i)) for i in range(1, len(reply.candidates) + 1))
+
+    def _pending(self, question: str, session: Session) -> Turn | None:
+        """Statements about oneself and replies to what the system just asked."""
+        text = normalize(question)
+        statement = _MEMBERSHIP.fullmatch(text)
+        if statement and not session.waiting_field:
+            facts = {**session.facts, "gpf_member": "yes" if statement[1] == "เป็น" else "no"}
+            return Turn(say(Kind.INFO, "fact_updated"), self._cleared(session, facts))
+        if session.waiting_field and (text in _YES or text in _NO or statement):
+            yes = text in _YES or bool(statement and statement[1] == "เป็น")
+            facts = {**session.facts, session.waiting_field: "yes" if yes else "no"}
+            return self._deliver([session.waiting_faq], self._cleared(session, facts))
+        if session.options:
+            if text.isdigit() and 1 <= int(text) <= len(session.options):
+                return self._deliver([session.options[int(text) - 1]], self._cleared(session))
+            if len(session.options) == 1 and text in _YES:
+                return self._deliver([session.options[0]], self._cleared(session))
+            if text in _NO:
+                return Turn(say(Kind.INFO, "rephrase"), self._cleared(session))
+            if text in _YES:  # "yes" cannot pick one of several: ask again, infer nothing
+                entries = [self._entries[f] for f in session.options]
+                return Turn(clarify_between(entries, "pick_one", "กรุณาพิมพ์เลขข้อที่ต้องการ"),
+                            session)
+        return None
+
+    def _route(self, question: str, session: Session) -> Turn:
+        reading = read(question, self._topics)
+        wanted = (session.want_aspect, session.want_subject)
+        session = self._cleared(session)  # a new message drops what was pending
+        # The user is naming the topic we asked for.
+        if any(wanted) and reading.topics and not reading.aspect and reading.act == "question":
+            asked = replace(reading, aspect=wanted[0], subject=wanted[1] or "self")
+            if asked.subject != "self":
+                return self._for_subject(asked, asked.topics[0], session)
+            return self._follow_up(asked, replace(session, topic=asked.topics[0]))
+        if reading.hypothetical:
+            return self._hypothetical(question, reading, session)
+        handler = getattr(self, f"_act_{reading.act}", None)
+        if handler:
+            return handler(reading, session)
+        return self._question(question, reading, session)
+
+    # ----- fixed replies -----
+
+    def _menu(self, code: str, lead: str) -> Reply:
+        labels = "\n".join(f"- {t.label}" for t in self._topics)
+        return Reply(Kind.CLARIFY, f"{lead}\n{labels}".rstrip(), code,
+                     choices=self._topic_buttons())
+
+    def _topic_buttons(self) -> tuple[Choice, ...]:
+        return tuple(Choice(t.label, f"เรื่อง{t.keywords[0]}") for t in self._topics)
+
+    def _act_greeting(self, reading: Reading, session: Session) -> Turn:
+        return Turn(self._menu("greeting", "สวัสดีครับ พิมพ์คำถามได้เลย เรื่องที่สอบถามได้:"), session)
+
+    def _act_help(self, reading: Reading, session: Session) -> Turn:
+        return Turn(self._menu("help", "พิมพ์คำถามเป็นภาษาไทย พิมพ์ \"เริ่มใหม่\" เพื่อล้างข้อมูล เรื่องที่สอบถามได้:"),
+                    session)
+
+    def _act_lost(self, reading: Reading, session: Session) -> Turn:
+        return Turn(self._menu("menu", "ต้องการเริ่มจากเรื่องใด (รายการนี้อาจไม่ครบทุกสิทธิ):"), session)
+
+    def _act_thanks(self, reading: Reading, session: Session) -> Turn:
+        return Turn(say(Kind.INFO, "thanks"), session)
+
+    def _act_handoff(self, reading: Reading, session: Session) -> Turn:
+        return Turn(say(Kind.INFO, "handoff", self._contact), session)
+
+    def _act_vague_money(self, reading: Reading, session: Session) -> Turn:
+        if reading.topics:
+            return self._topic_options(reading.topics[0], session)
+        return Turn(self._menu("which_money", "หมายถึงเงินประเภทใด:"), session)
+
+    # ----- about the previous answer -----
+
+    def _previous(self, session: Session) -> Reply | None:
+        """Fetch the last answers again through the gate, so withdrawn content stays hidden."""
+        if not session.last:
+            return None
+        return self._gate(list(session.last), session.facts)
+
+    def _act_source(self, reading: Reading, session: Session, code: str = "references") -> Turn:
+        reply = self._previous(session)
+        if reply is None:
+            return Turn(say(Kind.CLARIFY, "no_context"), session)
+        if reply.answers:
+            reply = replace(reply, code=code,
+                            answers=tuple(replace(a, text="") for a in reply.answers))
+        return Turn(reply, session)
+
+    def _act_quote(self, reading: Reading, session: Session) -> Turn:
+        return self._act_source(reading, session, "quote")
+
+    def _act_original(self, reading: Reading, session: Session) -> Turn:
+        reply = self._previous(session)
+        if reply is None:
+            return Turn(say(Kind.CLARIFY, "no_context"), session)
+        links = [link for a in reply.answers for link in a.links]
+        if reply.answers and not links:
+            return Turn(say(Kind.INFO, "no_link"), session)
+        if links:
+            return Turn(say(Kind.INFO, "original", "\n".join(dict.fromkeys(links))), session)
+        return Turn(reply, session)
+
+    def _act_temporal(self, reading: Reading, session: Session) -> Turn:
+        reply = self._previous(session)
+        if reply is None:
+            return Turn(say(Kind.CLARIFY, "no_context"), session)
+        if not reply.answers:
+            return Turn(reply, session)
+        since = [a.effective_from for a in reply.answers]
+        text = (f"บันทึกไว้ว่ามีผลตั้งแต่ {', '.join(since)} และยังไม่สิ้นผลตามข้อมูลในระบบ"
+                if all(since) else "ข้อมูลนี้ยังไม่ได้บันทึกวันมีผล กรุณาตรวจสอบกับเจ้าหน้าที่")
+        return Turn(Reply(Kind.INFO, text, "effective"), session)
+
+    def _act_plain(self, reading: Reading, session: Session) -> Turn:
+        topic = reading.topics[0] if reading.topics else session.topic
+        entry = self._find(topic, "plain")
+        if entry:
+            return self._deliver([entry.faq_id], session)
+        return Turn(say(Kind.INFO, "no_plain_version"), session)
+
+    def _act_resume(self, reading: Reading, session: Session) -> Turn:
+        topics = [t for t, _ in session.history if t]
+        others = [t for t in dict.fromkeys(topics) if t != session.topic]
+        if not others:
+            return Turn(say(Kind.CLARIFY, "no_context"), session)
+        target = others[0] if "แรก" in reading.text else [t for t in topics if t in others][-1]
+        faq_id = [f for t, f in session.history if t == target][-1]
+        return self._deliver([faq_id], session)
+
+    # ----- topics -----
+
+    def _find(self, topic: str, aspect: str, subject: str = "self") -> SearchEntry | None:
+        return next((e for e in self._entries.values()
+                     if topic and (e.topic, e.aspect, e.subject) == (topic, aspect, subject)), None)
+
+    def _topic_options(self, topic: str, session: Session) -> Turn:
+        entries = [e for e in self._entries.values()
+                   if e.topic == topic and e.subject == "self" and e.aspect != "plain"][:5]
+        session = replace(session, topic=topic)
+        if not entries:
+            return Turn(self._unanswered("no_match", topic), session)
+        reply = clarify_between(entries, "topic", "ต้องการทราบข้อใด (พิมพ์เลขข้อ)")
+        return Turn(reply, replace(session, options=tuple(e.faq_id for e in entries)))
+
+    def _act_switch(self, reading: Reading, session: Session) -> Turn:
+        if reading.topics:
+            return self._topic_options(reading.topics[0], session)
+        return Turn(self._menu("menu", "ต้องการเปลี่ยนไปเรื่องใด:"), session)
+
+    def _act_compare(self, reading: Reading, session: Session) -> Turn:
+        if len(reading.topics) < 2:
+            return Turn(self._menu("which_compare", "ต้องการเปรียบเทียบเรื่องใดกับเรื่องใด:"), session)
+        pair = reading.topics[:2]
+        joint = self._find("+".join(sorted(pair)), "comparison")
+        found = [joint] if joint else [self._find(t, "definition") for t in pair]
+        if not all(found):
+            return Turn(self._unanswered("no_match", pair[0]), session)
+        ids = [e.faq_id for e in found]
+        turn = self._deliver(ids, session)
+        return Turn(turn.reply, replace(turn.session, compared=tuple(ids)))
+
+    def _act_decide(self, reading: Reading, session: Session) -> Turn:
+        if not session.compared:
+            return Turn(say(Kind.CLARIFY, "no_advice"), session)
+        reply = self._gate(list(session.compared), session.facts)
+        if reply.answers:
+            reply = replace(reply, text=TEXT["no_advice"])
+        return Turn(reply, session)
+
+    def _act_overview(self, reading: Reading, session: Session) -> Turn:
+        case = "resignation" if "ลาออก" in reading.text else "retirement"
+        entry = self._find(case, "overview")
+        if entry:
+            return self._deliver([entry.faq_id], session)
+        return self._act_lost(reading, session)
+
+    def _act_leaving(self, reading: Reading, session: Session) -> Turn:
+        if "เกษียณ" in reading.text or "ลาออก" in reading.text:
+            return self._act_overview(reading, session)
+        entries = [e for e in (self._find("retirement", "overview"),
+                               self._find("resignation", "overview")) if e]
+        if len(entries) < 2:
+            return Turn(self._menu("menu", "หมายถึงเกษียณอายุ หรือลาออก และต้องการเรื่องใด:"), session)
+        reply = clarify_between(entries, "which_case", TEXT["which_case"])
+        return Turn(reply, replace(session, options=tuple(e.faq_id for e in entries)))
+
+    def _act_exception(self, reading: Reading, session: Session) -> Turn:
+        topic = reading.topics[0] if reading.topics else session.topic or "retirement"
+        entry = self._find(topic, "exception")
+        if entry:
+            return self._deliver([entry.faq_id], session)
+        return Turn(self._unanswered("no_match", topic), session)
+
+    def _act_rumor(self, reading: Reading, session: Session) -> Turn:
+        topic = reading.topics[0] if reading.topics else session.topic
+        entry = self._find(topic, "rumor")
+        if entry:
+            return self._deliver([entry.faq_id], session)
+        return Turn(self._unanswered("unverified_claim", topic), session)
+
+    # ----- ordinary questions -----
+
+    def _question(self, question: str, reading: Reading, session: Session) -> Turn:
+        topic = reading.topics[0] if reading.topics else session.topic
+        if PERSONAL_AMOUNT.search(reading.text):  # before follow-ups: never imply a figure
+            return self._search(question, reading, session)
+        on_behalf = reading.subject != "self" and (
+            reading.aspect == "eligibility" or reading.contextual
+            or reading.text.startswith("แล้ว"))
+        if on_behalf:
+            return self._for_subject(reading, topic, session)
+        if reading.contextual:
+            return self._follow_up(reading, session)
+        if reading.topics:
+            parts = self._parts(reading, topic)
+            if parts:
+                return self._deliver([e.faq_id for e in parts], session)
+            bare = reading.text.removeprefix("เรื่อง").strip()
+            if bare != reading.text and any(
+                    bare == normalize(k) for t in self._topics for k in t.keywords):
+                return self._topic_options(topic, session)
+        return self._search(question, reading, session)
+
+    def _parts(self, reading: Reading, topic: str) -> list[SearchEntry]:
+        """Several intents about one topic, only when every part has its own approved FAQ."""
+        pieces = _JOINERS.split(reading.text)
+        if len(pieces) < 2:
+            return []
+        found = [self._find(topic, read(piece, self._topics).aspect) for piece in pieces]
+        return found if all(found) and len({e.faq_id for e in found}) == len(found) else []
+
+    def _for_subject(self, reading: Reading, topic: str, session: Session) -> Turn:
+        if not topic:
+            return Turn(self._menu("which_topic", "หมายถึงสิทธิเรื่องใด:"),
+                        replace(session, want_aspect=reading.aspect or "eligibility",
+                                want_subject=reading.subject))
+        entry = self._find(topic, reading.aspect or "eligibility", reading.subject)
+        if not entry:
+            return Turn(self._unanswered("no_match_for_subject", topic), session)
+        if reading.subject != "third_party":
+            return self._deliver([entry.faq_id], session)
+        # Another person's case never uses the user's own facts.
+        reply = self._gate([entry.faq_id], {})
+        if reply.code.startswith("missing:"):
+            reply = say(Kind.ABSTAIN, "no_match_for_subject")
+        return Turn(reply, replace(session, topic=topic))
+
+    def _follow_up(self, reading: Reading, session: Session) -> Turn:
+        entry = self._find(session.topic, reading.aspect)
+        if entry:
+            return self._deliver([entry.faq_id], session)
+        if reading.aspect == "contact":
+            return self._act_handoff(reading, session)
+        if session.topic:
+            return Turn(self._unanswered("no_match", session.topic), session)
+        return Turn(self._menu("which_topic", "หมายถึงเรื่องใด:"),
+                    replace(session, want_aspect=reading.aspect))
+
+    def _search(self, question: str, reading: Reading, session: Session) -> Turn:
+        facts = {f"fact.{k}": v for k, v in session.facts.items()}
+        reply = self._ask.handle(Command("ask", {"q": question, **facts}, config=self._config))
+        if reply.code == "no_match":
+            if not reading.in_domain:
+                return Turn(say(Kind.ABSTAIN, "out_of_scope"), session)
+            return Turn(self._unanswered("no_match", session.topic), session)
+        if reply.code == "calculator_not_approved":
+            method = self._find(reading.topics[0] if reading.topics else session.topic, "amount")
+            if method:  # offer the approved method, never a number
+                text = f"{reply.text}\nต้องการดูวิธีคำนวณที่รับรองไว้หรือไม่: {method.question}"
+                reply = replace(reply, kind=Kind.CLARIFY, text=text, candidates=(
+                    Candidate(method.faq_id, method.question, 1.0),))
+        return self._remember(reply, session)
+
+    # ----- delivery and state -----
+
+    def _gate(self, faq_ids: list[str], facts) -> Reply:
+        payload = {"faq_ids": ",".join(faq_ids), **{f"fact.{k}": v for k, v in facts.items()}}
+        return self._explain(self._answer.handle(Command("answer.get", payload)))
+
+    def _explain(self, reply: Reply) -> Reply:
+        """Every abstention tells the user what happens next."""
+        if reply.kind is Kind.ABSTAIN and not reply.text:
+            return replace(reply, text=TEXT.get(reply.code, TEXT["unavailable"]))
+        return reply
+
+    def _unanswered(self, code: str, topic: str) -> Reply:
+        self._gaps.record(code, topic)
+        return say(Kind.ABSTAIN, code)
+
+    def _deliver(self, faq_ids: list[str], session: Session) -> Turn:
+        return self._remember(self._gate(faq_ids, session.facts), session, faq_ids[0])
+
+    def _remember(self, reply: Reply, session: Session, faq_id: str = "") -> Turn:
+        reply = self._explain(reply)
+        if reply.code.startswith("missing:"):
+            faq_id = faq_id or reply.candidates[0].faq_id
+            session = replace(session, waiting_field=reply.code.partition(":")[2],
+                              waiting_faq=faq_id, topic=self._topic_of(faq_id, session))
+        elif reply.kind is Kind.CLARIFY:
+            session = replace(session, options=tuple(c.faq_id for c in reply.candidates))
+        elif reply.code == "disputed":
+            self._gaps.record("disputed", self._topic_of(faq_id, session))
+        if reply.answers:
+            delivered = tuple(a.faq_id for a in reply.answers)
+            history = session.history + tuple(
+                (self._topic_of(f, session), f) for f in delivered)
+            session = replace(session, last=delivered, history=history[-_HISTORY_LIMIT:],
+                              topic=self._topic_of(delivered[-1], session))
+        return Turn(reply, session)
+
+    def _topic_of(self, faq_id: str, session: Session) -> str:
+        entry = self._entries.get(faq_id)
+        return entry.topic if entry and entry.topic else session.topic
+
+    def _hypothetical(self, question: str, reading: Reading, session: Session) -> Turn:
+        """Use a supposed fact for this turn only; stored facts never change."""
+        statement = _MEMBERSHIP.fullmatch(reading.text)
+        if statement and session.last:
+            supposed = {**session.facts, "gpf_member": "yes" if statement[1] == "เป็น" else "no"}
+            reply = self._gate(list(session.last), supposed)
+            return Turn(replace(reply, text=f"กรณีสมมติ: {reply.text}".strip()), session)
+        if statement:
+            return Turn(say(Kind.CLARIFY, "no_context"), session)
+        turn = self._question(reading.text, replace(reading, hypothetical=False), session)
+        return Turn(replace(turn.reply, text=f"กรณีสมมติ: {turn.reply.text}".strip()),
+                    replace(turn.session, facts=session.facts))
+
+    def _cleared(self, session: Session, facts=None) -> Session:
+        return replace(session, options=(), waiting_field="", waiting_faq="", want_aspect="",
+                       want_subject="", facts=session.facts if facts is None else facts)

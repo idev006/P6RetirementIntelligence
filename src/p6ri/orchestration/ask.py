@@ -1,0 +1,126 @@
+"""Query pipeline: intake, privacy, normalise, calculation, retrieve, decide, answer gate.
+
+Each stage may stop the pipeline. The trace records stages, never the user's text.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+
+from p6ri.application.ports import Chooser, Engine
+from p6ri.domain.dialogue import PERSONAL_AMOUNT, PERSONAL_DATA
+from p6ri.domain.messages import NONE, UNCLEAR, Candidate, Command, Kind, Reply
+from p6ri.domain.thai_text import normalize
+
+MAX_QUESTION = 300
+# "หรือไม่" is a yes/no question marker, not a negation.
+_NEGATION = re.compile(r"(?<!หรือ)ไม่(?!เกิน|ทราบ|รู้|แน่ใจ)|มิได้")
+
+
+@dataclass(frozen=True)
+class Policy:
+    """Decision thresholds. Tuned on the development question set only."""
+
+    min_score: float = 0.30
+    margin: float = 0.05
+    max_options: int = 3
+    # Compound terms that name a different right than their shorter parts. A question
+    # that mentions one may only be answered by an FAQ whose question mentions it too.
+    key_terms: tuple[str, ...] = ("บำเหน็จดำรงชีพ", "บำเหน็จตกทอด", "เงินช่วยพิเศษ")
+    # A message that is only one of these names a topic, not a question.
+    bare_terms: tuple[str, ...] = (
+        "บำนาญ", "บำเหน็จ", "บำเหน็จดำรงชีพ", "บำเหน็จตกทอด", "ดำรงชีพ", "ตกทอด",
+        "เงินตกทอด", "กองทุน", "กบข")
+
+
+class AskPipeline:
+    name = "ask"
+    commands = ("ask",)
+
+    def __init__(self, search: Engine, answer: Engine, policy: Policy = Policy(),
+                 chooser: Chooser | None = None,
+                 chooser_for: Callable[[tuple[str, ...]], Chooser] | None = None) -> None:
+        self._search = search
+        self._answer = answer
+        self._policy = policy
+        self._chooser = chooser  # fixed by the caller (tests, benchmarks)
+        self._chooser_for = chooser_for  # built from the configured models
+
+    def _configured(self, config) -> tuple[Policy, Chooser | None]:
+        policy = replace(self._policy,
+                         min_score=config.get("retrieval.min_score", self._policy.min_score),
+                         margin=config.get("retrieval.margin", self._policy.margin))
+        chooser = self._chooser
+        if not chooser and self._chooser_for and config.get("ai.enabled"):
+            chooser = self._chooser_for(tuple(config["ai.models"]))
+        return policy, chooser
+
+    def handle(self, command: Command) -> Reply:
+        policy, chooser = self._configured(command.config)
+        trace: list[str] = []
+
+        def stop(kind: Kind, code: str, text: str = "", candidates=()) -> Reply:
+            return Reply(kind, text, code, candidates=tuple(candidates), trace=(*trace, code))
+
+        question = command.payload.get("q", "").strip()
+        if not question or len(question) > MAX_QUESTION:
+            return stop(Kind.ABSTAIN, "invalid_question")
+        trace.append("intake")
+
+        text = normalize(question)
+        if PERSONAL_DATA.search(text) or PERSONAL_DATA.search(question):
+            return stop(Kind.ABSTAIN, "personal_data",
+                        "กรุณาอย่าส่งเลขบัตร เลขบัญชี หรือเบอร์โทรในแชต")
+        trace.append("privacy")
+
+        if PERSONAL_AMOUNT.search(text):
+            return stop(Kind.ABSTAIN, "calculator_not_approved",
+                        "ระบบยังไม่คำนวณจำนวนเงินรายบุคคล กรุณาติดต่อเจ้าหน้าที่")
+        trace.append("calculation")
+
+        found = self._search.handle(Command("retrieval.search", {"q": question})).candidates
+        trace.append("retrieve")
+        named = [term for term in policy.key_terms if term in text]
+        relevant = [c for c in found if all(term in normalize(c.question) for term in named)]
+        choice = None
+        if text in policy.bare_terms:
+            offered = [c for c in relevant if text in normalize(c.question)] or relevant
+            if offered:
+                choice = tuple(c.faq_id for c in offered[: policy.max_options])
+                trace.append("bare_term")
+        # An exact question match needs no external help.
+        elif chooser and relevant and relevant[0].score < 0.999:
+            choice = chooser.choose(question, relevant)
+            trace.append("choose" if choice else "choose:unavailable")
+        if isinstance(choice, tuple):
+            proposed = [c for c in relevant if c.faq_id in choice]
+            options = "\n".join(f"{i}) {c.question}" for i, c in enumerate(proposed, 1))
+            lead = "ต้องการถามข้อนี้ใช่หรือไม่" if len(proposed) == 1 else "หมายถึงข้อใด (พิมพ์เลขข้อ)"
+            return stop(Kind.CLARIFY, "confirm", f"{lead}\n{options}", proposed)
+        if choice == NONE:
+            return stop(Kind.ABSTAIN, "no_match", "ยังไม่มีคำตอบที่ตรงกับคำถามนี้")
+        if choice == UNCLEAR:
+            close = relevant[: policy.max_options]
+            options = "\n".join(f"{i}) {c.question}" for i, c in enumerate(close, 1))
+            return stop(Kind.CLARIFY, "ambiguous", f"หมายถึงข้อใด\n{options}", close)
+        if choice:
+            strong = [c for c in relevant if c.faq_id == choice]
+        else:
+            strong = [c for c in relevant if c.score >= policy.min_score]
+        if not strong:
+            return stop(Kind.ABSTAIN, "no_match", "ยังไม่มีคำตอบที่ตรงกับคำถามนี้", found[:1])
+        top: Candidate = strong[0]
+        close = [c for c in strong if top.score - c.score < policy.margin][: policy.max_options]
+        if len(close) > 1:
+            options = "\n".join(f"{i}) {c.question}" for i, c in enumerate(close, 1))
+            return stop(Kind.CLARIFY, "ambiguous", f"หมายถึงข้อใด\n{options}", close)
+        if _NEGATION.search(text) and not _NEGATION.search(normalize(top.question)):
+            return stop(Kind.CLARIFY, "negation",
+                        f"คำถามมีคำปฏิเสธ ต้องการถามว่า \"{top.question}\" ใช่หรือไม่", [top])
+        trace.append("decide")
+
+        facts = {k: v for k, v in command.payload.items() if k.startswith("fact.")}
+        reply = self._answer.handle(Command("answer.get", {"faq_ids": top.faq_id, **facts}))
+        return replace(reply, candidates=(top,), trace=(*trace, f"gate:{reply.kind.value}"))

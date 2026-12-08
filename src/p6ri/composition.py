@@ -1,0 +1,208 @@
+"""Composition root (DEV-01): wire adapters, engines, core, gateway and shell.
+
+Run:  python -m p6ri.composition              synthetic demo data
+      python -m p6ri.composition --poc FILE   local unreviewed POC data (preview mode)
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import secrets
+import sys
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+from p6ri.adapters.config_store import InMemoryConfigStore, SqliteConfigStore
+from p6ri.adapters.line_api import LineClient, load_line_config
+from p6ri.adapters.memory import (InMemoryFaqRepository, InMemoryGaps, InMemoryInbox,
+                                  InMemorySessions, synthetic_faq)
+from p6ri.adapters.openrouter import OpenRouterChooser, load_api_key
+from p6ri.adapters.poc_file import PocFileRepository
+from p6ri.adapters.settings import load_settings
+from p6ri.adapters.sqlite_store import (Database, SqliteBudgetLedger, SqliteGaps, SqliteInbox,
+                                        SqliteOutbox, SqliteSessions)
+from p6ri.application.config_service import ConfigService
+from p6ri.application.engines.answer import AnswerEngine
+from p6ri.application.engines.config import ConfigEngine
+from p6ri.application.engines.theme import ThemeEngine
+from p6ri.application.engines.calculator import CalculatorEngine
+from p6ri.application.engines.retrieval import RetrievalEngine
+from p6ri.application.ports import (BudgetLedger, Chooser, Clock, FaqRepository, GapLog,
+                                    ConfigStore, SessionStore)
+from p6ri.domain.ai_policy import parse_ai_policy
+from p6ri.domain.config import DEFAULTS
+from p6ri.domain.faq import Condition, SearchEntry
+from p6ri.domain.theme import SYSTEM_ADMIN
+from p6ri.gateway.api import Gateway
+from p6ri.gateway.line import LineWebhook
+from p6ri.infrastructure.webhook_server import PATH, create_server
+from p6ri.intelligence.consensus import ConsensusChooser
+from p6ri.orchestration.ask import AskPipeline
+from p6ri.orchestration.conversation import ConversationEngine
+from p6ri.orchestration.core import CoreEngine
+from p6ri.presentation import shell
+from p6ri.presentation.line import LineBot
+
+BANGKOK = timezone(timedelta(hours=7))  # Thailand has no daylight saving time
+DATABASE_FILE = Path("data") / "state" / "p6ri.db"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PSEUDONYM_VARIABLE = "LINE_PSEUDONYM_KEY"
+
+
+class BangkokClock:
+    def today(self) -> date:
+        return datetime.now(BANGKOK).date()
+
+
+def demo_repository() -> InMemoryFaqRepository:
+    condition = Condition("demo_group", ("a",), "คุณอยู่กลุ่มตัวอย่างใด (a หรือ b)")
+    faqs = [
+        synthetic_faq("DEMO-001"),
+        synthetic_faq("DEMO-002", answer="ข้อความตัวอย่างที่สอง"),
+        synthetic_faq("DEMO-COND", conditions=(condition,)),
+        synthetic_faq("DEMO-DRAFT", status="draft"),
+        synthetic_faq("DEMO-SUSPENDED", status="suspended"),
+        synthetic_faq("DEMO-EXPIRED", effective_to=date(2020, 12, 31)),
+    ]
+    entries = [
+        SearchEntry("DEMO-001", "การจองห้องประชุมตัวอย่างทำอย่างไร", ("จองห้องประชุม",)),
+        SearchEntry("DEMO-002", "บัตรจอดรถตัวอย่างขอได้ที่ไหน", ("ขอบัตรจอดรถ",)),
+        SearchEntry("DEMO-COND", "ยืมอุปกรณ์ตัวอย่างได้ไหม", ("ยืมอุปกรณ์",)),
+    ]
+    return InMemoryFaqRepository(faqs, entries)
+
+
+def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
+                  preview: bool = False, chooser: Chooser | None = None,
+                  gaps: GapLog | None = None,
+                  config_store: ConfigStore | None = None,
+                  sessions: SessionStore | None = None,
+                  chooser_for=None) -> Gateway:
+    """faqs must also provide entries() and topics() (the search catalog)."""
+    repository = faqs or demo_repository()
+    clock = clock or BangkokClock()
+    answer = AnswerEngine(repository, clock, preview)
+    retrieval = RetrievalEngine(repository, limit=8 if chooser else 5)
+    settings = ConfigService(config_store or InMemoryConfigStore(), ai_policy().models)
+    ask = AskPipeline(retrieval, answer, chooser=chooser, chooser_for=chooser_for)
+    conversation = ConversationEngine(ask, answer, repository, sessions or InMemorySessions(),
+                                      clock, gaps or InMemoryGaps(), DEFAULTS["communication.contact"])
+    engines = [answer, retrieval, CalculatorEngine(), ask, conversation, ThemeEngine(settings),
+               ConfigEngine(settings, load_defaults()["profiles"])]
+    return Gateway(CoreEngine(engines, settings.snapshot))
+
+
+def build_chooser(models: str, api_key: str, ledger: BudgetLedger,
+                  timeout: float = 6.0) -> Chooser:
+    """One approved model, or "first,second" to require that two models agree."""
+    policy = ai_policy()
+    choosers = [OpenRouterChooser(api_key, policy.approved(m), ledger, timeout=timeout)
+                for m in models.split(",")]
+    if len(choosers) > 2:
+        raise ValueError("use one or two models")
+    return choosers[0] if len(choosers) == 1 else ConsensusChooser(*choosers)
+
+
+def build_line_bot(root: Path, gateway: Gateway, config=None, reply=None,
+                   database: Database | None = None) -> LineBot:
+    """With a database the pseudonym key must be stable, so sessions survive a restart."""
+    config = config or load_line_config(root)
+    inbox = SqliteInbox(database) if database else InMemoryInbox()
+    key = pseudonym_key(root) if database else secrets.token_bytes(32)
+    webhook = LineWebhook(config.channel_secret.encode(), key, inbox)
+    return LineBot(webhook, gateway, reply or LineClient(config.access_token).reply,
+                   config.tester_ids, inbox if database else None,
+                   SqliteOutbox(database) if database else None)
+
+
+def pseudonym_key(root: Path) -> bytes:
+    """Kept in .env, apart from the database that holds the pseudonyms."""
+    value = load_settings(root).get(PSEUDONYM_VARIABLE, "")
+    if not value:
+        value = secrets.token_hex(32)
+        env_file = root / ".env"
+        previous = env_file.read_text(encoding="utf-8-sig") if env_file.is_file() else ""
+        separator = "" if not previous or previous.endswith("\n") else "\n"
+        env_file.write_text(f"{previous}{separator}{PSEUDONYM_VARIABLE}={value}\n",
+                            encoding="utf-8", newline="\n")
+    return bytes.fromhex(value)
+
+
+def load_defaults(root: Path = PROJECT_ROOT) -> dict:
+    """Defaults in Git: the approved model registry and the profiles."""
+    return json.loads((root / "config" / "defaults.json").read_text("utf-8"))
+
+
+def ai_policy(root: Path = PROJECT_ROOT):
+    return parse_ai_policy(load_defaults(root))
+
+
+def budget_ledger(database: Database, clock: Clock | None = None) -> SqliteBudgetLedger:
+    settings = ConfigService(SqliteConfigStore(database), ai_policy().models)
+    return SqliteBudgetLedger(database, clock or BangkokClock(),
+                              lambda: settings.snapshot()[1]["ai.monthly_budget_usd"])
+
+
+def configured_choosers(root: Path, ledger: BudgetLedger):
+    """Build the chooser for the models named in the configuration, once per choice."""
+    cache: dict[tuple[str, ...], Chooser] = {}
+
+    def chooser_for(models: tuple[str, ...]) -> Chooser:
+        if models not in cache:
+            cache[models] = build_chooser(",".join(models), load_api_key(root), ledger)
+        return cache[models]
+
+    return chooser_for
+
+
+def serve_line(args: list[str]) -> None:
+    """--line FILE: answer listed testers from this computer. AI follows the configuration."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    root = Path.cwd()
+    database = Database(root / DATABASE_FILE)
+    clock = BangkokClock()
+    gateway = build_gateway(
+        PocFileRepository(args[0]), clock, preview=True,
+        config_store=SqliteConfigStore(database), sessions=SqliteSessions(database, clock),
+        gaps=SqliteGaps(database, clock),
+        chooser_for=configured_choosers(root, budget_ledger(database, clock)))
+    bot = build_line_bot(root, gateway, database=database)
+    server = create_server(bot.receive, bot.process)
+    for message in SqliteInbox(database).recover():  # received but not answered before a stop
+        server.pending.put_nowait(message)
+    print(f"รับ webhook ที่ http://127.0.0.1:{server.server_port}{PATH}  (Ctrl+C เพื่อหยุด)")
+    server.serve_forever()
+
+
+def main(argv: list[str] | None = None) -> None:
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
+    args = list(sys.argv[1:] if argv is None else argv)
+    # The admin console is a local shell: whoever can run it on the server is the operator.
+    # This is not a login; a network admin UI must authenticate before granting the role.
+    if args[:1] == ["--admin"]:
+        database = Database(Path.cwd() / DATABASE_FILE)
+        gateway = build_gateway(config_store=SqliteConfigStore(database))
+        print("P6-RI admin shell: config.list | config.preview k=v | config.set k=v | "
+              "config.profile name=standard | config.rollback | theme.publish name=navy")
+        shell.run(gateway, sys.stdin, sys.stdout, role=SYSTEM_ADMIN)
+        return
+    if args[:1] == ["--line"]:
+        serve_line(args[1:])
+        return
+    if args[:1] == ["--poc"]:
+        chooser = None
+        if args[2:3] == ["--ai"]:  # --poc FILE --ai MODEL[,MODEL] (spends OpenRouter credit)
+            ledger = budget_ledger(Database(Path.cwd() / DATABASE_FILE))
+            chooser = build_chooser(args[3], load_api_key(Path.cwd()), ledger)
+        gateway = build_gateway(PocFileRepository(args[1]), preview=True, chooser=chooser)
+        print("P6-RI POC shell: เนื้อหายังไม่รับรอง พิมพ์คำถามได้เลย | เริ่มใหม่ | exit")
+    else:
+        gateway = build_gateway()
+        print("P6-RI dev shell (ข้อมูลสมมติ) พิมพ์ เช่น: จองห้องประชุมยังไง | core.commands | exit")
+    shell.run(gateway, sys.stdin, sys.stdout)
+
+
+if __name__ == "__main__":
+    main()

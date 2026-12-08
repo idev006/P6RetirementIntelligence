@@ -1,0 +1,98 @@
+"""LINE UI: one of the shells over the gateway. Formats for LINE; no business rules.
+
+Only listed testers reach the engine while content is unreviewed.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Iterable
+
+from p6ri.gateway.api import Gateway
+from p6ri.gateway.line import LineWebhook
+from p6ri.presentation.line_card import card
+from p6ri.presentation.view import blocks, choices, components
+
+log = logging.getLogger(__name__)
+
+MAX_MESSAGES = 5  # per reply, from the Messaging API reference
+CHUNK = 4500  # kept below the per-message text limit
+MAX_BUTTONS = 13  # quick reply items per message
+MAX_LABEL = 20  # button label length
+CLOSED = "ระบบอยู่ระหว่างทดสอบภายใน ยังไม่เปิดให้ใช้งาน"
+TOO_LONG = "คำตอบยาวเกินกว่าจะส่งครบทางแชต จึงไม่ส่งเพียงบางส่วน กรุณาติดต่อเจ้าหน้าที่"
+
+
+def render(result: dict) -> list[str]:
+    """Exact approved text with all references, split at line ends, never truncated."""
+    messages: list[str] = []
+    for line in "\n\n".join(blocks(result)).split("\n"):
+        for piece in (line[i:i + CHUNK] for i in range(0, max(len(line), 1), CHUNK)):
+            if messages and len(messages[-1]) + len(piece) + 1 <= CHUNK:
+                messages[-1] += "\n" + piece
+            else:
+                messages.append(piece)
+    messages = [m.strip("\n") for m in messages if m.strip()]
+    return messages if len(messages) <= MAX_MESSAGES else [TOO_LONG]
+
+
+def quick_reply(buttons: Iterable[tuple[str, str]]) -> dict | None:
+    """Buttons show on phones only, so the message text always names the choices too."""
+    items = [{"type": "action", "action": {"type": "message", "label": label[:MAX_LABEL],
+                                           "text": value}}
+             for label, value in list(buttons)[:MAX_BUTTONS]]
+    return {"items": items} if items else None
+
+
+def messages(result: dict, theme: dict | None = None) -> list[dict]:
+    if theme and theme.get("layout") == "card":
+        flex = card(components(result), theme)
+        if flex:
+            return [flex]
+    built = [{"type": "text", "text": text} for text in render(result)]
+    buttons = quick_reply(choices(result))
+    if buttons and built:
+        built[-1]["quickReply"] = buttons
+    return built
+
+
+class LineBot:
+    def __init__(self, webhook: LineWebhook, gateway: Gateway,
+                 reply: Callable[[str, list[str]], None], tester_ids: Iterable[str],
+                 inbox=None, outbox=None) -> None:
+        self._webhook = webhook
+        self._gateway = gateway
+        self._reply = reply
+        self._inbox = inbox  # durable stores; None keeps everything in memory
+        self._outbox = outbox
+        self._testers = {webhook.pseudonym(user_id) for user_id in tester_ids}
+
+    def receive(self, body: bytes, signature: str):
+        """Fast path: verify and store. Returns (HTTP status, messages to process)."""
+        result = self._webhook.handle(body, signature)
+        log.info("webhook status=%s new=%s duplicate=%s ignored=%s", result.status,
+                 len(result.accepted), result.duplicates, result.ignored)
+        return result.status, result.accepted
+
+    def process(self, message) -> None:
+        """Handle each event once: the outbox is claimed before anything is sent."""
+        if self._outbox and not self._outbox.begin(message.event_id):
+            return
+        delivered = False
+        try:
+            if message.user_key in self._testers:
+                result = self._gateway.chat(message.user_key, message.text)
+                texts = messages(result, self._gateway.theme())
+                log.info("answered kind=%s code=%s", result["kind"], result["code"])
+            else:
+                texts = [CLOSED]
+                log.info("message from an unlisted user")
+            self._reply(message.reply_token, texts)
+            delivered = True
+        except Exception as exc:  # keep serving; never log message text or tokens
+            log.error("processing failed: %s %s", type(exc).__name__, getattr(exc, "code", ""))
+        finally:
+            if self._outbox:
+                self._outbox.end(message.event_id, delivered)
+            if self._inbox:
+                self._inbox.finish(message.event_id)

@@ -1,0 +1,25 @@
+"""Conversation state. It stays in the system, never with a model provider."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import date
+
+RETENTION_DAYS = 30  # proposed in the blueprint; needs agency approval
+
+
+@dataclass(frozen=True)
+class Session:
+    facts: Mapping[str, str] = field(default_factory=dict)  # asserted by the user only
+    options: tuple[str, ...] = ()  # FAQ ids offered and waiting for a pick
+    waiting_field: str = ""  # fact asked for and not yet answered
+    waiting_faq: str = ""  # FAQ that needs that fact
+    want_aspect: str = ""  # asked "which topic?": what to answer once it is named
+    want_subject: str = ""
+    topic: str = ""  # active topic
+    last: tuple[str, ...] = ()  # FAQ ids delivered last
+    history: tuple[tuple[str, str], ...] = ()  # (topic, faq_id), oldest first
+    compared: tuple[str, ...] = ()  # FAQ ids of the last comparison
+    updated: date | None = None
+    version: int = 0  # set by durable stores to detect concurrent writes

@@ -1,0 +1,55 @@
+time: 2026-12-08T09:54:25+07:00
+commit: b4dc19489daf69383f75eae768826cb93556d1db (with uncommitted changes)
+platform: Windows AMD64, Python 3.12.10
+--- python scripts/check_imports.py
+OK: import boundaries respected
+exit=0
+--- python scripts/validate_ssot.py
+GAP   ไม่มี use case อ้างถึง: R03, R06, R07, R08, R09, R12, R13, R15
+GAP   จับคู่แบบยกกลุ่ม (ทุกข้อในกลุ่มเหมือนกัน): conversation, context, language, eligibility, evidence, decision, procedure, exceptions
+GAP   ADR-016 อนุมัติแล้วแต่ไม่มีไฟล์ใน docs/adr
+errors=0 gaps=3
+exit=0
+--- python scripts/kanban.py check
+OK: 35 cards
+exit=0
+--- python -m pytest -q -p no:cacheprovider
+.......................................                                  [100%]
+39 passed in 0.38s
+exit=0
+RESULT: OK
+--- sha256
+1a6ba552ee66ab159fd207ecb4b40365c6dbe21bc807d04aa3c694062724e5d8  scripts/check_imports.py
+a48d43df29f42bd806ed41748a448402dca5705d63261dd71620b05534755288  scripts/kanban.py
+5d6c7da5c18fdb6e0af2450b24d71ae2c56bb7eed49c10c45ad9153a12f33c0c  scripts/validate_ssot.py
+32c5a8bedc7519dc91307a52bc5de4a22e368b53ed9a34ed62c286aad0d8c2e2  scripts/verify.py
+a62a7ae4684aa16778f2ea13e3390f0c1f55ad6af926a21fa311388d4079bdf5  src/p6ri/__init__.py
+acce1101fa22c86828f5b2f2a5eefa24a73676c0dcd49cb429cc660d00e298f9  src/p6ri/adapters/__init__.py
+898ebb7ffffcc3468000bcf26db24bdab18a387df2872cbd5a54a11aa1003a58  src/p6ri/adapters/memory.py
+6283589a1c31ed9f1d5e1203cd133f768fab8a17c3811df20445f282d74ae204  src/p6ri/application/__init__.py
+496de057492c6897224bf88eb86b81b7757e80ef138ad6d9cc3bd99f3083d1f4  src/p6ri/application/engines/__init__.py
+a5ef2ff3d1942defec1961c75b61c77e86e30e54299875f5426c524137730a00  src/p6ri/application/engines/answer.py
+2badfbacb4f8fe4a2123b63267b8bc64c4a9ce9b020eefff86a5bde1c7f6e8fd  src/p6ri/application/ports.py
+a9efb9abb2dfbed87173e6819c41f0da2033b9f52d5838ec5b7aef70124b96d0  src/p6ri/composition.py
+02ab7851724a50c483e1d97b7fffd6d9ddd81d197ba2ae5590e3807e923c59bc  src/p6ri/domain/__init__.py
+a602f60bd229c7628faf9c5f6d962b31c7b1ac9cd22b5e3b1280986822ac7413  src/p6ri/domain/faq.py
+21d45fff01417096c1a332b7a864d5d8bba6f63bab1a5918f10f85d5b196d1c5  src/p6ri/domain/messages.py
+a8c9f4830a60d4e7b0002ab5317a3ef3d1369a2a033186fabb44ea8d3b0132af  src/p6ri/gateway/__init__.py
+3b17878eff48b61f3fb45d991f3935992d6b689a84899db1dd81f069a09bb380  src/p6ri/gateway/api.py
+8c11763f10ceaa10a052061ebe9ca7a2724ed11c46247d9a285f64f8602c24a0  src/p6ri/infrastructure/__init__.py
+483427103ed04a2f3616552e6ef978ea5778b6d332d15e3dc1a4aa329c2ecea7  src/p6ri/intelligence/__init__.py
+a4ad695f482084bd8e25d58b26fd85258717ff598f02bea35786cc0da807dd92  src/p6ri/orchestration/__init__.py
+32cd8359bfd27fe53fb1e1814645b7999a74ac5bb707c7ad81a6c191fe993fa0  src/p6ri/orchestration/core.py
+09704cafd27d3a4524bdcae754c595668da74ef5e26b78bb3b839ada1df03954  src/p6ri/presentation/__init__.py
+e6984ffe4bdd23169fa3f62ad4a6489555cd9eefcf56c828b1fec4b6bd17d73c  src/p6ri/presentation/shell.py
+65bfc2a264a8bff80e51279069c55b06be32dc6643417dc4af190b458fb3f811  ssot/architecture.yaml
+4f5c6b1d57cfc2276cf4aefab69d9ee77a677cd25a9baae576fb3925a61d4af1  ssot/kanban.json
+11a6d1b5957e79765562109d61532f6a4397e36aabd212d5378b73e4d3145705  ssot/poc.yaml
+4892a84044ddc3d58e752e70fb4b61bceebd4eeba525a35d4dfcf3d1c7566e5c  ssot/requirements.yaml
+ef4bb47e6ae16354f6359b9fc315d59b3b9544c888012266458587e996eb087e  ssot/use_cases.yaml
+bef771efcf068204931713b5901c3a6147d6d8ede8c8f0232a43d75bb10eba6e  tests/scenarios/answer_gate.json
+a4db854588603b2252c3e6262ac866bdbfa052a12669cc0cfe2ddf1b968b9c0a  tests/test_check_imports.py
+5d2825c7bbc41da24401dc389111bd1f4ffdf5bde1056e050396584dbbb0de81  tests/test_core.py
+eb2d4a71f24450100b1c14c158c909fa6f676801e662eba04196f1b4d320330b  tests/test_kanban.py
+ba020e1af49e44ea307ff3b21404d028d7bed67c508f669dfc5e69b8a47f4279  tests/test_scenarios.py
+7d52f3db36325503a8228ebf252b803819280748091e0fb06b80413661572a27  tests/test_validate_ssot.py

@@ -1,0 +1,7 @@
+{
+  "name": "p6ri-tooling",
+  "private": true,
+  "devDependencies": {
+    "wrangler": "4.171.1"
+  }
+}

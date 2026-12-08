@@ -1,0 +1,17 @@
+{
+  "name": "answer gate (synthetic data)",
+  "today": "2026-12-08",
+  "steps": [
+    {"command": "core.commands", "expect": {"kind": "info", "text": "answer.get\nask\ncalculator.compute\nchat\nconfig.export\nconfig.import\nconfig.list\nconfig.preview\nconfig.profile\nconfig.rollback\nconfig.set\nretrieval.search\ntheme.list\ntheme.publish\ntheme.rollback\ntheme.show"}},
+    {"command": "answer.get", "payload": {"faq_ids": "DEMO-001"}, "expect": {"kind": "answer", "answers": [{"faq_id": "DEMO-001", "version": 1, "text": "ข้อความตัวอย่างสำหรับทดสอบระบบ ไม่ใช่ข้อมูลสิทธิจริง", "references": ["เอกสารสมมติ ก | หน้า 1 | ข้อความอ้างอิงสมมติหนึ่ง", "เอกสารสมมติ ข | หน้า 2 | ข้อความอ้างอิงสมมติสอง"], "links": [], "effective_from": "2020-01-01", "unverified": false}]}},
+    {"command": "answer.get", "payload": {"faq_ids": "NO-SUCH"}, "expect": {"kind": "abstain", "code": "not_found", "answers": []}},
+    {"command": "answer.get", "payload": {"faq_ids": "DEMO-DRAFT"}, "expect": {"kind": "abstain", "code": "not_published", "answers": []}},
+    {"command": "answer.get", "payload": {"faq_ids": "DEMO-SUSPENDED"}, "expect": {"kind": "abstain", "code": "not_published", "answers": []}},
+    {"command": "answer.get", "payload": {"faq_ids": "DEMO-EXPIRED"}, "expect": {"kind": "abstain", "code": "not_effective", "answers": []}},
+    {"command": "answer.get", "payload": {"faq_ids": "DEMO-001,DEMO-EXPIRED"}, "expect": {"kind": "abstain", "code": "not_effective", "answers": []}},
+    {"command": "answer.get", "payload": {"faq_ids": "DEMO-COND"}, "expect": {"kind": "clarify", "code": "missing:demo_group", "text": "คุณอยู่กลุ่มตัวอย่างใด (a หรือ b)", "answers": []}},
+    {"command": "answer.get", "payload": {"faq_ids": "DEMO-COND", "fact.demo_group": "b"}, "expect": {"kind": "abstain", "code": "not_applicable", "answers": []}},
+    {"command": "calculator.compute", "expect": {"kind": "abstain", "code": "calculator_not_approved", "text": ""}},
+    {"command": "answer.rewrite", "expect": {"kind": "error", "code": "unknown_command"}}
+  ]
+}

@@ -1,0 +1,36 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Secrets and local config (this repository is public)
+.env
+.env.*
+!.env.example
+.dev.vars
+*.pem
+*.key
+ai key.txt
+*key*.txt
+line-bot-info.txt
+*bot-info*
+*secret*.txt
+*token*.txt
+
+# Real documents, data and model artifacts must not be committed
+*.pdf
+*.db
+*.sqlite
+*.sqlite3
+data/
+models/
+
+# Tooling
+.wrangler/
+.venv-workers/
+python_modules/
+node_modules/
+.claude/settings.local.json

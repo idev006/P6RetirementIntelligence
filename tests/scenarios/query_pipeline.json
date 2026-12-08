@@ -1,0 +1,15 @@
+{
+  "name": "query pipeline (synthetic data)",
+  "today": "2026-12-08",
+  "steps": [
+    {"command": "ask", "payload": {"q": "การจองห้องประชุมตัวอย่างทำอย่างไรครับ"}, "expect": {"kind": "answer", "code": "", "trace": ["intake", "privacy", "calculation", "retrieve", "decide", "gate:answer"]}},
+    {"command": "ask", "payload": {"q": "ขอบัตรจอดรถ"}, "expect": {"kind": "answer"}},
+    {"command": "ask", "payload": {"q": "ยืมอุปกรณ์ตัวอย่างได้ไหม"}, "expect": {"kind": "clarify", "code": "missing:demo_group"}},
+    {"command": "ask", "payload": {"q": "ยืมอุปกรณ์ตัวอย่างได้ไหม", "fact.demo_group": "a"}, "expect": {"kind": "answer"}},
+    {"command": "ask", "payload": {"q": "พรุ่งนี้ฝนจะตกไหม"}, "expect": {"kind": "abstain", "code": "no_match", "answers": []}},
+    {"command": "ask", "payload": {"q": "ไม่ต้องการจองห้องประชุม"}, "expect": {"kind": "clarify", "code": "negation", "answers": []}},
+    {"command": "ask", "payload": {"q": "คำนวณเงินให้หน่อย"}, "expect": {"kind": "abstain", "code": "calculator_not_approved"}},
+    {"command": "ask", "payload": {"q": "เลขบัญชีผมคือ 123-4-56789-0"}, "expect": {"kind": "abstain", "code": "personal_data", "answers": [], "trace": ["intake", "personal_data"]}},
+    {"command": "ask", "payload": {"q": "   "}, "expect": {"kind": "abstain", "code": "invalid_question"}}
+  ]
+}

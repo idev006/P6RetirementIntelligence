@@ -1,0 +1,64 @@
+time: 2026-12-08T10:01:27+07:00
+commit: b4dc19489daf69383f75eae768826cb93556d1db (with uncommitted changes)
+platform: Windows AMD64, Python 3.12.10
+--- python scripts/check_secrets.py
+OK: no secret patterns found
+exit=0
+--- python scripts/check_imports.py
+OK: import boundaries respected
+exit=0
+--- python scripts/validate_ssot.py --check
+GAP   ไม่มี use case อ้างถึง: R03, R06, R07, R08, R09, R12, R13, R15
+GAP   จับคู่แบบยกกลุ่ม (ทุกข้อในกลุ่มเหมือนกัน): conversation, context, language, eligibility, evidence, decision, procedure, exceptions
+GAP   ADR-016 อนุมัติแล้วแต่ไม่มีไฟล์ใน docs/adr
+errors=0 gaps=3
+exit=0
+--- python scripts/kanban.py check
+OK: 35 cards
+exit=0
+--- python -m pytest -q -p no:cacheprovider
+........................................................................ [ 90%]
+........                                                                 [100%]
+80 passed in 0.43s
+exit=0
+RESULT: OK
+--- sha256
+1a6ba552ee66ab159fd207ecb4b40365c6dbe21bc807d04aa3c694062724e5d8  scripts/check_imports.py
+cdd92d6a9470f88ff09acbc248ffed0ff4ad26fbae165e609d37ba78d662a42a  scripts/check_secrets.py
+a48d43df29f42bd806ed41748a448402dca5705d63261dd71620b05534755288  scripts/kanban.py
+f5853a0ef1d846e964920dc384f870f1880724f730577167a6faa35a8dd483cc  scripts/validate_ssot.py
+88d3f7190697c81a9dc309af94c550924d3fbec8bebc3b3b9d9ec7023264fa9f  scripts/verify.py
+a62a7ae4684aa16778f2ea13e3390f0c1f55ad6af926a21fa311388d4079bdf5  src/p6ri/__init__.py
+acce1101fa22c86828f5b2f2a5eefa24a73676c0dcd49cb429cc660d00e298f9  src/p6ri/adapters/__init__.py
+7f391fb4dccf027851dae8f3f81a8439fb8894d6fe35f9f42f8119f478a8b4f0  src/p6ri/adapters/memory.py
+6283589a1c31ed9f1d5e1203cd133f768fab8a17c3811df20445f282d74ae204  src/p6ri/application/__init__.py
+496de057492c6897224bf88eb86b81b7757e80ef138ad6d9cc3bd99f3083d1f4  src/p6ri/application/engines/__init__.py
+557868e0bdb9a9fdfa07a5c9b3aaa7fb3781da1b92a8aaa9c4d3e98e448dfca2  src/p6ri/application/engines/answer.py
+1185494a929e4f2aeeeb008fa46dfddb51f26ab569517eb54890b5fff37e01d5  src/p6ri/application/engines/calculator.py
+e1941b32c32be2a7951e030322f427cf221b38070639ac6460c475a5a128310f  src/p6ri/application/ports.py
+b397c6061d6df02c9b44c44123760426e1d120f33efddaa4eea220c0ff3d87f4  src/p6ri/composition.py
+02ab7851724a50c483e1d97b7fffd6d9ddd81d197ba2ae5590e3807e923c59bc  src/p6ri/domain/__init__.py
+07da79e397bf1fd92a78827b27e3bf89c7916f362a33d5acd2876353faece114  src/p6ri/domain/faq.py
+950375b81a62bb62d952d1ee7d40c1b0443c1cf5367bbc2ee2705545fce459e0  src/p6ri/domain/messages.py
+a8c9f4830a60d4e7b0002ab5317a3ef3d1369a2a033186fabb44ea8d3b0132af  src/p6ri/gateway/__init__.py
+f340c960cfc79a85b8dd82bdee42fe1115c325c2e084054bc7aecdf82406c355  src/p6ri/gateway/api.py
+9f2287f4ec95ade7ae11f59461137b1534dc9095591277803073df4f1404eddc  src/p6ri/gateway/line.py
+8c11763f10ceaa10a052061ebe9ca7a2724ed11c46247d9a285f64f8602c24a0  src/p6ri/infrastructure/__init__.py
+483427103ed04a2f3616552e6ef978ea5778b6d332d15e3dc1a4aa329c2ecea7  src/p6ri/intelligence/__init__.py
+a4ad695f482084bd8e25d58b26fd85258717ff598f02bea35786cc0da807dd92  src/p6ri/orchestration/__init__.py
+32cd8359bfd27fe53fb1e1814645b7999a74ac5bb707c7ad81a6c191fe993fa0  src/p6ri/orchestration/core.py
+09704cafd27d3a4524bdcae754c595668da74ef5e26b78bb3b839ada1df03954  src/p6ri/presentation/__init__.py
+e4e5b91b0bb7a10262484ee5734cd5388b596b336f524ba96f77dd452bdb0503  src/p6ri/presentation/shell.py
+65bfc2a264a8bff80e51279069c55b06be32dc6643417dc4af190b458fb3f811  ssot/architecture.yaml
+c1d30fd00c20826bd698a5c3754e405ac76366611d83f45f96748533ab8c7229  ssot/kanban.json
+11a6d1b5957e79765562109d61532f6a4397e36aabd212d5378b73e4d3145705  ssot/poc.yaml
+4892a84044ddc3d58e752e70fb4b61bceebd4eeba525a35d4dfcf3d1c7566e5c  ssot/requirements.yaml
+ef4bb47e6ae16354f6359b9fc315d59b3b9544c888012266458587e996eb087e  ssot/use_cases.yaml
+514a39f7ee0344d74f4de9c705ddb556b15f43cf497606c34b9fe5c5b9e7418d  tests/scenarios/answer_gate.json
+a4db854588603b2252c3e6262ac866bdbfa052a12669cc0cfe2ddf1b968b9c0a  tests/test_check_imports.py
+e749dcc640ecb73e82aefb2d235593add90c1b93474f372b15f846299c9d4a27  tests/test_check_secrets.py
+25a9295feda13185af97fca0157febfd7f8c61bc755f7e010018ce6af4739f4f  tests/test_core.py
+4f0ac67db3d1c10cb841128cadd23961de4a6d65fbd026579c23c039327fc43c  tests/test_kanban.py
+ff52424a9921f15a69cded0039496d6a56284cf1cfcef427df974d4e3c90daa6  tests/test_line_webhook.py
+ba020e1af49e44ea307ff3b21404d028d7bed67c508f669dfc5e69b8a47f4279  tests/test_scenarios.py
+7d52f3db36325503a8228ebf252b803819280748091e0fb06b80413661572a27  tests/test_validate_ssot.py

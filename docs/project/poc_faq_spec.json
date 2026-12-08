@@ -1,0 +1,31 @@
+{
+  "note": "คำถามและคำพ้องร่างโดย Claude เพื่อ POC เท่านั้น ยังไม่ผ่านผู้เชี่ยวชาญ คำตอบถูกดึงตรงตัวจาก PDF ตอน build",
+  "document_id": "gpf-act-2539-revised",
+  "document": "พ.ร.บ.กองทุนบำเหน็จบำนาญข้าราชการ พ.ศ. 2539 (สำเนาพิมพ์จากเว็บกฤษฎีกา 2024-03-06)",
+  "member_condition": {"field": "gpf_member", "allowed": ["yes"], "question": "ท่านเป็นสมาชิก กบข. หรือไม่ (เป็น / ไม่เป็น)"},
+  "general_ids": ["GPF-DEF-PENSION", "GPF-DEF-GRATUITY", "GPF-DEF-LIVING", "GPF-DEF-DEATH", "GPF-ABOUT"],
+  "topics": [{"id": "pension", "label": "บำนาญ", "keywords": ["บำนาญ"]}, {"id": "gratuity", "label": "บำเหน็จ", "keywords": ["บำเหน็จ"]}, {"id": "living", "label": "บำเหน็จดำรงชีพ", "keywords": ["บำเหน็จดำรงชีพ", "ดำรงชีพ"]}, {"id": "death", "label": "บำเหน็จตกทอด", "keywords": ["บำเหน็จตกทอด", "ตกทอด"]}, {"id": "gpf", "label": "กองทุน กบข.", "keywords": ["กบข", "กองทุน"]}],
+  "entries": [
+    {"faq_id": "GPF-DEF-PENSION", "section": "3", "term": "บำนาญ", "question": "บำนาญคืออะไร", "aliases": ["ความหมายของบำนาญ", "บำนาญหมายถึงอะไร"], "topic": "pension", "aspect": "definition"},
+    {"faq_id": "GPF-DEF-GRATUITY", "section": "3", "term": "บำเหน็จ", "question": "บำเหน็จคืออะไร", "aliases": ["ความหมายของบำเหน็จ", "บำเหน็จหมายถึงอะไร"], "topic": "gratuity", "aspect": "definition"},
+    {"faq_id": "GPF-DEF-LIVING", "section": "3", "term": "บำเหน็จดำรงชีพ", "question": "บำเหน็จดำรงชีพคืออะไร", "aliases": ["ความหมายของบำเหน็จดำรงชีพ"], "topic": "living", "aspect": "definition"},
+    {"faq_id": "GPF-DEF-DEATH", "section": "3", "term": "บำเหน็จตกทอด", "question": "บำเหน็จตกทอดคืออะไร", "aliases": ["ความหมายของบำเหน็จตกทอด"], "topic": "death", "aspect": "definition"},
+    {"faq_id": "GPF-ABOUT", "section": "5", "question": "กบข. คืออะไร มีวัตถุประสงค์อะไร", "aliases": ["กบข คืออะไร", "กองทุนบำเหน็จบำนาญข้าราชการคืออะไร"], "topic": "gpf", "aspect": "definition"},
+    {"faq_id": "GPF-SAVING-RATE", "section": "39", "question": "ส่งเงินสะสมเพิ่มได้สูงสุดเท่าไร", "aliases": ["ออมเพิ่มกับ กบข ได้กี่เปอร์เซ็นต์", "การส่งเงินสะสมเข้ากองทุน"], "topic": "gpf", "aspect": "amount"},
+    {"faq_id": "GPF-LOAN", "section": "43", "question": "สมาชิกกู้เงินจากกองทุนได้ไหม", "aliases": ["กู้เงิน กบข ได้หรือเปล่า"], "topic": "gpf", "aspect": "loan"},
+    {"faq_id": "GPF-MEMBERSHIP-END", "section": "44", "question": "สมาชิกภาพ กบข. สิ้นสุดเมื่อไร", "aliases": ["พ้นจากการเป็นสมาชิก กบข เมื่อใด"], "topic": "gpf", "aspect": "end"},
+    {"faq_id": "GPF-ELIGIBLE-GRATUITY", "section": "47", "question": "รับราชการกี่ปีจึงมีสิทธิได้บำเหน็จ", "aliases": ["เงื่อนไขการได้บำเหน็จตามเวลาราชการ"], "topic": "gratuity", "aspect": "eligibility"},
+    {"faq_id": "GPF-ELIGIBLE-PENSION", "section": "48", "question": "รับราชการกี่ปีจึงมีสิทธิได้บำนาญ", "aliases": ["เงื่อนไขการได้บำนาญตามเวลาราชการ"], "topic": "pension", "aspect": "eligibility"},
+    {"faq_id": "GPF-OLD-AGE", "section": "52", "question": "บำเหน็จบำนาญเหตุสูงอายุคืออะไร", "aliases": ["ลาออกอายุเท่าไรจึงได้สิทธิเหตุสูงอายุ"], "topic": "pension", "aspect": "exception"},
+    {"faq_id": "GPF-PENSIONER-WELFARE", "section": "57", "question": "ผู้รับบำนาญมีสิทธิสวัสดิการอะไร", "aliases": ["เกษียณแล้วรับบำนาญยังได้สวัสดิการไหม"], "topic": "pension", "aspect": "welfare"},
+    {"faq_id": "GPF-LIVING-RIGHT", "section": "57/1", "question": "ผู้รับบำนาญขอรับบำเหน็จดำรงชีพได้ไม่เกินเท่าไร", "aliases": ["สิทธิขอรับบำเหน็จดำรงชีพ"], "topic": "living", "aspect": "amount"},
+    {"faq_id": "GPF-COLLATERAL", "section": "57/2", "question": "เอาบำเหน็จตกทอดไปค้ำประกันเงินกู้ได้ไหม", "aliases": ["บำเหน็จค้ำประกัน"], "topic": "death", "aspect": "loan"},
+    {"faq_id": "GPF-DEATH-HEIRS", "section": "58", "question": "บำเหน็จตกทอดแบ่งให้ทายาทอย่างไร", "aliases": ["ใครมีสิทธิได้รับบำเหน็จตกทอด", "ผู้รับบำนาญเสียชีวิต ลูกเมียได้ส่วนแบ่งยังไง"], "topic": "death", "aspect": "eligibility"},
+    {"faq_id": "GPF-SPECIAL-AID", "section": "60", "question": "ผู้รับบำนาญเสียชีวิต ทายาทได้เงินช่วยพิเศษไหม", "aliases": ["เงินช่วยพิเศษกรณีผู้รับบำนาญถึงแก่ความตาย"], "topic": "death", "aspect": "welfare"},
+    {"faq_id": "GPF-CALC-GRATUITY", "section": "62", "question": "วิธีคำนวณบำเหน็จคำนวณอย่างไร", "aliases": ["สูตรบำเหน็จ"], "topic": "gratuity", "aspect": "amount"},
+    {"faq_id": "GPF-CALC-PENSION", "section": "63", "question": "วิธีคำนวณบำนาญคำนวณอย่างไร", "aliases": ["สูตรบำนาญ กบข"], "topic": "pension", "aspect": "amount"},
+    {"faq_id": "GPF-DEATH-AMOUNT", "section": "65", "question": "บำเหน็จตกทอดของผู้รับบำนาญจ่ายกี่เท่า", "aliases": ["ทายาทผู้รับบำนาญได้บำเหน็จตกทอดเท่าไร"], "topic": "death", "aspect": "amount"},
+    {"faq_id": "GPF-PAYOUT-TIME", "section": "67", "question": "ยื่นขอเงิน กบข. แล้วได้เงินภายในกี่วัน", "aliases": ["ระยะเวลาจ่ายเงินจากกองทุน"], "topic": "gpf", "aspect": "time"},
+    {"faq_id": "GPF-KEEP-SAVING", "section": "67/1", "question": "เกษียณแล้วยังไม่ถอนเงิน กบข. ได้ไหม ออมต่อหรือทยอยรับ", "aliases": ["ออมต่อกับ กบข", "ขอทยอยรับเงินคืน"], "topic": "gpf", "aspect": "procedure"}
+  ]
+}

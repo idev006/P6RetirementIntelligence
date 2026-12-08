@@ -1,0 +1,90 @@
+"""Interfaces the core needs from the outside world. Tests substitute fakes."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import date
+from typing import Protocol
+
+from p6ri.domain.faq import FaqVersion, SearchEntry, Topic
+from p6ri.domain.messages import Candidate, Command, InboundMessage, Reply
+from p6ri.domain.session import Session
+
+
+class Clock(Protocol):
+    def today(self) -> date:
+        """Current date in Asia/Bangkok."""
+
+
+class FaqRepository(Protocol):
+    def get_current(self, faq_id: str) -> FaqVersion | None: ...
+
+
+class SearchCatalog(Protocol):
+    def entries(self) -> list[SearchEntry]:
+        """Search metadata of the FAQ versions that may be offered."""
+
+    def topics(self) -> list[Topic]: ...
+
+
+class GapLog(Protocol):
+    """Unanswered situations for FAQ authors. Never receives the user's text."""
+
+    def record(self, code: str, topic: str) -> None: ...
+
+
+class Chooser(Protocol):
+    """External or local intelligence that picks a candidate. It never writes answers."""
+
+    def choose(self, question: str, candidates: Sequence[Candidate]) -> str | tuple[str, ...] | None:
+        """A candidate id, UNCLEAR, NONE, or None when unavailable or invalid.
+
+        A tuple of ids means "ask the user to confirm one of these".
+        """
+
+
+class SessionStore(Protocol):
+    def get(self, user: str) -> Session:
+        """The user's state, or an empty one. Users never see each other's state."""
+
+    def save(self, user: str, session: Session) -> None: ...
+
+    def delete(self, user: str) -> None: ...
+
+
+class ConfigStore(Protocol):
+    """Append-only versions of the configuration, with who changed it and when."""
+
+    def history(self) -> list[dict]:
+        """Oldest first; each has values, actor, action and at."""
+
+    def append(self, expected_version: int, values: dict, actor: str, action: str) -> int:
+        """Publish atomically; refuse if another version was published meanwhile."""
+
+
+class BudgetLedger(Protocol):
+    """Every paid call reserves its worst-case cost first. Reservations are atomic."""
+
+    def reserve(self, usd: float) -> str | None:
+        """Return a reservation id, or None when the month's budget cannot cover it."""
+
+    def settle(self, reservation: str, usd: float) -> None: ...
+
+    def release(self, reservation: str) -> None:
+        """Only when the request was certainly not billed."""
+
+
+class Inbox(Protocol):
+    """Durable store of received messages, written before the channel is acknowledged."""
+
+    def add(self, message: InboundMessage) -> bool:
+        """Store atomically. Return False if this event_id was already stored."""
+
+
+class Engine(Protocol):
+    """One capability, plugged into the CoreEngine."""
+
+    name: str
+    commands: tuple[str, ...]
+
+    def handle(self, command: Command) -> Reply: ...
