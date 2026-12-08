@@ -62,6 +62,14 @@ class WorkerSpeech:
             raise RuntimeError(answer.get("error", "speech worker gave no audio"))
         return int(answer["ms"])
 
+    def loaded(self) -> bool:
+        return self._process is not None and self._process.poll() is None
+
+    def unload(self) -> None:
+        """Free the model after the request in progress; the next request loads it again."""
+        with self._lock:
+            self.close()
+
     def close(self) -> None:
         if self._process is not None:
             self._process.kill()

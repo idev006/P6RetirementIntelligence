@@ -14,6 +14,8 @@ import json
 import platform
 import subprocess
 import sys
+import shutil
+import sqlite3
 import tempfile
 import time
 import xml.etree.ElementTree as ET
@@ -53,7 +55,7 @@ PLAN: dict[str, list[tuple[str, tuple]]] = {
     "P02 LINE and ingress": [
         ("raw and invalid signatures", t("line_webhook:signature_matches_rfc4231_vector,invalid_signature_stores_nothing,signature_covers_raw_bytes,oversized_body,malformed_body")),
         ("dedupe and redelivery", t("line_webhook:redelivery_is_deduplicated,duplicate_inside_one_batch;line_bot:redelivery_is_answered_once")),
-        ("reply timing on live sandbox", todo("ยังไม่ได้วัดเวลาตอบจริง")),
+        ("reply timing, real LINE messages (this computer and tunnel)", ("real", "reply_timing")),
         ("OCI authentication", blocked("ยังไม่มีบัญชี OCI"))],
     "P03 Knowledge studio": [
         ("CRUD, versions, many references", t("knowledge_db:expert_spreadsheet_import_never_publishes,history_cannot_be_edited_even_with_sql")),
@@ -113,7 +115,7 @@ PLAN: dict[str, list[tuple[str, tuple]]] = {
         ("ORC-P-07 duplicate event", t("line_bot:redelivery_is_answered_once")),
         ("ORC-P-08 recover interrupted work", t("durable:unanswered_messages_are_recovered_or_expired,uncertain_delivery_is_not_resent")),
         ("ORC-P-09 trace correlation (one process)", t("poc_gaps:one_request_id_follows_the_request_and_logs_hold_no_user_text")),
-        ("ORC-P-10 alternate host", todo("ยังไม่ได้รันบนเครื่องอื่น")),
+        ("ORC-P-10 alternate host (Ubuntu on WSL)", ("real", "cross_host")),
         ("ORC-P-11 replay 40 UC", t("use_cases:use_case"))],
     "P16 Central configuration": [
         ("CFG-P-01 change approved model", t("config:ai_follows_the_configuration")),
@@ -123,13 +125,24 @@ PLAN: dict[str, list[tuple[str, tuple]]] = {
         ("CFG-P-05 reject conflicting settings", t("config:unsafe_values_are_refused")),
         ("CFG-P-06 version and rollback", t("config:publish_audit_rollback_and_shared_effect")),
         ("CFG-P-07 export/import", t("config:export_import_round_trip_has_no_secrets")),
-        ("CFG-P-08 cross-host", todo("ยังไม่ได้รันบนเครื่องอื่น")),
+        ("CFG-P-08 cross-host (Ubuntu on WSL)", ("real", "cross_host")),
         ("CFG-P-09 RBAC negative", t("config:changes_need_system_admin;theme:only_system_admin_may_change")),
         ("CFG-P-10 concurrent change", t("config:concurrent_publish_is_refused")),
         ("CFG-P-11 secret leakage", t("config:export_import_round_trip_has_no_secrets")),
         ("CFG-P-12 nontechnical usability", blocked("ต้องมีหน้าจอและผู้ใช้จริง"))],
     "P17 Resource management": [
-        ("RES-P-01..12", todo("ยังไม่ได้สร้างศูนย์ควบคุมทรัพยากร"))],
+        ("RES-P-01 OCI CPU/RAM/disk", blocked("ยังไม่มีบัญชี OCI (อ่านค่าเครื่องนี้ได้แล้ว)")),
+        ("RES-P-02 Cloudflare quota", blocked("ยังไม่ได้เชื่อมต่อบัญชี แสดงเป็น UNKNOWN")),
+        ("RES-P-03 OpenRouter billed cost against our ledger (real)", ("real", "billing")),
+        ("RES-P-04 model status", t("resources:missing_voice_model_and_missing_backup_are_critical")),
+        ("RES-P-05 resource exhaustion", t("resources:exhaustion_is_raised_to_the_top")),
+        ("RES-P-06 load/unload safe drain", t("resources:the_model_can_be_unloaded_safely_and_loads_again")),
+        ("RES-P-07 alert delivery", todo("เตือนบนหน้าจอผู้ดูแลได้ ยังไม่มีช่องส่งออกที่อนุมัติ")),
+        ("RES-P-08 recovery/failover (speech process)", t("voice:the_speech_process_answers_line_by_line_and_failures_leave_text_only;resources:the_model_can_be_unloaded_safely_and_loads_again")),
+        ("RES-P-09 cross-host traces", todo("ยังมีเครื่องให้บริการเครื่องเดียว")),
+        ("RES-P-10 monitoring overhead", t("resources:collecting_costs_little")),
+        ("RES-P-11 provider swap", t("resources:a_source_can_be_replaced_without_touching_the_centre_and_gaps_are_named")),
+        ("RES-P-12 nontechnical dashboard usability", blocked("ต้องมีผู้ใช้จริงทดลอง"))],
 }
 
 
@@ -165,9 +178,13 @@ def check_exact_text() -> tuple[str, str]:
 
     if not (ROOT / KNOWLEDGE_FILE).is_file():
         return NOT_RUN, "ไม่มีฐานความรู้ในเครื่องนี้"
-    items = KnowledgeBase(ROOT / KNOWLEDGE_FILE).review_items()
-    problems = exact_text_problems(items, document_texts(ROOT / "data" / "documents"))
-    return (FAIL if problems else PASS), f"{len(items)} ข้อ, ปัญหา {len(problems)}"
+    base = KnowledgeBase(ROOT / KNOWLEDGE_FILE)
+    out_of_use = {r["faq_id"] for r in base.listing() if r["stage"] in ("held", "withdrawn")}
+    items = base.review_items()
+    served = [i for i in items if i["faq_id"] not in out_of_use]
+    problems = exact_text_problems(served, document_texts(ROOT / "data" / "documents"))
+    return (FAIL if problems else PASS), (f"ข้อที่ใช้ตอบ {len(served)} ข้อ ปัญหา {len(problems)} "
+                                          f"(ไม่นับข้อที่พักไว้ {len(items) - len(served)} ข้อ)")
 
 
 def check_sha256() -> tuple[str, str]:
@@ -175,8 +192,12 @@ def check_sha256() -> tuple[str, str]:
     if not index_file.is_file():
         return NOT_RUN, "ไม่มีเอกสารในเครื่องนี้"
     index = json.loads(index_file.read_text(encoding="utf-8"))
-    bad = [k for k, v in index.items()
-           if hashlib.sha256((index_file.parent / f"{k}.pdf").read_bytes()).hexdigest() != v["sha256"]]
+    def original(name: str) -> Path:
+        pdf = index_file.parent / f"{name}.pdf"
+        return pdf if pdf.is_file() else index_file.parent / f"{name}-ai-knowledge.md"
+
+    bad = [k for k, v in index.items() if not original(k).is_file()
+           or hashlib.sha256(original(k).read_bytes()).hexdigest() != v["sha256"]]
     return (FAIL if bad else PASS), f"{len(index)} ไฟล์, ไม่ตรง {len(bad)}"
 
 
@@ -223,8 +244,60 @@ def check_load() -> tuple[str, str]:
     return (PASS if errors == 0 else FAIL), note
 
 
+def check_reply_timing() -> tuple[str, str]:
+    """From storing a LINE message to LINE accepting the reply, as recorded by the running bot."""
+    state = ROOT / "data" / "state" / "p6ri.db"
+    if not state.is_file():
+        return NOT_RUN, "ไม่มีฐานสถานะในเครื่องนี้"
+    connection = sqlite3.connect(f"file:{state.as_posix()}?mode=ro", uri=True)
+    try:
+        rows = connection.execute("SELECT o.updated - i.received, i.redelivery FROM outbox o JOIN "
+                                  "inbox i USING(event_id) WHERE o.status='sent'").fetchall()
+    finally:
+        connection.close()
+    seconds = sorted(s for s, redelivered in rows if not redelivered)
+    if len(seconds) < 10:
+        return NOT_RUN, f"มีข้อความจริงเพียง {len(seconds)} ข้อ"
+    note = (f"{len(seconds)} ข้อ: กลาง {seconds[len(seconds) // 2]:.2f} s, "
+            f"p95 {seconds[int(len(seconds) * .95)]:.2f} s, ช้าสุด {seconds[-1]:.2f} s")
+    return (PASS if seconds[-1] < 60 else FAIL), note  # a LINE reply token lasts about a minute
+
+
+def check_cross_host() -> tuple[str, str]:
+    """Export settings here, import them on Linux, and compare settings and replies."""
+    if not shutil.which("wsl"):
+        return NOT_RUN, "เครื่องนี้ไม่มี Linux ให้ทดสอบ"
+    with tempfile.TemporaryDirectory(dir=ROOT / "data" if (ROOT / "data").is_dir() else ROOT) as folder:
+        exported = Path(folder) / "settings.json"
+        here = run(sys.executable, "-X", "utf8", "scripts/portability_smoke.py", "export", str(exported))
+        there = run("wsl", "-d", "Ubuntu", "--cd", str(ROOT), "--", "python3",
+                    "scripts/portability_smoke.py", "import", exported.relative_to(ROOT).as_posix())
+    if here.returncode or there.returncode:
+        return FAIL, (there.stderr or here.stderr).strip().splitlines()[-1][:120]
+    a, b = json.loads(here.stdout), json.loads(there.stdout)
+    same = (a["settings"], a["replies"]) == (b["settings"], b["replies"])
+    return (PASS if same else FAIL), (f"{a['system']} {a['python']} กับ {b['system']} {b['python']}: "
+                                      f"ค่าตั้งและคำตอบ{'ตรงกัน' if same else 'ไม่ตรงกัน'}")
+
+
+def check_billing() -> tuple[str, str]:
+    from p6ri.adapters.openrouter import billed_this_month, load_api_key
+    from p6ri.adapters.sqlite_store import Database
+    from p6ri.composition import BangkokClock, budget_ledger
+
+    try:
+        billed = billed_this_month(load_api_key(ROOT))
+    except Exception as error:
+        return NOT_RUN, f"อ่านยอดจากผู้ให้บริการไม่ได้ ({type(error).__name__})"
+    ours = budget_ledger(Database(ROOT / "data" / "state" / "p6ri.db"), BangkokClock()).used()
+    note = f"ผู้ให้บริการ {billed:.4f} USD, บัญชีเรา {ours:.4f} USD, ต่าง {billed - ours:.4f} (บัญชีเริ่มนับหลังใช้ไปแล้วราว 0.027 ดู evidence/POC-QA/COMPLIANCE_D01_D04.md; "
+            "ยังไม่ได้เทียบส่วนที่เพิ่มก่อนและหลังเรียกใช้จริง)"
+    return (PASS if billed - ours <= 0.001 else FAIL), note
+
+
 REAL = {"exact_text": check_exact_text, "sha256": check_sha256, "clone": check_clone,
-        "load": check_load}
+        "load": check_load, "reply_timing": check_reply_timing, "cross_host": check_cross_host,
+        "billing": check_billing}
 
 
 def overall(statuses: list[str]) -> str:

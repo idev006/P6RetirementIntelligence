@@ -22,8 +22,10 @@ from p6ri.adapters.knowledge_db import KnowledgeBase, KnowledgeRepository
 from p6ri.adapters.line_api import LineClient, load_line_config
 from p6ri.adapters.memory import (InMemoryFaqRepository, InMemoryGaps, InMemoryInbox,
                                   InMemorySessions, synthetic_faq)
-from p6ri.adapters.openrouter import OpenRouterChooser, load_api_key
+from p6ri.adapters.openrouter import OpenRouterChooser, billed_this_month, load_api_key
 from p6ri.adapters.poc_file import PocFileRepository
+from p6ri.adapters.resource_collectors import (AiSpend, Backups, Host, NotConnected, Stores,
+                                               VoiceModels)
 from p6ri.adapters.settings import load_settings
 from p6ri.adapters.sqlite_store import (Database, SqliteBudgetLedger, SqliteGaps, SqliteInbox,
                                         SqliteOutbox, SqliteQuestions,
@@ -34,6 +36,7 @@ from p6ri.application.engines.config import ConfigEngine
 from p6ri.application.engines.theme import ThemeEngine
 from p6ri.application.engines.voice import VoiceEngine
 from p6ri.application.engines.calculator import CalculatorEngine
+from p6ri.application.engines.resources import ResourceEngine
 from p6ri.application.engines.retrieval import RetrievalEngine
 from p6ri.application.ports import (BudgetLedger, Chooser, Clock, FaqRepository, GapLog,
                                     ConfigStore, SessionStore)
@@ -94,7 +97,7 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
                   gaps: GapLog | None = None,
                   config_store: ConfigStore | None = None,
                   sessions: SessionStore | None = None,
-                  chooser_for=None, audio=None, questions=None) -> Gateway:
+                  chooser_for=None, audio=None, questions=None, resources=()) -> Gateway:
     """faqs must also provide entries() and topics() (the search catalog)."""
     repository = faqs or demo_repository()
     clock = clock or BangkokClock()
@@ -106,7 +109,8 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
                                       clock, gaps or InMemoryGaps(), DEFAULTS["communication.contact"],
                                       questions)
     engines = [answer, retrieval, CalculatorEngine(), ask, conversation, ThemeEngine(settings),
-               ConfigEngine(settings, load_defaults()["profiles"]), VoiceEngine(audio)]
+               ConfigEngine(settings, load_defaults()["profiles"]), VoiceEngine(audio),
+               ResourceEngine(resources)]
     return Gateway(CoreEngine(engines, settings.snapshot))
 
 
@@ -174,6 +178,20 @@ def configured_choosers(root: Path, ledger: BudgetLedger):
     return chooser_for
 
 
+def resource_collectors(root: Path, database: Database, worker=None) -> list:
+    """What the control centre reads on this computer."""
+    def billed() -> float:
+        return billed_this_month(load_api_key(root))
+
+    voice = ConfigService(SqliteConfigStore(database), ai_policy().models).snapshot()[1]["voice.name"]
+    return [Host(root), Stores(root / DATABASE_FILE, root / KNOWLEDGE_FILE),
+            AiSpend(budget_ledger(database, BangkokClock()), billed),
+            VoiceModels(root / "data" / "voice" / "vachana", voice, worker),
+            Backups(root / KNOWLEDGE_FILE.parent / "backups"),
+            NotConnected("RES-05", "อุโมงค์และ LINE", "ยังไม่มีตัวเก็บค่า"),
+            NotConnected("RES-07", "โควตา Cloudflare", "ยังไม่ได้เชื่อมต่อบัญชี")]
+
+
 def live_speech(root: Path) -> WorkerSpeech | None:
     """The speech process of the voice environment, or None where it is not installed."""
     python = next((p for p in (root / ".venv-voice" / "Scripts" / "python.exe",
@@ -236,9 +254,11 @@ def main(argv: list[str] | None = None) -> None:
     # This is not a login; a network admin UI must authenticate before granting the role.
     if args[:1] == ["--admin"]:
         database = Database(Path.cwd() / DATABASE_FILE)
-        gateway = build_gateway(config_store=SqliteConfigStore(database))
+        gateway = build_gateway(config_store=SqliteConfigStore(database),
+                                resources=resource_collectors(Path.cwd(), database))
         print("P6-RI admin shell: config.list | config.preview k=v | config.set k=v | "
-              "config.profile name=standard | config.rollback | theme.publish name=navy")
+              "config.profile name=standard | config.rollback | theme.publish name=navy | "
+              "resource.show [group=RES-03]")
         shell.run(gateway, sys.stdin, sys.stdout, role=SYSTEM_ADMIN)
         return
     if args[:1] == ["--line"]:

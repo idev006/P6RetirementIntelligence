@@ -25,8 +25,17 @@ from thai_pdf import repair  # noqa: E402
 
 
 def squash(text: str) -> str:
-    """Ignore line wrapping and footnote marks when comparing."""
-    return re.sub(r"\[\d+\]|\s+", "", text)
+    """Ignore what copying changes without changing a word: line wrapping, footnote marks, bullet
+    signs of symbol fonts, and sara am written as two signs."""
+    text = re.sub("\u0e4d([\u0e48-\u0e4b]?)\u0e32", "\\1\u0e33", text)
+    return re.sub("\\[\\d+\\]|\\s+|\uf0b7|\uf0d8", "", text)
+
+
+def passages(answer: str, sources: int) -> list[str]:
+    """A single answer, or the passages under their source labels."""
+    if sources < 2:
+        return [answer]
+    return [p for p in re.split(r"(?m)^\[[^\]\n]+\]\n", answer) if p.strip()]
 
 
 def exact_text_problems(items: list[dict], texts: dict[str, str]) -> list[str]:
@@ -39,7 +48,11 @@ def exact_text_problems(items: list[dict], texts: dict[str, str]) -> list[str]:
             if squash(evidence["quote"]) not in text:
                 problems.append(f"{item['faq_id']}: quote not found in {evidence['document_id'] or '?'}")
         # An expert may write in their own words; this only reports it, for a person to judge.
-        if cited and not any(squash(item["answer"]) in text for text in cited):
+        # Each labelled passage must come from the document its label stands for.
+        parts = passages(item["answer"], len(cited))
+        found = (all(squash(p) in text for p, text in zip(parts, cited))
+                 if len(parts) == len(cited) else any(squash(item["answer"]) in t for t in cited))
+        if cited and not found:
             problems.append(f"{item['faq_id']}: answer is not verbatim from a cited document")
     return problems
 

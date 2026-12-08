@@ -1,10 +1,10 @@
 # ผลรัน POC ในเครื่อง
 
-- เวลา: 2026-12-08T09:46:49+00:00 · commit `26e0b43`
+- เวลา: 2026-12-08T10:49:53+00:00 · commit `5f70b02` (มีงานยังไม่ commit)
 - สภาพแวดล้อม: Windows 11, Python 3.12.10
 - คำสั่ง: `.venv/Scripts/python.exe scripts/run_poc.py` · ค่าใช้จ่าย 0 (ไม่เรียก API)
-- เทสต์ทั้งหมด: 430/430 ผ่าน
-- รายการตรวจ: PASS 45, FAIL 0, BLOCKED 16, NOT_RUN 9
+- เทสต์ทั้งหมด: 455/455 ผ่าน
+- รายการตรวจ: PASS 49, FAIL 6, BLOCKED 19, NOT_RUN 7
 - PASS หมายถึงผ่านเฉพาะขอบเขตของการตรวจนั้น ข้อมูลในเทสต์เป็นข้อมูลสมมติ
 - สถานะใน `ssot/poc.yaml` ยังไม่เปลี่ยน
 
@@ -12,7 +12,7 @@
 |---|---|---|
 | P00 Research and governance | BLOCKED | 1/2 |
 | P01 Cloudflare sandbox | BLOCKED | 0/2 |
-| P02 LINE and ingress | BLOCKED | 2/4 |
+| P02 LINE and ingress | BLOCKED | 3/4 |
 | P03 Knowledge studio | NOT_RUN | 2/3 |
 | P04 Deterministic response gate | PASS | 4/4 |
 | P05 OpenRouter baseline | NOT_RUN | 1/2 |
@@ -25,9 +25,9 @@
 | P12 Reliability, security, load | BLOCKED | 3/4 |
 | P13 Backup, recovery, handover | BLOCKED | 1/2 |
 | P14 Portability | BLOCKED | 7/10 |
-| P15 Orchestrator | BLOCKED | 8/11 |
-| P16 Central configuration | BLOCKED | 8/12 |
-| P17 Resource management | NOT_RUN | 0/1 |
+| P15 Orchestrator | BLOCKED | 9/11 |
+| P16 Central configuration | BLOCKED | 9/12 |
+| P17 Resource management | FAIL | 1/12 |
 
 ### P00 Research and governance
 | การตรวจ | ผล | หลักฐาน/เหตุผล |
@@ -46,7 +46,7 @@
 |---|---|---|
 | raw and invalid signatures | PASS | 11/11 กรณี |
 | dedupe and redelivery | PASS | 3/3 กรณี |
-| reply timing on live sandbox | NOT_RUN | ยังไม่ได้วัดเวลาตอบจริง |
+| reply timing, real LINE messages (this computer and tunnel) | PASS | 47 ข้อ: กลาง 0.34 s, p95 0.61 s, ช้าสุด 2.24 s |
 | OCI authentication | BLOCKED | ยังไม่มีบัญชี OCI |
 
 ### P03 Knowledge studio
@@ -104,14 +104,14 @@
 ### P11 PDF evidence fidelity
 | การตรวจ | ผล | หลักฐาน/เหตุผล |
 |---|---|---|
-| quote and answer found in the source text (real documents) | PASS | 69 ข้อ, ปัญหา 0 |
+| quote and answer found in the source text (real documents) | PASS | ข้อที่ใช้ตอบ 143 ข้อ ปัญหา 0 (ไม่นับข้อที่พักไว้ 20 ข้อ) |
 | page numbers, scanned or garbled files | BLOCKED | ต้องให้ผู้เชี่ยวชาญตรวจกับหน้าต้นฉบับ |
 
 ### P12 Reliability, security, load
 | การตรวจ | ผล | หลักฐาน/เหตุผล |
 |---|---|---|
 | auth, isolation, secret scan, recovery | PASS | 7/7 กรณี |
-| 10,000 requests from 8 senders, one engine turn at a time, no AI | PASS | ผิดพลาด 0/10000, 81 คำขอ/วินาที, p50 98 ms, p95 120 ms, สูงสุด 297 ms |
+| 10,000 requests from 8 senders, one engine turn at a time, no AI | PASS | ผิดพลาด 0/10000, 56 คำขอ/วินาที, p50 144 ms, p95 171 ms, สูงสุด 385 ms |
 | simultaneous messages of one user | PASS | 1/1 กรณี |
 | 100k volume, OCI loss, D1 quota, security test | BLOCKED | ต้องมีทรัพยากรจริงและการอนุมัติ |
 
@@ -128,11 +128,11 @@
 | PT-02 local AI outside Oracle | BLOCKED | ยังไม่มีโมเดลในเครื่อง |
 | PT-03 switch AI provider without state loss | PASS | 1/1 กรณี |
 | PT-04 export/import database (SQLite file) | PASS | 1/1 กรณี |
-| PT-05 PDF SHA-256 | PASS | 17 ไฟล์, ไม่ตรง 0 |
+| PT-05 PDF SHA-256 | PASS | 18 ไฟล์, ไม่ตรง 0 |
 | PT-06 preserve conversation state | PASS | 1/1 กรณี |
 | PT-07 switch DB backend | BLOCKED | ยังไม่อนุมัติสร้าง D1 |
 | PT-08 40 UC on alternate runtime | NOT_RUN | ยังไม่ได้รันบน Workers |
-| PT-09 rebuild from Git (tests on a fresh clone) | PASS | 430 passed in 16.40s |
+| PT-09 rebuild from Git (tests on a fresh clone) | PASS | 444 passed in 21.96s |
 | PT-10 failed migration rolls back | PASS | 1/1 กรณี |
 
 ### P15 Orchestrator
@@ -147,7 +147,7 @@
 | ORC-P-07 duplicate event | PASS | 1/1 กรณี |
 | ORC-P-08 recover interrupted work | PASS | 2/2 กรณี |
 | ORC-P-09 trace correlation (one process) | PASS | 1/1 กรณี |
-| ORC-P-10 alternate host | NOT_RUN | ยังไม่ได้รันบนเครื่องอื่น |
+| ORC-P-10 alternate host (Ubuntu on WSL) | PASS | Windows 3.12.10 กับ Linux 3.14.4: ค่าตั้งและคำตอบตรงกัน |
 | ORC-P-11 replay 40 UC | PASS | 40/40 กรณี |
 
 ### P16 Central configuration
@@ -160,7 +160,7 @@
 | CFG-P-05 reject conflicting settings | PASS | 7/7 กรณี |
 | CFG-P-06 version and rollback | PASS | 1/1 กรณี |
 | CFG-P-07 export/import | PASS | 1/1 กรณี |
-| CFG-P-08 cross-host | NOT_RUN | ยังไม่ได้รันบนเครื่องอื่น |
+| CFG-P-08 cross-host (Ubuntu on WSL) | PASS | Windows 3.12.10 กับ Linux 3.14.4: ค่าตั้งและคำตอบตรงกัน |
 | CFG-P-09 RBAC negative | PASS | 7/7 กรณี |
 | CFG-P-10 concurrent change | PASS | 1/1 กรณี |
 | CFG-P-11 secret leakage | PASS | 1/1 กรณี |
@@ -169,4 +169,15 @@
 ### P17 Resource management
 | การตรวจ | ผล | หลักฐาน/เหตุผล |
 |---|---|---|
-| RES-P-01..12 | NOT_RUN | ยังไม่ได้สร้างศูนย์ควบคุมทรัพยากร |
+| RES-P-01 OCI CPU/RAM/disk | BLOCKED | ยังไม่มีบัญชี OCI (อ่านค่าเครื่องนี้ได้แล้ว) |
+| RES-P-02 Cloudflare quota | BLOCKED | ยังไม่ได้เชื่อมต่อบัญชี แสดงเป็น UNKNOWN |
+| RES-P-03 OpenRouter billed cost against our ledger (real) | FAIL | ผู้ให้บริการ 0.0328 USD, บัญชีเรา 0.0052 USD, ต่าง 0.0276 |
+| RES-P-04 model status | FAIL | ไม่พบเทสต์: test_resources::test_missing_voice_model |
+| RES-P-05 resource exhaustion | FAIL | ไม่พบเทสต์: test_resources::test_exhaustion_is_raised |
+| RES-P-06 load/unload safe drain | FAIL | ไม่พบเทสต์: test_resources::test_unloaded_safely |
+| RES-P-07 alert delivery | NOT_RUN | เตือนบนหน้าจอผู้ดูแลได้ ยังไม่มีช่องส่งออกที่อนุมัติ |
+| RES-P-08 recovery/failover (speech process) | FAIL | ไม่พบเทสต์: test_voice::test_speech_process_answers, test_resources::test_unloaded_safely |
+| RES-P-09 cross-host traces | NOT_RUN | ยังมีเครื่องให้บริการเครื่องเดียว |
+| RES-P-10 monitoring overhead | PASS | 1/1 กรณี |
+| RES-P-11 provider swap | FAIL | ไม่พบเทสต์: test_resources::test_source_can_be_replaced |
+| RES-P-12 nontechnical dashboard usability | BLOCKED | ต้องมีผู้ใช้จริงทดลอง |

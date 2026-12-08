@@ -7,6 +7,7 @@ from datetime import date
 from typing import Protocol
 
 from p6ri.domain.faq import FaqVersion, SearchEntry, Topic
+from p6ri.domain.resources import Measure
 from p6ri.domain.messages import AudioClip, Candidate, Command, InboundMessage, Reply
 from p6ri.domain.session import Session
 
@@ -102,6 +103,14 @@ class Engine(Protocol):
     commands: tuple[str, ...]
 
     def handle(self, command: Command) -> Reply: ...
+
+
+class ResourceCollector(Protocol):
+    group: str  # RES-xx
+    name: str
+
+    def collect(self) -> list[Measure]:
+        """Current readings; raises when the source cannot be read."""
 
 
 class AudioLibrary(Protocol):

@@ -30,6 +30,14 @@ def load_api_key(root: Path, environ: Mapping[str, str] = os.environ) -> str:
     return require(load_settings(root, environ), KEY_VARIABLE)
 
 
+def billed_this_month(api_key: str, timeout: float = 8.0, opener=urllib.request.urlopen) -> float:
+    """What OpenRouter says this key has cost this month, in USD. Reading it costs nothing."""
+    request = urllib.request.Request("https://openrouter.ai/api/v1/key",
+                                     headers={"Authorization": f"Bearer {api_key}"})
+    with opener(request, timeout=timeout) as response:
+        return float(json.load(response)["data"]["usage_monthly"])
+
+
 def _post(url: str, headers: dict, body: bytes, timeout: float) -> dict:
     request = urllib.request.Request(url, data=body, headers=headers, method="POST")
     with urllib.request.urlopen(request, timeout=timeout) as response:
