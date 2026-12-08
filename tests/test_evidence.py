@@ -23,9 +23,16 @@ def test_uncertain_place_is_rejected(start, end, reason):
         excerpt(DOCUMENT, start, end)
 
 
+def test_text_that_lost_its_vowels_is_not_used():
+    damaged = "ข้อ ๙ ผู้มีสิทธิยื่นคาขอรับบาเหน็จได้ที่หน่วยงานสมมติ"
+    with pytest.raises(ValueError, match="damaged"):
+        excerpt(damaged, "ข้อ ๙ ผู้มีสิทธิยื่น", "หน่วยงานสมมติ")
+
+
 @pytest.mark.parametrize(("facts", "expected"), [
     ({"has_version": False}, "question"),
     ({"has_version": False, "backlog_status": "no_source"}, "no_source"),
+    ({"has_version": False, "backlog_status": "damaged_source"}, "damaged_source"),
     ({"has_version": True, "author": MACHINE_AUTHOR}, "test_draft"),
     ({"has_version": True, "author": "ก"}, "expert_draft"),
     ({"has_version": True, "author": "ก", "decision": "return"}, "returned"),

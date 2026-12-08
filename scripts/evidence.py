@@ -29,6 +29,8 @@ from thai_pdf import repair  # noqa: E402
 LIMIT = 1800  # a draft longer than this is not an answer to one question
 MEMBER = Condition("gpf_member", ("yes",), "ท่านเป็นสมาชิก กบข. หรือไม่ (เป็น / ไม่เป็น)")
 _IGNORED = re.compile(r"\[\d+\]|\s+")
+# Some files lose the vowel ำ completely; such words cannot be repaired, only retyped.
+_LOST_VOWEL = re.compile("บาเหน|บานาญ|กาหนด|สาหรับ|จานวน|ดาเนิน|คาขอ|ดารง|สานัก")
 
 
 def _squash(text: str) -> tuple[str, list[int]]:
@@ -56,6 +58,8 @@ def excerpt(document: str, start: str, end: str) -> str:
         raise ValueError("end not found after start")
     text = document[positions[begin]:positions[found + len(last) - 1] + 1]
     text = repair(re.sub(r"\[\d+\]", "", text)).strip()
+    if _LOST_VOWEL.search(text):
+        raise ValueError("text damaged: vowels are missing")
     if len(text) > LIMIT:
         raise ValueError(f"excerpt of {len(text)} characters is too long")
     return text
@@ -91,7 +95,7 @@ def load(folder: Path) -> tuple[dict[str, int], list[str]]:
         for item in json.loads(result.read_text(encoding="utf-8")):
             faq_id = item.get("faq_id", "")
             row = questions.get(faq_id)
-            if not row or row["stage"] not in ("question", "no_source"):
+            if not row or row["stage"] not in ("question", "no_source", "damaged_source"):
                 continue  # unknown, or a person has already worked on it
             if not item.get("found"):
                 base.set_backlog_status(faq_id, "no_source")
@@ -112,6 +116,8 @@ def load(folder: Path) -> tuple[dict[str, int], list[str]]:
             except (KeyError, OSError, ValueError) as error:
                 counts["rejected"] += 1
                 problems.append(f"{faq_id}: {error}")
+                if "damaged" in str(error):
+                    base.set_backlog_status(faq_id, "damaged_source")
     return counts, problems
 
 

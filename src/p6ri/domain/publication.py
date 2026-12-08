@@ -15,6 +15,7 @@ MACHINE_AUTHOR = "AI-คัดตัวบท"
 STAGES = {  # code: what an owner reads
     "question": "1 คำถาม ยังไม่มีหลักฐาน",
     "no_source": "1 ไม่พบเอกสารต้นทาง ต้องขอเอกสาร",
+    "damaged_source": "1 พบเอกสาร แต่ข้อความเสียหาย ต้องคัดจากหน้าจริง",
     "test_draft": "2 ร่างทดสอบจากตัวบท ยังไม่ตรวจ",
     "returned": "3 ผู้ตรวจตีกลับ",
     "expert_draft": "3 ผู้เชี่ยวชาญร่างแล้ว รอตรวจ",
@@ -35,7 +36,7 @@ def stage(*, has_version: bool, author: str = "", decision: str = "", released: 
     if released_before:
         return "withdrawn"
     if not has_version:
-        return "no_source" if backlog_status == "no_source" else "question"
+        return backlog_status if backlog_status in ("no_source", "damaged_source") else "question"
     if decision == "approve":
         return "reviewed"
     if decision == "return":
