@@ -13,12 +13,16 @@ _DIGITS = ("ศูนย์", "หนึ่ง", "สอง", "สาม", "ส�
 _PLACES = ("", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน")
 _THAI_TO_ARABIC = str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789")
 ABBREVIATIONS = {
-    "กบข.": "กอบอขอ", "พ.ศ.": "พุทธศักราช", "พ.ร.บ.": "พระราชบัญญัติ",
+    "กบข.": "กอบอขอ", "ช.ค.บ.": "ชอคอบอ", "พ.ศ.": "พุทธศักราช", "พ.ร.บ.": "พระราชบัญญัติ",
     "ภ.จว.": "ตำรวจภูธรจังหวัด", "ฝอ.": "ฝ่ายอำนวยการ",
     "ม.ค.": "มกราคม", "ก.พ.": "กุมภาพันธ์", "มี.ค.": "มีนาคม", "เม.ย.": "เมษายน",
     "พ.ค.": "พฤษภาคม", "มิ.ย.": "มิถุนายน", "ก.ค.": "กรกฎาคม", "ส.ค.": "สิงหาคม",
     "ก.ย.": "กันยายน", "ต.ค.": "ตุลาคม", "พ.ย.": "พฤศจิกายน", "ธ.ค.": "ธันวาคม",
 }
+
+
+# The model accepts 510 sound units; Thai gives about 1.5 per character.
+CHUNK_CHARACTERS = 220
 
 
 class Unspeakable(ValueError):
@@ -55,6 +59,7 @@ def _decimal(match: re.Match) -> str:
 
 def speech_text(written: str) -> str:
     text = written.translate(_THAI_TO_ARABIC)
+    text = re.sub(r"ภ\.\s*(?=\d)", "ตำรวจภูธรภาค ", text)
     for short in sorted(ABBREVIATIONS, key=len, reverse=True):
         text = text.replace(short, ABBREVIATIONS[short])
     text = re.sub(r"(?<!\d)0(?:-?\d){7,9}(?!\d)", lambda m: _one_by_one(m[0]), text)  # phone
@@ -62,7 +67,28 @@ def speech_text(written: str) -> str:
     text = re.sub(r"(?<=\d)/(?=\d)", " ทับ ", text)
     text = re.sub(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?", _decimal, text)
     text = text.replace("%", " เปอร์เซ็นต์")
+    # Written together, the voice model gives the second word the tone of "ใหม่" (new).
+    text = text.replace("หรือไม่", "หรือ ไม่")
     left = re.search(r"\d|[฀-๿]\.|[$฿#&=<>*/]", text)
     if left:
         raise Unspeakable(f"cannot read with certainty near: {text[max(0, left.start() - 10):left.end() + 5]}")
     return text
+
+
+def chunks(spoken: str, limit: int = CHUNK_CHARACTERS) -> list[str]:
+    """Split at spaces, where Thai phrases end, so that long text can be synthesised."""
+    parts: list[str] = []
+    for phrase in spoken.split():
+        if len(phrase) > limit:
+            raise Unspeakable(f"a phrase of {len(phrase)} characters has no place to pause")
+        if parts and len(parts[-1]) + 1 + len(phrase) <= limit:
+            parts[-1] += " " + phrase
+        else:
+            parts.append(phrase)
+    return parts
+
+
+def negation_kept(spoken: str, phonemes: str) -> bool:
+    """Every written "ไม่" must be pronounced with a falling tone, or the meaning may flip."""
+    heard = re.findall(r"(?<![a-zʰɔɛɤɯʔʨŋː])maj↘", phonemes)
+    return len(heard) >= spoken.count("ไม่")

@@ -37,7 +37,11 @@ SENTENCES = {
     "09-negation": "ตัวอย่างเสียง สิทธินี้ไม่รวมถึงผู้ที่ไม่ได้เป็นสมาชิก เว้นแต่มีกำหนดไว้เป็นอย่างอื่น",
     "10-answer": ("ตัวอย่างเสียง กรณีนี้เป็นข้อมูลสมมติ ผู้ยื่นคำขอจะได้รับแจ้งผลภายในสิบห้าวันทำการ "
                   "หากเอกสารไม่ครบ เจ้าหน้าที่จะติดต่อกลับ กดอ่านฉบับเต็มเพื่อดูเงื่อนไขทั้งหมด"),
+    "11-either-or": "ตัวอย่างเสียง ได้รับ ช.ค.บ. แล้วหรือไม่ ใช่หรือไม่ ใน ภ.6",
+    "12-long": "ตัวอย่างเสียง " + " ".join(["ข้อความสมมติสำหรับทดสอบการอ่านต่อเนื่อง ผู้ฟังไม่ต้องจดจำรายละเอียด"] * 5),
 }
+RATE = 24_000
+LOUDNESS = "loudnorm=I=-16:TP=-1.5:LRA=11"  # clear on a phone speaker
 VOICES = {
     "paradee-small": ("makham_paradee", {}),
     "makham-female": ("makham", {"speaker_idx": "newvoice_female"}),
@@ -47,15 +51,22 @@ VOICES = {
 
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
+    import numpy
     import soundfile
     from pythaitts import TTS, preprocess_text
-    from speech_text import speech_text
+    from pythaitts.pretrained.makham import MakHamTTS
+    from speech_text import Unspeakable, chunks, negation_kept, speech_text
 
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise SystemExit("ffmpeg not found")
     OUT.mkdir(parents=True, exist_ok=True)
     spoken = {k: speech_text(v) for k, v in SENTENCES.items()}
+    checker = MakHamTTS()  # same sound dictionary for all three voices
+    for name, text in spoken.items():
+        if not negation_kept(text, checker._text_to_phonemes(text)):
+            raise Unspeakable(f"{name}: a negation would be pronounced wrongly")
+    pause = numpy.zeros(int(RATE * 0.25), dtype="float32")
     results = {"read_as": spoken, "library_would_read": {k: preprocess_text(v) for k, v in SENTENCES.items()},
                "voices": {}}
     engines: dict[str, object] = {}
@@ -67,11 +78,14 @@ def main() -> int:
         for name, text in SENTENCES.items():
             wav, m4a = OUT / f"{voice}-{name}.wav", OUT / f"{voice}-{name}.m4a"
             started = time.perf_counter()
-            engine.tts(spoken[name], filename=str(wav), **options)
+            pieces = []
+            for part in chunks(spoken[name]):
+                pieces += [engine.tts(part, return_type="waveform", **options), pause]
+            soundfile.write(wav, numpy.concatenate(pieces[:-1]), RATE)
             seconds = time.perf_counter() - started
             audio, rate = soundfile.read(wav)
-            subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(wav), "-c:a", "aac",
-                            "-b:a", "64k", str(m4a)], check=True)
+            subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(wav), "-af", LOUDNESS,
+                            "-ar", str(RATE), "-c:a", "aac", "-b:a", "64k", str(m4a)], check=True)
             files.append({"name": name, "characters": len(text), "audio_seconds": len(audio) / rate,
                           "synth_seconds": seconds, "m4a_bytes": m4a.stat().st_size,
                           "peak": float(abs(audio).max())})

@@ -2,7 +2,7 @@
 
 import pytest
 
-from speech_text import Unspeakable, number_words, speech_text
+from speech_text import Unspeakable, chunks, negation_kept, number_words, speech_text
 
 
 @pytest.mark.parametrize(("number", "words"), [
@@ -22,7 +22,8 @@ def test_number_words(number, words):
     ("12.5%", "สิบสองจุดห้า เปอร์เซ็นต์"),
     ("1 ต.ค. 2569", "หนึ่ง ตุลาคม สองพันห้าร้อยหกสิบเก้า"),
     ("โทร 0-5600-0000", "โทร ศูนย์ ห้า หก ศูนย์ ศูนย์ ศูนย์ ศูนย์ ศูนย์ ศูนย์"),
-    ("สมาชิก กบข. หรือไม่", "สมาชิก กอบอขอ หรือไม่"),
+    ("สมาชิก กบข. หรือไม่", "สมาชิก กอบอขอ หรือ ไม่"),
+    ("ขอ ช.ค.บ. ใน ภ.6", "ขอ ชอคอบอ ใน ตำรวจภูธรภาค หก"),
 ])
 def test_written_to_spoken(written, spoken):
     assert speech_text(written) == spoken
@@ -32,3 +33,16 @@ def test_written_to_spoken(written, spoken):
 def test_uncertain_text_is_refused(written):
     with pytest.raises(Unspeakable):
         speech_text(written)
+
+
+def test_long_text_is_split_at_pauses_without_losing_anything():
+    text = " ".join(["คำสมมติ"] * 100)
+    parts = chunks(text)
+    assert len(parts) > 1 and max(map(len, parts)) <= 220 and " ".join(parts) == text
+    with pytest.raises(Unspeakable):
+        chunks("ก" * 300)
+
+
+def test_a_negation_read_with_another_tone_is_detected():
+    assert negation_kept("ได้หรือ ไม่", "daːj↘ rɯː↗ maj↘")
+    assert not negation_kept("ได้หรือไม่", "daːj↘ rɯː↗.maj↓")
