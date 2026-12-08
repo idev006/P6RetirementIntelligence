@@ -37,6 +37,9 @@ class QuestionLog(Protocol):
 
         user_key is given when the user may be identified."""
 
+    def has_consent(self, user_key: str) -> bool:
+        """The user agreed before; this outlives the conversation state."""
+
 
 class GapLog(Protocol):
     """Unanswered situations for FAQ authors. Never receives the user's text."""

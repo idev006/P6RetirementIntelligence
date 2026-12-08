@@ -1,36 +1,33 @@
-"""The real LINE id is stored only for users who agree, and can be withdrawn."""
+"""No use without consent; nothing is kept before it; it can be withdrawn."""
 
 import json
 from datetime import date
 
-from p6ri.adapters.config_store import InMemoryConfigStore
 from p6ri.adapters.line_api import LineConfig
 from p6ri.adapters.memory import FixedClock
-from p6ri.adapters.sqlite_store import Database, SqliteQuestions
+from p6ri.adapters.sqlite_store import Database, SqliteQuestions, SqliteSessions
 from p6ri.composition import build_gateway, build_line_bot
-from p6ri.domain.theme import SYSTEM_ADMIN
 from p6ri.gateway.line import signature_of
 
 TESTER = "U" + "1" * 32
 QUESTION = "การจองห้องประชุมตัวอย่างทำอย่างไร"
 
 
-def system(tmp_path, ask_first=True):
-    store = InMemoryConfigStore()
-    build_gateway(config_store=store).execute(
-        "config.set", {"privacy.consent_flow": str(ask_first).lower()}, role=SYSTEM_ADMIN)
-    clock = FixedClock(date(2026, 12, 8))
-    log = SqliteQuestions(Database(tmp_path / "q.db"), clock)
+def system(tmp_path, day=date(2026, 12, 8)):
+    clock = FixedClock(day)
+    database = Database(tmp_path / "q.db")
+    log = SqliteQuestions(database, clock)
     sent = []
-    bot = build_line_bot(tmp_path, build_gateway(clock=clock, questions=log, config_store=store),
+    bot = build_line_bot(tmp_path, build_gateway(clock=clock, questions=log,
+                                                 sessions=SqliteSessions(database, clock)),
                          LineConfig("s", "t", (TESTER,)), lambda token, m: sent.append(m),
-                         identities=log)
+                         database=database, identities=log)
 
     def say(text, number=[0]):
         number[0] += 1
         body = json.dumps({"events": [{
-            "type": "message", "webhookEventId": f"e{number[0]}", "timestamp": 1, "replyToken": "r",
-            "source": {"type": "user", "userId": TESTER},
+            "type": "message", "webhookEventId": f"e{number[0]}-{day}", "timestamp": 1,
+            "replyToken": "r", "source": {"type": "user", "userId": TESTER},
             "message": {"type": "text", "text": text}}]}).encode("utf-8")
         for message in bot.receive(body, signature_of(b"s", body))[1]:
             bot.process(message)
@@ -39,32 +36,36 @@ def system(tmp_path, ask_first=True):
     return say, log
 
 
-def ids(log):
-    return [row[5] for row in log.rows_with_identity()]
-
-
-def test_nothing_identifies_a_user_who_has_not_agreed(tmp_path):
+def test_nothing_is_answered_or_kept_before_consent(tmp_path):
     say, log = system(tmp_path)
-    first = say(QUESTION)
-    assert "ถ้ายินยอม" in first and '"ไม่ยินยอม"' in first
-    say(QUESTION)
-    assert ids(log) == [""] and TESTER not in str(log.rows_with_identity())
+    for text in (QUESTION, "สวัสดี", "เริ่มใหม่"):
+        reply = say(text)
+        assert "หากยินยอม" in reply and "อ้างอิง 1:" not in reply
+    assert "ใช้งานระบบนี้ไม่ได้" in say("ไม่ยินยอม") and "หากยินยอม" in say(QUESTION)
+    assert log.history() == []
 
 
-def test_agreeing_links_later_messages_and_withdrawing_unlinks_all(tmp_path):
+def test_consent_opens_the_bot_and_keeps_history_with_the_line_id(tmp_path):
     say, log = system(tmp_path)
     say(QUESTION)
-    say(QUESTION)
-    say("ยินยอมครับ")
-    say(QUESTION)
-    assert ids(log) == ["", TESTER, TESTER]
+    assert "เริ่มถามได้เลย" in say("ยินยอมครับ")
+    assert "อ้างอิง" in say(QUESTION)
+    say("เลขบัตร 1 1111 11111 11 1")
     say("เริ่มใหม่")  # does not take the consent back
-    say(QUESTION)  # told again, so this one is not kept
+    assert "อ้างอิง" in say(QUESTION)
+    rows = log.history()
+    assert [r[1] for r in rows] == [TESTER] * len(rows) and rows[1][3] == QUESTION
+    assert "[DEMO-001 v1]" in rows[1][4] and rows[2][3] == "[ข้อความมีเลขประจำตัวหรือเบอร์โทร]"
+
+
+def test_consent_outlives_the_conversation_and_can_be_withdrawn(tmp_path):
+    say, log = system(tmp_path)
     say(QUESTION)
-    assert ids(log)[-1] == TESTER
-    say("ถอนความยินยอม")
-    say(QUESTION)
-    assert set(ids(log)) == {""}
+    say("ยินยอม")
+    later, log = system(tmp_path, date(2027, 3, 1))  # the old conversation state is gone
+    assert "อ้างอิง" in later(QUESTION)
+    assert "ใช้งานระบบนี้ไม่ได้" in later("ถอนความยินยอม") and "หากยินยอม" in later(QUESTION)
+    assert {r[1] for r in log.history()} == {""}
 
 
 def test_a_person_can_be_erased(tmp_path):
@@ -72,16 +73,4 @@ def test_a_person_can_be_erased(tmp_path):
     say(QUESTION)
     say("ยินยอม")
     say(QUESTION)
-    assert log.forget_person(TESTER) == 2 and ids(log) == []
-
-
-def test_during_development_every_turn_is_kept_with_the_user_and_nothing_is_asked(tmp_path):
-    say, log = system(tmp_path, ask_first=False)
-    first = say(QUESTION)
-    assert "ยินยอม" not in first and "บันทึกข้อความ" not in first
-    say("ปิดเสียง")
-    say("เลขบัตร 1 1111 11111 11 1")
-    rows = log.history()
-    assert [r[1] for r in rows] == [TESTER] * 3
-    assert rows[0][3] == QUESTION and "[DEMO-001 v1]" in rows[0][4] and rows[0][0][:4].isdigit()
-    assert rows[2][3] == "[ข้อความมีเลขประจำตัวหรือเบอร์โทร]" and not any("1111" in r[3] + r[4] for r in rows)
+    assert log.forget_person(TESTER) == 2 and log.history() == []

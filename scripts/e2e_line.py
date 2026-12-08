@@ -77,7 +77,7 @@ class Phone:
                                 config_store=SqliteConfigStore(Database(ROOT / DATABASE_FILE)),
                                 sessions=SqliteSessions(Database(folder / "s.db"), BangkokClock()))
         bot = build_line_bot(folder, gateway, LineConfig(SECRET, "unused", (TESTER,)),
-                             lambda token, messages: self.sent.append(messages), audio_url=BASE)
+                             lambda token, messages: self.sent.append(messages), audio_url=BASE, identities=self.questions)
         self.server = create_server(bot.receive, bot.process, port=0, audio=catalog.read)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_port}"
@@ -142,12 +142,21 @@ def run(validate: bool) -> tuple[list[tuple[str, str, bool]], int]:
                         invalid.append(f"{text}: {type(error).__name__}")
             return reply
 
+        blocked = say("สวัสดี")
+        check("ความยินยอม", "ก่อนยินยอมใช้งานไม่ได้ และไม่มีการบันทึก",
+              "หากยินยอม" in blocked.text and blocked.buttons == ["ยินยอม", "ไม่ยินยอม"]
+              and phone.questions.history() == [])
+        refused = say("ไม่ยินยอม")
+        check("ความยินยอม", "ไม่ยินยอมแล้วยังใช้งานไม่ได้",
+              "ใช้งานระบบนี้ไม่ได้" in refused.text and "หากยินยอม" in say("บำนาญคืออะไร").text)
+        check("ความยินยอม", "กดยินยอมแล้วใช้งานได้", "เริ่มถามได้เลย" in say("ยินยอม").text)
         greeting = say("สวัสดี")
         check("ทักทาย", "ตอบพร้อมปุ่มหัวข้อ", greeting.status == 200 and len(greeting.buttons) >= 3)
         check("เสียง", "คำทักทายมีเสียงที่ดึงได้", greeting.audio and len(phone.fetch(greeting.audio[0])) > 1000)
+        check("ประวัติ", "บันทึกคำถามและคำตอบหลังยินยอม",
+              [r[3] for r in phone.questions.history()] == ["ยินยอม", "สวัสดี"]
+              and phone.questions.history()[1][4] and phone.questions.history()[1][1] == TESTER)
 
-        check("ประวัติ", "บันทึกคำถามและคำตอบตั้งแต่ข้อความแรก",
-              [r[3] for r in phone.questions.history()] == ["สวัสดี"] and phone.questions.history()[0][4])
         question = "รับราชการกี่ปีจึงมีสิทธิได้บำนาญ"
         asked = say(question)
         check("เสียง", "คำถามกลับมีเสียง", asked.audio)

@@ -56,8 +56,8 @@ TEXT = {
     "which_case": "หมายถึงออกจากงานกรณีใด (พิมพ์เลขข้อ)",
     "voice_off": "ปิดเสียงแล้ว จะตอบเป็นข้อความอย่างเดียว พิมพ์ เปิดเสียง เมื่อต้องการฟังอีก",
     "voice_on": "เปิดเสียงแล้ว",
-    "consent_yes": "บันทึกความยินยอมแล้ว จะเก็บบัญชี LINE คู่กับข้อความต่อจากนี้ ถอนได้โดยพิมพ์ ถอนความยินยอม",
-    "consent_no": "ไม่เก็บบัญชี LINE ของท่าน และเลิกผูกข้อความที่เคยบันทึกกับตัวท่านแล้ว",
+    "consent_yes": "ขอบคุณ{p} บันทึกความยินยอมแล้ว เริ่มถามได้เลย เลือกหัวข้อหรือพิมพ์คำถาม",
+    "consent_no": "ท่านยังไม่ได้ยินยอม จึงใช้งานระบบนี้ไม่ได้ หากเปลี่ยนใจ พิมพ์ ยินยอม",
 }
 
 
@@ -85,6 +85,7 @@ class ConversationEngine:
                  sessions: SessionStore, clock: Clock, gaps: GapLog, contact: str,
                  questions: QuestionLog | None = None) -> None:
         self._questions = questions
+        self._identified = False  # this turn belongs to a user whose history is kept
         # Groups the messages of one conversation. Kept in memory only, so that nothing on disk
         # links a stored question to a user.
         self._conversations: dict[str, str] = {}
@@ -110,45 +111,75 @@ class ConversationEngine:
             reply = self._handle(command)
             word = particle(command.config.get("voice.name", DEFAULT_VOICE))
             reply = replace(reply, text=reply.text.replace(PARTICLE, word))
-            if self._questions and not command.config.get("privacy.consent_flow", False):
-                # development: every reply, also early ones, says who it belongs to
-                reply = replace(reply, data={**reply.data, "identified": "1", "consent": "yes"})
-            self._note(command, reply)
+            if self._identified:
+                data = {**reply.data, "identified": "1"}
+                if not command.config.get("privacy.consent_flow", True):
+                    data["consent"] = "yes"  # not asked: the channel records who this is
+                reply = replace(reply, data=data)
+                self._note(command, reply)
         return reply
 
     def _note(self, command: Command, reply: Reply) -> None:
         """Keep the turn (what was typed and what the system said) for analysis."""
         text = command.payload.get("q", "").strip()
-        if (not self._questions or not command.config.get("questions.keep", True) or not text
-                or "notice" in reply.data):  # with consent on: typed before the user was told
+        if not self._questions or not command.config.get("questions.keep", True) or not text:
             return
         if reply.code == "personal_data":
             text = "[ข้อความมีเลขประจำตัวหรือเบอร์โทร]"
         user = command.payload.get("user", "")
         conversation = self._conversations.setdefault(user, secrets.token_hex(4))
-        agreed = reply.data.get("identified") == "1"
         self._questions.record(
             conversation, _DIGITS.sub("[ตัวเลข]", text),
             reply.code, ",".join(a.faq_id for a in reply.answers),
-            command.config.get("questions.retention_days", 365), user if agreed else "",
+            command.config.get("questions.retention_days", 365), user,
             "\n".join([reply.text, *(f"[{a.faq_id} v{a.version}]" for a in reply.answers)]).strip())
+
+    def _gate_consent(self, user: str, question: str, session: Session) -> Reply | None:
+        """Without consent nothing is processed or kept: the user only sees what is asked."""
+        today = self._clock.today()
+        word = plain_reply(question)
+        agreed = session.consent == "yes" or (
+            session.consent != "no" and self._questions.has_consent(user))
+        if word in _DISAGREE or (not agreed and word in _AGREE):
+            agreed = word in _AGREE
+            self._sessions.save(user, replace(session, consent="yes" if agreed else "no",
+                                              updated=today))
+            self._conversations.pop(user, None)
+            self._identified = agreed
+            reply = say(Kind.INFO, "consent_yes" if agreed else "consent_no")
+            buttons = self._topic_buttons() if agreed else (Choice("ยินยอม", "ยินยอม"),)
+            return replace(reply, choices=buttons, data={"consent": "yes" if agreed else "no"})
+        if agreed:
+            return None
+        days = self._config.get("questions.retention_days", 365)
+        text = self._config.get("questions.notice", "").replace("{days}", str(days))
+        return Reply(Kind.CLARIFY, text, "consent_needed",
+                     choices=(Choice("ยินยอม", "ยินยอม"), Choice("ไม่ยินยอม", "ไม่ยินยอม")))
 
     def _handle(self, command: Command) -> Reply:
         self._config = command.config
         self._contact = command.config.get("communication.contact", self._default_contact)
         user = command.payload.get("user", "")
         question = command.payload.get("q", "").strip()
+        self._identified = False
         if not user or not question or len(question) > 300:
             return replace(say(Kind.ABSTAIN, "invalid_question"), choices=self._topic_buttons())
-        # Checked first so that nothing containing such data reaches state, search or AI.
-        if PERSONAL_DATA.search(question) or PERSONAL_DATA.search(normalize(question)):
-            return replace(say(Kind.ABSTAIN, "personal_data"), choices=self._topic_buttons())
 
         today = self._clock.today()
         session = self._sessions.get(user)
         retention = command.config.get("context.retention_days", RETENTION_DAYS)
         if session.updated and (today - session.updated).days > retention:
-            session = Session(version=session.version)
+            session = Session(version=session.version, consent=session.consent)
+        if self._questions:
+            if command.config.get("privacy.consent_flow", True):
+                gate = self._gate_consent(user, question, session)
+                if gate:
+                    return gate
+                session = replace(session, consent="yes")
+            self._identified = True
+        # Checked before search and state so that such data reaches neither them nor AI.
+        if PERSONAL_DATA.search(question) or PERSONAL_DATA.search(normalize(question)):
+            return replace(say(Kind.ABSTAIN, "personal_data"), choices=self._topic_buttons())
         if normalize(question) in _RESET:
             self._sessions.delete(user)
             self._conversations.pop(user, None)
@@ -156,42 +187,18 @@ class ConversationEngine:
                 self._sessions.save(user, Session(consent=session.consent, updated=today))
             return replace(say(Kind.INFO, "reset"), choices=self._topic_buttons())
 
-        ask_first = command.config.get("privacy.consent_flow", False)
-        if self._questions and not ask_first:
-            session = replace(session, noticed=True)  # nothing to announce or ask
-        notice = {}
-        if self._questions and command.config.get("questions.keep", True) and not session.noticed:
-            days = command.config.get("questions.retention_days", 90)
-            notice = {"notice": command.config.get("questions.notice", "").replace("{days}", str(days))}
-            session = replace(session, noticed=True)
-            self._conversations.pop(user, None)
-        word = plain_reply(question)
-        if self._questions and ask_first and word in _AGREE | _DISAGREE:
-            agreed = word in _AGREE
-            self._sessions.save(user, replace(session, consent="yes" if agreed else "no",
-                                              updated=today))
-            reply = say(Kind.INFO, "consent_yes" if agreed else "consent_no")
-            return replace(reply, choices=self._topic_buttons(),
-                           data={"consent": "yes" if agreed else "no",
-                                 **({"identified": "1"} if agreed else {})})
-        if notice and session.consent != "yes":
-            ask = (Choice("ยินยอม", "ยินยอม"), Choice("ไม่ยินยอม", "ไม่ยินยอม"))
-        else:
-            ask = ()
         if normalize(question) in (_MUTE, _UNMUTE):
             muted = normalize(question) == _MUTE
             self._sessions.save(user, replace(session, muted=muted, updated=today))
             reply = say(Kind.INFO, "voice_off" if muted else "voice_on")
             buttons = (Choice(_UNMUTE, _UNMUTE),) if muted else ()
             return replace(reply, choices=buttons + self._topic_buttons(),
-                           data={**notice, **({"muted": "1"} if muted else {})})
+                           data={"muted": "1"} if muted else {})
 
         turn = self._pending(question, session) or self._route(question, session)
         self._sessions.save(user, replace(turn.session, updated=today))
         reply = replace(turn.reply, choices=turn.reply.choices or self._choices(turn.reply))
-        flags = {**({"muted": "1"} if session.muted else {}),
-                 **({"identified": "1"} if session.consent == "yes" else {})}
-        return replace(reply, choices=reply.choices + ask, data={**reply.data, **notice, **flags})
+        return replace(reply, data={**reply.data, "muted": "1"}) if session.muted else reply
 
     def _choices(self, reply: Reply) -> tuple[Choice, ...]:
         """What the user can tap next, matching what _pending understands when typed."""

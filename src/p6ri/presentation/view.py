@@ -25,11 +25,6 @@ class Message:
 
 
 @dataclass(frozen=True)
-class Notice(Message):
-    """What the user must know about their data, shown once per conversation."""
-
-
-@dataclass(frozen=True)
 class Related(Message):
     """Other questions worth asking; named in the text because buttons show on phones only."""
 
@@ -64,8 +59,6 @@ Component = Warning | Message | Answer | References | Choices
 
 def components(result: dict) -> list[Component]:
     shown: list[Component] = []
-    if result.get("data", {}).get("notice"):
-        shown.append(Notice(result["data"]["notice"]))
     if any(a.get("unverified") for a in result["answers"]):
         shown.append(Warning(UNVERIFIED))
     if result["text"]:

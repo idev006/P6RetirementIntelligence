@@ -234,6 +234,11 @@ class SqliteQuestions:
                 "LEFT JOIN identities i ON i.user_key=q.user_key AND q.user_key<>'' ORDER BY q.id"
             ).fetchall()
 
+    def has_consent(self, user_key: str) -> bool:
+        with self._db.transaction() as c:
+            return c.execute("SELECT 1 FROM identities WHERE user_key=?",
+                             (user_key,)).fetchone() is not None
+
     def consent(self, user_key: str, line_user_id: str) -> None:
         with self._db.transaction() as c:
             c.execute("INSERT OR REPLACE INTO identities VALUES(?,?,?)",
