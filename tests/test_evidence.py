@@ -23,6 +23,12 @@ def test_uncertain_place_is_rejected(start, end, reason):
         excerpt(DOCUMENT, start, end)
 
 
+def test_anchor_matches_even_where_the_file_uses_legacy_glyphs():
+    document = "ข้อ ๕ ให\uf70bจ\uf70aายเงินช\uf70aวยเหลือสมมติภายในกำหนด"
+    text = excerpt(document, "ข้อ ๕ ใหจายเงินชวย", "ภายในกำหนด")  # as a viewer shows it
+    assert text == "ข้อ ๕ ให้จ่ายเงินช่วยเหลือสมมติภายในกำหนด"
+
+
 def test_text_that_lost_its_vowels_is_not_used():
     damaged = "ข้อ ๙ ผู้มีสิทธิยื่นคาขอรับบาเหน็จได้ที่หน่วยงานสมมติ"
     with pytest.raises(ValueError, match="damaged"):

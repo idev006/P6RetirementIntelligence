@@ -28,7 +28,9 @@ from thai_pdf import repair  # noqa: E402
 
 LIMIT = 1800  # a draft longer than this is not an answer to one question
 MEMBER = Condition("gpf_member", ("yes",), "ท่านเป็นสมาชิก กบข. หรือไม่ (เป็น / ไม่เป็น)")
-_IGNORED = re.compile(r"\[\d+\]|\s+")
+# Spacing, footnote marks and legacy font glyphs are skipped when locating a place; the
+# words copied out are the document's own, with those glyphs repaired.
+_IGNORED = re.compile(r"\[\d+\]|[\s\uf000-\uf8ff]+")
 # Some files lose the vowel ำ completely; such words cannot be repaired, only retyped.
 _LOST_VOWEL = re.compile("บาเหน|บานาญ|กาหนด|สาหรับ|จานวน|ดาเนิน|คาขอ|ดารง|สานัก")
 
