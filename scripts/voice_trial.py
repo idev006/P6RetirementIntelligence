@@ -21,7 +21,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 HOME = ROOT / "data" / "voice"
 OUT = HOME / "out"
-# Recordings of letter names by a person (a voice is personal data: never in Git).
+# Approved sounds for letter names: a person's recording (personal data) or a synthetic take
+# that a person listened to and accepted. Never in Git.
 CLIPS = Path(os.environ.get("P6RI_VOICE_CLIPS", HOME / "clips"))
 # Keep model downloads and caches inside the ignored data folder; send no usage reports.
 os.environ.setdefault("HF_HOME", str(HOME / "hf"))
@@ -51,13 +52,16 @@ SENTENCES = {
 RATE = 24_000
 SPEECH_LEVEL = 0.08  # average strength of the synthetic voice before loudness filtering
 LOUDNESS = "loudnorm=I=-16:TP=-1.5:LRA=11"  # clear on a phone speaker
-VOICES = {
+# The project's voice is data (config/voice.json). Run with --all to compare the others.
+CHOSEN = json.loads((ROOT / "config" / "voice.json").read_text(encoding="utf-8"))
+COMPARISON = {
     "paradee-small": ("makham_paradee", {}),
     "makham-female": ("makham", {"speaker_idx": "newvoice_female"}),
     "makham-male": ("makham", {"speaker_idx": "newvoice_male"}),
     "vachana-female": ("vachana", {"speaker_idx": "th_f_1"}),
-    "vachana-male": ("vachana", {"speaker_idx": "th_m_1"}),
 }
+VOICES = {"chosen": (CHOSEN["engine"], {"speaker_idx": CHOSEN["voice"]}),
+          **(COMPARISON if "--all" in sys.argv else {})}
 
 
 def recording(name: str, level: float):
@@ -104,12 +108,22 @@ class Vachana:
         return numpy.interp(times, numpy.arange(len(audio)), audio).astype("float32")
 
 
+def sounds(engine: str, text: str) -> str:
+    """The sound units an engine will pronounce."""
+    if engine == "vachana":
+        from vachanatts.th_phonemizer import phonemizer
+
+        return " ".join("".join(sentence) for sentence in phonemizer(text))
+    from pythaitts.pretrained.makham import MakHamTTS
+
+    return MakHamTTS()._text_to_phonemes(text)
+
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     import numpy
     import soundfile
     from pythaitts import TTS, preprocess_text
-    from pythaitts.pretrained.makham import MakHamTTS
     from speech_text import Unspeakable, clip_name, negation_kept, speech_parts, speech_text
 
     ffmpeg = shutil.which("ffmpeg")
@@ -117,9 +131,8 @@ def main() -> int:
         raise SystemExit("ffmpeg not found")
     OUT.mkdir(parents=True, exist_ok=True)
     spoken = {k: speech_text(v) for k, v in SENTENCES.items()}
-    checker = MakHamTTS()  # same sound dictionary for all three voices
-    for name, text in spoken.items():
-        if not negation_kept(text, checker._text_to_phonemes(text)):
+    for name, text in spoken.items():  # checked with the chosen voice's own dictionary
+        if not negation_kept(text, sounds(CHOSEN["engine"], text)):
             raise Unspeakable(f"{name}: a negation would be pronounced wrongly")
     results = {"read_as": spoken, "library_would_read": {k: preprocess_text(v) for k, v in SENTENCES.items()},
                "voices": {}}

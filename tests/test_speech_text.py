@@ -51,6 +51,7 @@ def test_long_text_is_split_at_pauses_without_losing_anything():
 def test_a_negation_read_with_another_tone_is_detected():
     assert negation_kept("ได้หรือ ไม่", "daːj↘ rɯː↗ maj↘")
     assert not negation_kept("ได้หรือไม่", "daːj↘ rɯː↗.maj↓")
+    assert negation_kept("หรือไม่", "rɯ̌ːmâj") and not negation_kept("ไม่", "màj")
 
 
 def test_a_run_of_letter_names_is_one_part_with_its_recording_name():

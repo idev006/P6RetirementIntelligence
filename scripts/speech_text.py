@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from pathlib import Path
 from typing import NamedTuple
 
@@ -148,5 +149,6 @@ def chunks(spoken: str, limit: int = CHUNK_CHARACTERS) -> list[str]:
 
 def negation_kept(spoken: str, phonemes: str) -> bool:
     """Every written "ไม่" must be pronounced with a falling tone, or the meaning may flip."""
-    heard = re.findall(r"(?<![a-zʰɔɛɤɯʔʨŋː])maj↘", phonemes)
+    # MakHam writes the falling tone as "maj↘", Vachana as "mâj".
+    heard = re.findall(r"(?<![a-zʰɔɛɤɯʔʨŋː])maj↘|ma\u0302j", unicodedata.normalize("NFD", phonemes))
     return len(heard) >= spoken.count("ไม่")
