@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 
 from build_poc_faq import clean_pages, find_pdftotext  # noqa: E402
+from law_markdown import as_text  # noqa: E402
 from p6ri.adapters.knowledge_db import KnowledgeBase  # noqa: E402
 from p6ri.composition import KNOWLEDGE_FILE  # noqa: E402
 from thai_pdf import repair  # noqa: E402
@@ -49,6 +50,9 @@ def document_texts(folder: Path) -> dict[str, str]:
         done = subprocess.run([find_pdftotext(), "-enc", "UTF-8", "-raw", str(pdf), "-"],
                               capture_output=True, check=True)
         texts[pdf.stem] = "\n".join(clean_pages(repair(done.stdout.decode("utf-8", "replace"))))
+    for transcript in sorted(folder.glob("*-ai-knowledge.md")):
+        name = transcript.stem.removesuffix("-ai-knowledge")
+        texts[name] = as_text(transcript.read_text(encoding="utf-8"))
     return texts
 
 
