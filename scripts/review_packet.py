@@ -53,6 +53,8 @@ def document_texts(folder: Path) -> dict[str, str]:
     for transcript in sorted(folder.glob("*-ai-knowledge.md")):
         name = transcript.stem.removesuffix("-ai-knowledge")
         texts[name] = as_text(transcript.read_text(encoding="utf-8"))
+    for prepared in sorted(folder.glob("*.txt")):  # text made with a better reader than pdftotext
+        texts[prepared.stem] = prepared.read_text(encoding="utf-8")
     return texts
 
 
