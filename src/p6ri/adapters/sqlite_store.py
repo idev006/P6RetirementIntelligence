@@ -41,18 +41,11 @@ CREATE TABLE IF NOT EXISTS budget(id TEXT PRIMARY KEY, month TEXT NOT NULL, usd 
 """
 
 
-class Database:
+class Transactions:
+    """Immediate transactions on one SQLite file, one connection each."""
+
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.transaction() as connection:
-            version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, SCHEMA_VERSION):
-                raise RuntimeError(f"unsupported database schema version {version}")
-            for statement in _SCHEMA.split(";"):
-                if statement.strip():
-                    connection.execute(statement)
-            connection.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
 
     @contextmanager
     def transaction(self):
@@ -67,6 +60,22 @@ class Database:
             connection.execute("COMMIT")
         finally:
             connection.close()
+
+
+class Database(Transactions):
+    """The state database (inbox, sessions, budget); it creates its own tables."""
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.transaction() as connection:
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+            if version not in (0, SCHEMA_VERSION):
+                raise RuntimeError(f"unsupported database schema version {version}")
+            for statement in _SCHEMA.split(";"):
+                if statement.strip():
+                    connection.execute(statement)
+            connection.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
 
 
 class SqliteInbox:

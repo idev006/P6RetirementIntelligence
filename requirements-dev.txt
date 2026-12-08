@@ -1,4 +1,10 @@
-# Development and CI only. Runtime code has no third-party dependency yet.
+# Development, CI and database migrations. Application code imports none of these,
+# except infrastructure/migrate.py which loads Alembic when a database is upgraded.
+alembic==1.20.1
+Mako==1.4.3
+MarkupSafe==3.0.4
+SQLAlchemy==2.1.10
+typing_extensions==4.16.0
 colorama==0.4.6; sys_platform == "win32"
 iniconfig==2.3.1
 packaging==26.4
