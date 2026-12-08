@@ -89,7 +89,7 @@ def import_csv(base: KnowledgeBase, text: str) -> tuple[dict[str, int], list[str
                 "ไม่เป็น" not in first["ใช้กับใคร"] else ()
             version = base.add_version(
                 FaqVersion(code, 1, first["คำตอบ (ผู้เชี่ยวชาญ)"], evidence, "draft", since, None,
-                           applies),
+                           applies, spoken=first.get("ฉบับฟัง (ผู้เชี่ยวชาญ)", "").strip()),
                 first["คำถาม"].strip(), first["ผู้เขียน"].strip())
             if state == APPROVED:
                 base.review(code, version, first["ผู้ตรวจ"].strip(), "approve")

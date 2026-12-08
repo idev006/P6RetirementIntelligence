@@ -2,7 +2,7 @@
 
 import pytest
 
-from speech_text import (Part, Unspeakable, chunks, clip_name, negation_kept, number_words,
+from p6ri.adapters.speech_text import (Part, Unspeakable, chunks, clip_name, negation_kept, number_words,
                          speech_parts, speech_text)
 
 
@@ -24,6 +24,7 @@ def test_number_words(number, words):
     ("1 ต.ค. 2569", "หนึ่ง ตุลาคม สองพันห้าร้อยหกสิบเก้า"),
     ("โทร 0-5600-0000", "โทร ศูนย์ ห้า หก ศูนย์ ศูนย์ ศูนย์ ศูนย์ ศูนย์ ศูนย์"),
     ("สมาชิก กบข. หรือไม่", "สมาชิก กอ บอ ขอ หรือ ไม่"),
+    ("ตอบ (เป็น / ไม่เป็น)", "ตอบ (เป็น หรือ ไม่เป็น)"),
     ("กองทุน กบข คืออะไร", "กองทุน กอ บอ ขอ คืออะไร"),
     ("พ.ต.อ. ก สังกัด สภ.เมือง", "พันตำรวจเอก ก สังกัด สถานีตำรวจภูธรเมือง"),
     ("ระเบียบ ก.พ. กำหนด", "ระเบียบ กอ พอ กำหนด"),

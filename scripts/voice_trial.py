@@ -8,17 +8,19 @@ the text actually sent to each voice. All sentences are made up; each combined f
 
 from __future__ import annotations
 
-import io
 import json
 import os
 import shutil
 import subprocess
 import sys
 import time
-import wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from p6ri.adapters.speech_vachana import (LOUDNESS, RATE, VachanaSpeech,  # noqa: E402
+                                         recording)
+
 HOME = ROOT / "data" / "voice"
 OUT = HOME / "out"
 # Approved sounds for letter names: a person's recording (personal data) or a synthetic take
@@ -49,9 +51,6 @@ SENTENCES = {
                 "ขั้นสุดท้ายรอรับหนังสือแจ้งผลทางไปรษณีย์ ระหว่างนี้สามารถโทรสอบถามความคืบหน้าได้ในเวลาราชการ "
                 "ผู้ที่ไม่สะดวกมาด้วยตนเองอาจมอบอำนาจให้ผู้อื่นดำเนินการแทนได้"),
 }
-RATE = 24_000
-SPEECH_LEVEL = 0.08  # average strength of the synthetic voice before loudness filtering
-LOUDNESS = "loudnorm=I=-16:TP=-1.5:LRA=11"  # clear on a phone speaker
 # The project's voice is data (config/voice.json). Run with --all to compare the others.
 CHOSEN = json.loads((ROOT / "config" / "voice.json").read_text(encoding="utf-8"))
 COMPARISON = {
@@ -64,48 +63,18 @@ VOICES = {"chosen": (CHOSEN["engine"], {"speaker_idx": CHOSEN["voice"]}),
           **(COMPARISON if "--all" in sys.argv else {})}
 
 
-def recording(name: str, level: float):
-    """A person's clip: silence trimmed, loudness matched to the synthetic voice."""
-    import numpy
-
-    found = sorted(CLIPS.glob(f"{name}.*"))
-    if not found:
-        return None
-    trim = "silenceremove=start_periods=1:start_threshold=-45dB,areverse"
-    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(found[0]), "-af", f"{trim},{trim}",
-                          "-f", "f32le", "-ac", "1", "-ar", str(RATE), "-"],
-                         capture_output=True, check=True).stdout
-    audio = numpy.frombuffer(raw, dtype=numpy.float32)
-    if not len(audio):
-        raise SystemExit(f"{found[0].name}: no sound in the recording")
-    loudness = float(numpy.sqrt(numpy.mean(audio**2)))
-    return numpy.clip(audio * (level / max(loudness, 1e-6)), -0.99, 0.99)
+def recording_for(name: str):
+    return recording(CLIPS, name)
 
 
 class Vachana:
-    """VachanaTTS behind the same call as the other voices. Models live under data/voice."""
+    """VachanaTTS behind the same call as the other voices."""
 
     def __init__(self) -> None:
-        self._voices: dict = {}
+        self._speech = VachanaSpeech(CHOSEN["voice"], HOME / "vachana", CLIPS)
 
-    def tts(self, text: str, return_type: str = "waveform", speaker_idx: str = "th_f_1"):
-        import numpy
-        import soundfile
-        from vachanatts.main import download_voice
-        from vachanatts.voice import Voice
-
-        if speaker_idx not in self._voices:
-            base, folder = "https://huggingface.co/VIZINTZOR/VachanaTTS/resolve/main", HOME / "vachana"
-            self._voices[speaker_idx] = Voice.load(
-                download_voice(f"{base}/voices/{speaker_idx}.onnx", str(folder / f"{speaker_idx}.onnx")),
-                download_voice(f"{base}/speaker_config.json", str(folder / "speaker_config.json")))
-        buffer = io.BytesIO()
-        with wave.open(buffer, "wb") as target:
-            self._voices[speaker_idx].synthesize_wav(text, target)
-        buffer.seek(0)
-        audio, rate = soundfile.read(buffer, dtype="float32")
-        times = numpy.arange(0, len(audio), rate / RATE)
-        return numpy.interp(times, numpy.arange(len(audio)), audio).astype("float32")
+    def tts(self, text: str, return_type: str = "waveform", speaker_idx: str = ""):
+        return self._speech.waveform(text, speaker_idx)
 
 
 def sounds(engine: str, text: str) -> str:
@@ -124,7 +93,8 @@ def main() -> int:
     import numpy
     import soundfile
     from pythaitts import TTS, preprocess_text
-    from speech_text import Unspeakable, clip_name, negation_kept, speech_parts, speech_text
+    from p6ri.adapters.speech_text import (Unspeakable, clip_name, negation_kept, speech_parts,
+                                           speech_text)
 
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
@@ -151,7 +121,7 @@ def main() -> int:
             for part in speech_parts(text):
                 audio = None
                 if part.letters:
-                    audio = recording(clip_name(part), SPEECH_LEVEL)
+                    audio = recording_for(clip_name(part))
                     if audio is None:
                         missing.add(clip_name(part))
                 if audio is None:

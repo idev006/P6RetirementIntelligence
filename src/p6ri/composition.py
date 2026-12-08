@@ -13,6 +13,7 @@ import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from p6ri.adapters.audio_catalog import AudioCatalog
 from p6ri.adapters.config_store import InMemoryConfigStore, SqliteConfigStore
 from p6ri.adapters.knowledge_db import KnowledgeBase, KnowledgeRepository
 from p6ri.adapters.line_api import LineClient, load_line_config
@@ -27,6 +28,7 @@ from p6ri.application.config_service import ConfigService
 from p6ri.application.engines.answer import AnswerEngine
 from p6ri.application.engines.config import ConfigEngine
 from p6ri.application.engines.theme import ThemeEngine
+from p6ri.application.engines.voice import VoiceEngine
 from p6ri.application.engines.calculator import CalculatorEngine
 from p6ri.application.engines.retrieval import RetrievalEngine
 from p6ri.application.ports import (BudgetLedger, Chooser, Clock, FaqRepository, GapLog,
@@ -48,6 +50,12 @@ from p6ri.presentation.line import LineBot
 BANGKOK = timezone(timedelta(hours=7))  # Thailand has no daylight saving time
 DATABASE_FILE = Path("data") / "state" / "p6ri.db"
 KNOWLEDGE_FILE = Path("data") / "knowledge" / "knowledge.db"
+AUDIO_FOLDER = Path("data") / "audio"
+
+
+def voice_name(root: Path) -> str:
+    chosen = json.loads((root / "config" / "voice.json").read_text("utf-8"))
+    return chosen["voice"]
 
 
 def open_knowledge(path: str, preview: bool = False):
@@ -87,7 +95,7 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
                   gaps: GapLog | None = None,
                   config_store: ConfigStore | None = None,
                   sessions: SessionStore | None = None,
-                  chooser_for=None) -> Gateway:
+                  chooser_for=None, audio=None) -> Gateway:
     """faqs must also provide entries() and topics() (the search catalog)."""
     repository = faqs or demo_repository()
     clock = clock or BangkokClock()
@@ -98,7 +106,7 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
     conversation = ConversationEngine(ask, answer, repository, sessions or InMemorySessions(),
                                       clock, gaps or InMemoryGaps(), DEFAULTS["communication.contact"])
     engines = [answer, retrieval, CalculatorEngine(), ask, conversation, ThemeEngine(settings),
-               ConfigEngine(settings, load_defaults()["profiles"])]
+               ConfigEngine(settings, load_defaults()["profiles"]), VoiceEngine(audio)]
     return Gateway(CoreEngine(engines, settings.snapshot))
 
 
@@ -114,7 +122,7 @@ def build_chooser(models: str, api_key: str, ledger: BudgetLedger,
 
 
 def build_line_bot(root: Path, gateway: Gateway, config=None, reply=None,
-                   database: Database | None = None) -> LineBot:
+                   database: Database | None = None, audio_url: str = "") -> LineBot:
     """With a database the pseudonym key must be stable, so sessions survive a restart."""
     config = config or load_line_config(root)
     inbox = SqliteInbox(database) if database else InMemoryInbox()
@@ -122,7 +130,7 @@ def build_line_bot(root: Path, gateway: Gateway, config=None, reply=None,
     webhook = LineWebhook(config.channel_secret.encode(), key, inbox)
     return LineBot(webhook, gateway, reply or LineClient(config.access_token).reply,
                    config.tester_ids, inbox if database else None,
-                   SqliteOutbox(database) if database else None)
+                   SqliteOutbox(database) if database else None, audio_url)
 
 
 def pseudonym_key(root: Path) -> bytes:
@@ -166,18 +174,24 @@ def configured_choosers(root: Path, ledger: BudgetLedger):
 
 
 def serve_line(args: list[str]) -> None:
-    """--line FILE: answer listed testers from this computer. AI follows the configuration."""
+    """--line FILE [--public-url URL]: answer listed testers from this computer.
+
+    AI and voice follow the configuration; audio needs the public address of this server.
+    """
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     root = Path.cwd()
     database = Database(root / DATABASE_FILE)
     clock = BangkokClock()
+    url = args[args.index("--public-url") + 1] if "--public-url" in args[:-1] else ""
+    audio = (AudioCatalog(Path(args[0]), root / AUDIO_FOLDER, voice_name(root))
+             if args[0].endswith(".db") else None)
     gateway = build_gateway(
         open_knowledge(args[0], preview=True), clock, preview=True,
         config_store=SqliteConfigStore(database), sessions=SqliteSessions(database, clock),
         gaps=SqliteGaps(database, clock),
-        chooser_for=configured_choosers(root, budget_ledger(database, clock)))
-    bot = build_line_bot(root, gateway, database=database)
-    server = create_server(bot.receive, bot.process)
+        chooser_for=configured_choosers(root, budget_ledger(database, clock)), audio=audio)
+    bot = build_line_bot(root, gateway, database=database, audio_url=url)
+    server = create_server(bot.receive, bot.process, audio=audio.read if audio else None)
     for message in SqliteInbox(database).recover():  # received but not answered before a stop
         server.pending.put_nowait(message)
     print(f"รับ webhook ที่ http://127.0.0.1:{server.server_port}{PATH}  (Ctrl+C เพื่อหยุด)")

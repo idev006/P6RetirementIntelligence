@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 UNVERIFIED = "** ข้อความทดสอบ ยังไม่รับรองโดยผู้เชี่ยวชาญ ห้ามใช้อ้างอิง **"
+UNVERIFIED_SPOKEN = "ข้อความทดสอบ ยังไม่รับรองโดยผู้เชี่ยวชาญ"
 
 
 @dataclass(frozen=True)
@@ -65,6 +66,27 @@ def components(result: dict) -> list[Component]:
     if result.get("choices"):
         shown.append(Choices(tuple((c["label"], c["value"]) for c in result["choices"])))
     return shown
+
+
+def spoken_of(text: str, unverified: bool) -> str:
+    """The warning is heard too, not only read."""
+    return f"{UNVERIFIED_SPOKEN} {text}" if unverified else text
+
+
+def listening_text(result: dict) -> str:
+    """What the audio of this reply must say; empty when the reply has none.
+
+    An answer is only ever heard through the expert's spoken version, never read from the
+    full text. Without an answer, the system's own message may be heard.
+    """
+    if result.get("data", {}).get("muted"):
+        return ""
+    answers = result["answers"]
+    if not answers:
+        return result["text"]
+    if len(answers) == 1 and answers[0].get("spoken") and answers[0]["text"]:
+        return spoken_of(answers[0]["spoken"], bool(answers[0].get("unverified")))
+    return ""
 
 
 def blocks(result: dict) -> list[str]:

@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 from voice_trial import OUT, SENTENCES  # also sets the cache and offline settings
-from speech_text import speech_text
+from p6ri.adapters.speech_text import speech_text
 
 PROBES = [  # single words and phrases whose reading must be right
     "กอบอขอ", "กอ บอ ขอ", "กองทุนบำเหน็จบำนาญข้าราชการ", "บำเหน็จ", "บำนาญ", "ดำรงชีพ", "ตกทอด",

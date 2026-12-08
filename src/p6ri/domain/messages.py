@@ -35,6 +35,13 @@ class Answer:
     links: tuple[str, ...] = ()
     effective_from: str = ""  # empty when not recorded
     unverified: bool = False  # preview content: every shell must label it
+    spoken: str = ""  # the expert's version for listening
+
+
+@dataclass(frozen=True)
+class AudioClip:
+    file: str
+    duration_ms: int
 
 
 NONE = "NONE"  # a chooser found no matching candidate

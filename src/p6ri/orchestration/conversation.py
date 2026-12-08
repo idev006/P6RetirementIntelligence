@@ -18,6 +18,7 @@ from p6ri.domain.session import RETENTION_DAYS, Session
 from p6ri.domain.thai_text import normalize
 
 _RESET = {"reset", "เริ่มใหม่", "เริ่มเรื่องใหม่", "ลืมข้อมูลก่อนหน้า", "เริ่มเรื่องใหม่ลืมข้อมูลก่อนหน้า"}
+_MUTE, _UNMUTE = "ปิดเสียง", "เปิดเสียง"
 _YES = {"ใช่", "เป็น", "เป็นสมาชิก", "เป็นสมาชิกกบข", "ถูกต้อง"}
 _NO = {"ไม่", "ไม่ใช่", "ไม่เป็น", "ไม่ได้เป็น", "ไม่เป็นสมาชิก", "ไม่ได้เป็นสมาชิก"}
 # A whole message stating membership. "สมมติ..." and questions do not match.
@@ -44,6 +45,8 @@ TEXT = {
     "no_plain_version": "ยังไม่มีฉบับอธิบายแบบง่ายที่รับรองไว้ ระบบจะไม่เรียบเรียงเอง กรุณาสอบถามเจ้าหน้าที่",
     "no_advice": "ระบบแสดงข้อมูลเปรียบเทียบได้ แต่ไม่แนะนำว่าท่านควรเลือกอะไร กรุณาปรึกษาเจ้าหน้าที่",
     "which_case": "หมายถึงออกจากงานกรณีใด (พิมพ์เลขข้อ)",
+    "voice_off": "ปิดเสียงแล้ว จะตอบเป็นข้อความอย่างเดียว พิมพ์ เปิดเสียง เมื่อต้องการฟังอีก",
+    "voice_on": "เปิดเสียงแล้ว",
 }
 
 
@@ -108,9 +111,18 @@ class ConversationEngine:
             self._sessions.delete(user)
             return replace(say(Kind.INFO, "reset"), choices=self._topic_buttons())
 
+        if normalize(question) in (_MUTE, _UNMUTE):
+            muted = normalize(question) == _MUTE
+            self._sessions.save(user, replace(session, muted=muted, updated=today))
+            reply = say(Kind.INFO, "voice_off" if muted else "voice_on")
+            buttons = (Choice(_UNMUTE, _UNMUTE),) if muted else ()
+            return replace(reply, choices=buttons + self._topic_buttons(),
+                           data={"muted": "1"} if muted else {})
+
         turn = self._pending(question, session) or self._route(question, session)
         self._sessions.save(user, replace(turn.session, updated=today))
-        return replace(turn.reply, choices=turn.reply.choices or self._choices(turn.reply))
+        reply = replace(turn.reply, choices=turn.reply.choices or self._choices(turn.reply))
+        return replace(reply, data={**reply.data, "muted": "1"}) if session.muted else reply
 
     def _choices(self, reply: Reply) -> tuple[Choice, ...]:
         """What the user can tap next, matching what _pending understands when typed."""

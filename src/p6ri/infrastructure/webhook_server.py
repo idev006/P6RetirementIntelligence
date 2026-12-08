@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import queue
+import re
 import threading
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,10 +12,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 log = logging.getLogger(__name__)
 PATH = "/line/webhook"
 MAX_BODY = 256 * 1024
+AUDIO = re.compile(r"/audio/([0-9a-f]{32}\.m4a)")
 
 
 def create_server(receive: Callable, process: Callable, host: str = "127.0.0.1",
-                  port: int = 8788) -> ThreadingHTTPServer:
+                  port: int = 8788, audio: Callable | None = None) -> ThreadingHTTPServer:
     """receive(body, signature) -> (status, items); each item is later given to process()."""
     pending: queue.Queue = queue.Queue(maxsize=100)
 
@@ -32,7 +34,30 @@ def create_server(receive: Callable, process: Callable, host: str = "127.0.0.1",
             self.end_headers()
 
         def do_GET(self) -> None:
+            wanted = AUDIO.fullmatch(self.path)
+            if wanted and audio:
+                return self._file(audio(wanted[1]))
             self._end(200 if self.path == "/health" else 404)
+
+        do_HEAD = do_GET
+
+        def _file(self, data: bytes | None) -> None:
+            if data is None:
+                return self._end(404)
+            start, end = 0, len(data) - 1
+            asked = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+            if asked and int(asked[1]) <= end:  # players on phones ask for ranges
+                start, end = int(asked[1]), min(int(asked[2] or end), end)
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
+            else:
+                self.send_response(200)
+            self.send_header("Content-Type", "audio/mp4")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(end - start + 1))
+            self.end_headers()
+            if self.command == "GET":
+                self.wfile.write(data[start:end + 1])
 
         def do_POST(self) -> None:
             length = self.headers.get("Content-Length", "")

@@ -23,3 +23,4 @@ class Session:
     compared: tuple[str, ...] = ()  # FAQ ids of the last comparison
     updated: date | None = None
     version: int = 0  # set by durable stores to detect concurrent writes
+    muted: bool = False  # the user asked for text only

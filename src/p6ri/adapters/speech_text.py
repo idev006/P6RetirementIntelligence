@@ -22,7 +22,7 @@ _THAI_TO_ARABIC = str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789")
 #   months - a month in a date; some also mean something else outside a date (ก.พ.)
 # An abbreviation that is not listed is refused, never guessed.
 READINGS = json.loads(
-    (Path(__file__).resolve().parents[1] / "config" / "reading_dictionary.json")
+    (Path(__file__).resolve().parents[3] / "config" / "reading_dictionary.json")
     .read_text(encoding="utf-8"))
 
 
@@ -126,6 +126,8 @@ def _prepare(written: str) -> str:
     text = re.sub(r"(?<=\d)/(?=\d)", " ทับ ", text)
     text = re.sub(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?", _decimal, text)
     text = text.replace("%", " เปอร์เซ็นต์")
+    text = re.sub(r"(?m)^\s*-\s+", "", text)  # list bullets are not words
+    text = text.replace(" / ", " หรือ ")  # "เป็น / ไม่เป็น"
     # Written together, the voice model gives the second word the tone of "ใหม่" (new).
     text = text.replace("หรือไม่", "หรือ ไม่")
     left = re.search(r"\d|[฀-๿]\.|[$฿#&=<>*/]", text)

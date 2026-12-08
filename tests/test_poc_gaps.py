@@ -43,7 +43,7 @@ def test_failed_migration_leaves_the_database_as_it_was(tmp_path):
     c.commit()
     c.close()
     upgrade(path)
-    assert current_revision(path) == "0002"
+    assert current_revision(path) == "0003"
 
 
 def test_backup_restores_to_a_new_place_with_the_same_answers(base, tmp_path):  # noqa: F811

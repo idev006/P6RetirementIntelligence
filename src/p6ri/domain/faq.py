@@ -37,6 +37,7 @@ class FaqVersion:
     effective_to: date | None
     conditions: tuple[Condition, ...] = ()
     content_hash: str = ""  # recorded when the version was approved
+    spoken: str = ""  # short version written by the expert for listening; optional
 
 
 @dataclass(frozen=True)
@@ -69,6 +70,8 @@ def content_hash(faq: FaqVersion) -> str:
     parts += [v for e in faq.evidence for v in (e.document, e.locator, e.quote, e.url)]
     for c in faq.conditions:
         parts += [c.field, str(len(c.allowed)), *c.allowed, c.question]
+    if faq.spoken:  # added later: versions without one keep their hash
+        parts += ["spoken", faq.spoken]
     # Length prefixes keep field boundaries unambiguous.
     data = "".join(f"{len(p)}:{p}" for p in parts)
     return hashlib.sha256(data.encode("utf-8")).hexdigest()

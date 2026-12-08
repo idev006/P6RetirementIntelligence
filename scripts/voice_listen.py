@@ -17,8 +17,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from speech_text import Unspeakable, speech_text
-from voice_trial import HOME, OUT, SENTENCES, VOICES  # also sets the offline settings
+from voice_trial import HOME, OUT, SENTENCES, VOICES  # also sets the path and offline settings
+from p6ri.adapters.speech_text import Unspeakable, speech_text
 
 os.environ.setdefault("PYTHAIASR_DATA_DIR", str(HOME / "asr"))
 MODEL = "typhoon_asr_edge"

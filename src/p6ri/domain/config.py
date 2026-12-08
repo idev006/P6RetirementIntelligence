@@ -64,6 +64,7 @@ SCHEMA = {s.key: s for s in (
     Setting("theme.name", "CFG-02", "ธีม", "plain", _text(20)),
     Setting("theme.title", "CFG-02", "หัวการ์ด (ว่าง = ตามธีม)", "", _text(40, empty=True)),
     Setting("theme.primary", "CFG-02", "สีหลัก (ว่าง = ตามธีม)", "", _text(7, empty=True)),
+    Setting("voice.enabled", "CFG-02", "ส่งเสียงประกอบคำตอบ", False, _flag),
     Setting("communication.contact", "CFG-02", "ข้อความติดต่อเจ้าหน้าที่",
             "กรุณาติดต่อเจ้าหน้าที่ของหน่วยงานต้นสังกัด (ยังไม่ได้กำหนดช่องทางที่รับรอง)", _text(300)),
     Setting("context.retention_days", "CFG-07", "วันเก็บบทสนทนา", 30, _number(1, 30, int)),

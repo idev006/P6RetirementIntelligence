@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterable
 from p6ri.gateway.api import Gateway
 from p6ri.gateway.line import LineWebhook
 from p6ri.presentation.line_card import card
-from p6ri.presentation.view import blocks, choices, components
+from p6ri.presentation.view import blocks, choices, components, listening_text
 
 log = logging.getLogger(__name__)
 
@@ -56,13 +56,27 @@ def messages(result: dict, theme: dict | None = None) -> list[dict]:
     return built
 
 
+def with_audio(built: list[dict], base_url: str, clip: dict) -> list[dict]:
+    """Audio first, then the same text; the last message keeps the buttons plus mute."""
+    if len(built) >= MAX_MESSAGES or not built:
+        return built  # never drop text to make room for sound
+    audio = {"type": "audio", "originalContentUrl": f"{base_url}/audio/{clip['file']}",
+             "duration": int(clip["duration_ms"])}
+    last = dict(built[-1])
+    items = list(last.get("quickReply", {}).get("items", []))
+    if len(items) < MAX_BUTTONS:
+        last["quickReply"] = {"items": items + quick_reply([("ปิดเสียง", "ปิดเสียง")])["items"]}
+    return [audio, *built[:-1], last]
+
+
 class LineBot:
     def __init__(self, webhook: LineWebhook, gateway: Gateway,
                  reply: Callable[[str, list[str]], None], tester_ids: Iterable[str],
-                 inbox=None, outbox=None) -> None:
+                 inbox=None, outbox=None, audio_url: str = "") -> None:
         self._webhook = webhook
         self._gateway = gateway
         self._reply = reply
+        self._audio_url = audio_url.rstrip("/")  # public HTTPS address of this server
         self._inbox = inbox  # durable stores; None keeps everything in memory
         self._outbox = outbox
         self._testers = {webhook.pseudonym(user_id) for user_id in tester_ids}
@@ -74,6 +88,16 @@ class LineBot:
                  len(result.accepted), result.duplicates, result.ignored)
         return result.status, result.accepted
 
+    def _add_audio(self, result: dict, built: list[dict]) -> list[dict]:
+        wanted = listening_text(result)
+        if not wanted or not self._audio_url.startswith("https://"):
+            return built
+        clip = self._gateway.execute("voice.find", {"text": wanted},
+                                     request_id=result["request_id"])
+        if clip["code"] != "audio":
+            return built
+        return with_audio(built, self._audio_url, clip["data"])
+
     def process(self, message) -> None:
         """Handle each event once: the outbox is claimed before anything is sent."""
         if self._outbox and not self._outbox.begin(message.event_id):
@@ -84,6 +108,7 @@ class LineBot:
                 result = self._gateway.chat(message.user_key, message.text,
                                             request_id=message.event_id)
                 texts = messages(result, self._gateway.theme())
+                texts = self._add_audio(result, texts)
                 log.info("answered request=%s kind=%s code=%s", result["request_id"],
                          result["kind"], result["code"])
             else:

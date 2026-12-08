@@ -18,7 +18,7 @@ from p6ri.domain.faq import (PREVIEW_STATUS, Condition, Evidence, FaqVersion, Se
                              content_hash)
 from p6ri.domain.publication import Authorship, publication_problems
 
-SCHEMA_REVISION = "0002"
+SCHEMA_REVISION = "0003"
 BACKUPS_KEPT = 30
 
 
@@ -160,11 +160,11 @@ class KnowledgeBase:
             faq = replace(faq, version=(latest[0] if latest else 0) + 1)
             row = c.execute(
                 "INSERT INTO faq_versions(faq_id,version,question,answer_exact,effective_from,"
-                "effective_to,content_hash,author,created) VALUES(?,?,?,?,?,?,?,?,?)",
+                "effective_to,content_hash,author,created,answer_spoken) VALUES(?,?,?,?,?,?,?,?,?,?)",
                 (faq.faq_id, faq.version, question, faq.answer,
                  "" if faq.effective_from == date.min else faq.effective_from.isoformat(),
                  faq.effective_to.isoformat() if faq.effective_to else "",
-                 content_hash(faq), author, _now())).lastrowid
+                 content_hash(faq), author, _now(), faq.spoken)).lastrowid
             for position, x in enumerate(faq.conditions):
                 c.execute("INSERT INTO faq_conditions VALUES(?,?,?,?,?)",
                           (row, position, x.field, json.dumps(x.allowed, ensure_ascii=False),
@@ -207,8 +207,8 @@ class KnowledgeBase:
         return last[0] if last and last[1] == "approve" else ""
 
     def _load(self, c, row: int, status: str) -> FaqVersion:
-        faq_id, version, answer, since, until, digest = c.execute(
-            "SELECT faq_id,version,answer_exact,effective_from,effective_to,content_hash "
+        faq_id, version, answer, since, until, digest, spoken = c.execute(
+            "SELECT faq_id,version,answer_exact,effective_from,effective_to,content_hash,answer_spoken "
             "FROM faq_versions WHERE id=?", (row,)).fetchone()
         verified = bool(self._approved(c, row))  # approval covers the quoted evidence
         evidence = tuple(Evidence(d, loc, q, verified, url) for d, loc, q, url in c.execute(
@@ -220,7 +220,7 @@ class KnowledgeBase:
             "ORDER BY position", (row,)))
         return FaqVersion(faq_id, version, answer, evidence, status,
                           date.fromisoformat(since) if since else date.min,
-                          date.fromisoformat(until) if until else None, conditions, digest)
+                          date.fromisoformat(until) if until else None, conditions, digest, spoken)
 
     def _released(self, c) -> dict[str, int]:
         return dict(c.execute(
@@ -352,6 +352,7 @@ class KnowledgeBase:
                     "WHERE r.faq_version_id=? ORDER BY r.display_order", (row,))]
                 items.append({
                     "faq_id": faq_id, "version": version, "question": question, "answer": faq.answer,
+                    "spoken": faq.spoken,
                     "applies_when": [f"{x.field} in {list(x.allowed)}" for x in faq.conditions],
                     "evidence": [{"document_id": d or "", "locator": e.locator, "quote": e.quote}
                                  for d, e in zip(documents, faq.evidence)]})

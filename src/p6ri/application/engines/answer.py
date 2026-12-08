@@ -17,7 +17,8 @@ def _answer(faq: FaqVersion, preview: bool) -> Answer:
     references = tuple(f"{e.document} | {e.locator} | {e.quote}" for e in faq.evidence)
     links = tuple(dict.fromkeys(e.url for e in faq.evidence if e.url))
     since = "" if faq.effective_from == date.min else faq.effective_from.isoformat()
-    return Answer(faq.faq_id, faq.version, faq.answer, references, links, since, preview)
+    return Answer(faq.faq_id, faq.version, faq.answer, references, links, since, preview,
+                  faq.spoken)
 
 
 class AnswerEngine:
