@@ -1,9 +1,9 @@
 # ผลรัน POC ในเครื่อง
 
-- เวลา: 2026-12-08T06:50:02+00:00 · commit `ebe00f3` (มีงานยังไม่ commit)
+- เวลา: 2026-12-08T09:27:36+00:00 · commit `b80105f`
 - สภาพแวดล้อม: Windows 11, Python 3.12.10
 - คำสั่ง: `.venv/Scripts/python.exe scripts/run_poc.py` · ค่าใช้จ่าย 0 (ไม่เรียก API)
-- เทสต์ทั้งหมด: 336/336 ผ่าน
+- เทสต์ทั้งหมด: 419/419 ผ่าน
 - รายการตรวจ: PASS 45, FAIL 0, BLOCKED 16, NOT_RUN 9
 - PASS หมายถึงผ่านเฉพาะขอบเขตของการตรวจนั้น ข้อมูลในเทสต์เป็นข้อมูลสมมติ
 - สถานะใน `ssot/poc.yaml` ยังไม่เปลี่ยน
@@ -104,14 +104,14 @@
 ### P11 PDF evidence fidelity
 | การตรวจ | ผล | หลักฐาน/เหตุผล |
 |---|---|---|
-| quote and answer found in the source text (real documents) | PASS | 21 ข้อ, ปัญหา 0 |
+| quote and answer found in the source text (real documents) | PASS | 69 ข้อ, ปัญหา 0 |
 | page numbers, scanned or garbled files | BLOCKED | ต้องให้ผู้เชี่ยวชาญตรวจกับหน้าต้นฉบับ |
 
 ### P12 Reliability, security, load
 | การตรวจ | ผล | หลักฐาน/เหตุผล |
 |---|---|---|
 | auth, isolation, secret scan, recovery | PASS | 7/7 กรณี |
-| 10,000 requests from 8 senders, one engine turn at a time, no AI | PASS | ผิดพลาด 0/10000, 88 คำขอ/วินาที, p50 92 ms, p95 103 ms, สูงสุด 173 ms |
+| 10,000 requests from 8 senders, one engine turn at a time, no AI | PASS | ผิดพลาด 0/10000, 83 คำขอ/วินาที, p50 97 ms, p95 122 ms, สูงสุด 180 ms |
 | simultaneous messages of one user | PASS | 1/1 กรณี |
 | 100k volume, OCI loss, D1 quota, security test | BLOCKED | ต้องมีทรัพยากรจริงและการอนุมัติ |
 
@@ -128,11 +128,11 @@
 | PT-02 local AI outside Oracle | BLOCKED | ยังไม่มีโมเดลในเครื่อง |
 | PT-03 switch AI provider without state loss | PASS | 1/1 กรณี |
 | PT-04 export/import database (SQLite file) | PASS | 1/1 กรณี |
-| PT-05 PDF SHA-256 | PASS | 14 ไฟล์, ไม่ตรง 0 |
+| PT-05 PDF SHA-256 | PASS | 17 ไฟล์, ไม่ตรง 0 |
 | PT-06 preserve conversation state | PASS | 1/1 กรณี |
 | PT-07 switch DB backend | BLOCKED | ยังไม่อนุมัติสร้าง D1 |
 | PT-08 40 UC on alternate runtime | NOT_RUN | ยังไม่ได้รันบน Workers |
-| PT-09 rebuild from Git (tests on a fresh clone) | PASS | 336 passed in 11.66s |
+| PT-09 rebuild from Git (tests on a fresh clone) | PASS | 419 passed in 14.61s |
 | PT-10 failed migration rolls back | PASS | 1/1 กรณี |
 
 ### P15 Orchestrator
