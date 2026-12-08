@@ -1,0 +1,242 @@
+version: 1.1.0
+all_status: NOT_RUN
+execution_policy: No spend, production, or real personal data without explicit approval.
+  Mock first; live sandbox only with permission.
+pocs:
+- id: P00
+  name: Research and governance
+  test: official docs, entitlement, license, agency approval register
+  required_evidence: research report + traceability
+  status: NOT_RUN
+- id: P01
+  name: Cloudflare Python/D1/R2 sandbox
+  test: deploy health and CRUD smoke; measure CPU/RAM/quota
+  required_evidence: deployment logs + quota snapshot
+  status: NOT_RUN
+- id: P02
+  name: LINE and authenticated service ingress
+  test: raw signature, invalid signatures, dedupe/redelivery, reply timing, OCI auth
+  required_evidence: redacted webhook replay and live sandbox result
+  status: NOT_RUN
+- id: P03
+  name: Knowledge studio
+  test: CRUD, exact quote, many refs, publish/withdraw, usability
+  required_evidence: DB snapshots and user-task observations
+  status: NOT_RUN
+- id: P04
+  name: Deterministic response gate
+  test: approved exact text, full citations, missing conditions, stale/conflict, calculator
+    refusal
+  required_evidence: hash comparisons and test report
+  status: NOT_RUN
+- id: P05
+  name: OpenRouter baseline
+  test: compare 5 eligible models if budget permits, structured outputs, Thai hard
+    negatives, privacy
+  required_evidence: model report, real usage if authorized
+  status: NOT_RUN
+- id: P06
+  name: Context engine
+  test: 10/50/100 turns, switch, correction, hypothetical, isolation, reset, model
+    switch
+  required_evidence: replay fixtures and token comparison
+  status: NOT_RUN
+- id: P07
+  name: OCI local inference
+  test: ARM64 FastText and E5, optional Qwen only if justified, no fake load
+  required_evidence: container build, memory/latency and license evidence
+  status: NOT_RUN
+- id: P08
+  name: Hybrid benchmark
+  test: baseline vs local offload, recall, costs, timeout, fallback, 150/1500 FAQ
+  required_evidence: comparative benchmark
+  status: NOT_RUN
+- id: P09
+  name: Budget and privacy
+  test: parallel reservations, price change, retries, credit exhausted, redaction,
+    provider allowlist
+  required_evidence: ledger reconciliation and negative tests
+  status: NOT_RUN
+- id: P10
+  name: 40 UC release evaluation
+  test: golden 1000 target, independent labels, coverage/accuracy, exact evidence
+  required_evidence: traceability and held-out report
+  status: NOT_RUN
+- id: P11
+  name: PDF evidence fidelity
+  test: text extraction optional; scans/ambiguous matches require expert verification
+  required_evidence: page/quote validation fixtures
+  status: NOT_RUN
+- id: P12
+  name: Reliability/security/load
+  test: 10k/100k volume model, bursts, OCI loss, D1 quota, auth, isolation, security
+  required_evidence: load/security/failover evidence
+  status: NOT_RUN
+- id: P13
+  name: Backup/recovery/handover
+  test: restore D1/R2, rebuild OCI, rollback, new operator walkthrough
+  required_evidence: restore logs and runbook
+  status: NOT_RUN
+- id: P14
+  name: Infrastructure Portability
+  adr: ADR-017
+  test: "Run portable core outside Workers; Move Local AI outside Oracle; Switch AI provider without state loss; Export/import database; Verify PDF SHA-256; Preserve conversation state; Switch DB backend; Replay all 40 UC on alternate runtime; Rebuild from Git; Rollback failed migration"
+  required_evidence: reproducible commands, fixtures, actual outputs, hashes, negative tests and measured costs where applicable
+  status: NOT_RUN
+  subtests:
+  - id: PT-01
+    test: "Run portable core outside Workers"
+    status: NOT_RUN
+  - id: PT-02
+    test: "Move Local AI outside Oracle"
+    status: NOT_RUN
+  - id: PT-03
+    test: "Switch AI provider without state loss"
+    status: NOT_RUN
+  - id: PT-04
+    test: "Export/import database"
+    status: NOT_RUN
+  - id: PT-05
+    test: "Verify PDF SHA-256"
+    status: NOT_RUN
+  - id: PT-06
+    test: "Preserve conversation state"
+    status: NOT_RUN
+  - id: PT-07
+    test: "Switch DB backend"
+    status: NOT_RUN
+  - id: PT-08
+    test: "Replay all 40 UC on alternate runtime"
+    status: NOT_RUN
+  - id: PT-09
+    test: "Rebuild from Git"
+    status: NOT_RUN
+  - id: PT-10
+    test: "Rollback failed migration"
+    status: NOT_RUN
+- id: P15
+  name: Layer-based Orchestrator
+  adr: ADR-018
+  test: "Dispatch correct workflow; Enforce dependency rules; Replace Local AI; Switch provider mid-dialogue; Oracle outage fallback; Concurrent atomic budget; Duplicate event protection; Recover interrupted workflow; Trace correlation; Alternate-host workflow; Replay 40 UC"
+  required_evidence: reproducible commands, fixtures, actual outputs, hashes, negative tests and measured costs where applicable
+  status: NOT_RUN
+  subtests:
+  - id: ORC-P-01
+    test: "Dispatch correct workflow"
+    status: NOT_RUN
+  - id: ORC-P-02
+    test: "Enforce dependency rules"
+    status: NOT_RUN
+  - id: ORC-P-03
+    test: "Replace Local AI"
+    status: NOT_RUN
+  - id: ORC-P-04
+    test: "Switch provider mid-dialogue"
+    status: NOT_RUN
+  - id: ORC-P-05
+    test: "Oracle outage fallback"
+    status: NOT_RUN
+  - id: ORC-P-06
+    test: "Concurrent atomic budget"
+    status: NOT_RUN
+  - id: ORC-P-07
+    test: "Duplicate event protection"
+    status: NOT_RUN
+  - id: ORC-P-08
+    test: "Recover interrupted workflow"
+    status: NOT_RUN
+  - id: ORC-P-09
+    test: "Trace correlation"
+    status: NOT_RUN
+  - id: ORC-P-10
+    test: "Alternate-host workflow"
+    status: NOT_RUN
+  - id: ORC-P-11
+    test: "Replay 40 UC"
+    status: NOT_RUN
+- id: P16
+  name: Centralized Configuration
+  adr: ADR-019
+  test: "Change approved model; Toggle local AI; Enforce budget change; Context token policy; Reject conflicting settings; Version and rollback; Export/import; Cross-host configuration; RBAC negative tests; Concurrent config change; Secret leakage negative test; Nontechnical usability"
+  required_evidence: reproducible commands, fixtures, actual outputs, hashes, negative tests and measured costs where applicable
+  status: NOT_RUN
+  subtests:
+  - id: CFG-P-01
+    test: "Change approved model"
+    status: NOT_RUN
+  - id: CFG-P-02
+    test: "Toggle local AI"
+    status: NOT_RUN
+  - id: CFG-P-03
+    test: "Enforce budget change"
+    status: NOT_RUN
+  - id: CFG-P-04
+    test: "Context token policy"
+    status: NOT_RUN
+  - id: CFG-P-05
+    test: "Reject conflicting settings"
+    status: NOT_RUN
+  - id: CFG-P-06
+    test: "Version and rollback"
+    status: NOT_RUN
+  - id: CFG-P-07
+    test: "Export/import"
+    status: NOT_RUN
+  - id: CFG-P-08
+    test: "Cross-host configuration"
+    status: NOT_RUN
+  - id: CFG-P-09
+    test: "RBAC negative tests"
+    status: NOT_RUN
+  - id: CFG-P-10
+    test: "Concurrent config change"
+    status: NOT_RUN
+  - id: CFG-P-11
+    test: "Secret leakage negative test"
+    status: NOT_RUN
+  - id: CFG-P-12
+    test: "Nontechnical usability"
+    status: NOT_RUN
+- id: P17
+  name: System Resource Management & Observability
+  adr: ADR-020
+  test: "OCI CPU/RAM/disk; Cloudflare quota; OpenRouter billed token/cost reconciliation; Model status; Resource exhaustion; Load/unload safe drain; Alert delivery; Recovery/failover; Cross-host traces; Monitoring overhead; Provider swap; Nontechnical dashboard usability"
+  required_evidence: reproducible commands, fixtures, actual outputs, hashes, negative tests and measured costs where applicable
+  status: NOT_RUN
+  subtests:
+  - id: RES-P-01
+    test: "OCI CPU/RAM/disk"
+    status: NOT_RUN
+  - id: RES-P-02
+    test: "Cloudflare quota"
+    status: NOT_RUN
+  - id: RES-P-03
+    test: "OpenRouter billed token/cost reconciliation"
+    status: NOT_RUN
+  - id: RES-P-04
+    test: "Model status"
+    status: NOT_RUN
+  - id: RES-P-05
+    test: "Resource exhaustion"
+    status: NOT_RUN
+  - id: RES-P-06
+    test: "Load/unload safe drain"
+    status: NOT_RUN
+  - id: RES-P-07
+    test: "Alert delivery"
+    status: NOT_RUN
+  - id: RES-P-08
+    test: "Recovery/failover"
+    status: NOT_RUN
+  - id: RES-P-09
+    test: "Cross-host traces"
+    status: NOT_RUN
+  - id: RES-P-10
+    test: "Monitoring overhead"
+    status: NOT_RUN
+  - id: RES-P-11
+    test: "Provider swap"
+    status: NOT_RUN
+  - id: RES-P-12
+    test: "Nontechnical dashboard usability"
+    status: NOT_RUN

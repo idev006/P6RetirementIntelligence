@@ -1,0 +1,190 @@
+{
+  "version": "1.1.0",
+  "approved_adrs": [
+    "ADR-016",
+    "ADR-017",
+    "ADR-018",
+    "ADR-019",
+    "ADR-020"
+  ],
+  "verification": "NOT_RUN",
+  "layers": [
+    "presentation",
+    "gateway",
+    "orchestration",
+    "application",
+    "intelligence",
+    "domain",
+    "ports_adapters",
+    "infrastructure"
+  ],
+  "orchestrators": [
+    {
+      "id": "ORC-00",
+      "name": "master"
+    },
+    {
+      "id": "ORC-01",
+      "name": "conversation"
+    },
+    {
+      "id": "ORC-02",
+      "name": "intelligence"
+    },
+    {
+      "id": "ORC-03",
+      "name": "knowledge"
+    },
+    {
+      "id": "ORC-04",
+      "name": "answer"
+    },
+    {
+      "id": "ORC-05",
+      "name": "background"
+    },
+    {
+      "id": "ORC-06",
+      "name": "resilience"
+    },
+    {
+      "id": "ORC-07",
+      "name": "configuration"
+    },
+    {
+      "id": "ORC-08",
+      "name": "resource_operations"
+    }
+  ],
+  "profiles": [
+    "PROD-01",
+    "PORT-01",
+    "DEV-01"
+  ],
+  "configuration_groups": [
+    {
+      "id": "CFG-01",
+      "name": "General"
+    },
+    {
+      "id": "CFG-02",
+      "name": "Communication"
+    },
+    {
+      "id": "CFG-03",
+      "name": "Knowledge & FAQ"
+    },
+    {
+      "id": "CFG-04",
+      "name": "Local AI"
+    },
+    {
+      "id": "CFG-05",
+      "name": "External AI"
+    },
+    {
+      "id": "CFG-06",
+      "name": "Intelligence Routing"
+    },
+    {
+      "id": "CFG-07",
+      "name": "Context & Memory"
+    },
+    {
+      "id": "CFG-08",
+      "name": "Retrieval"
+    },
+    {
+      "id": "CFG-09",
+      "name": "Dialogue"
+    },
+    {
+      "id": "CFG-10",
+      "name": "Token Optimization"
+    },
+    {
+      "id": "CFG-11",
+      "name": "Budget & Cost"
+    },
+    {
+      "id": "CFG-12",
+      "name": "Quality Assurance"
+    },
+    {
+      "id": "CFG-13",
+      "name": "Security & Privacy"
+    },
+    {
+      "id": "CFG-14",
+      "name": "Infrastructure"
+    },
+    {
+      "id": "CFG-15",
+      "name": "Background Jobs"
+    },
+    {
+      "id": "CFG-16",
+      "name": "Backup & Recovery"
+    },
+    {
+      "id": "CFG-17",
+      "name": "Monitoring & Notification"
+    },
+    {
+      "id": "CFG-18",
+      "name": "User & Role Management"
+    }
+  ],
+  "resource_groups": [
+    {
+      "id": "RES-01",
+      "name": "Compute"
+    },
+    {
+      "id": "RES-02",
+      "name": "Memory"
+    },
+    {
+      "id": "RES-03",
+      "name": "Storage"
+    },
+    {
+      "id": "RES-04",
+      "name": "Database"
+    },
+    {
+      "id": "RES-05",
+      "name": "Network"
+    },
+    {
+      "id": "RES-06",
+      "name": "Local AI"
+    },
+    {
+      "id": "RES-07",
+      "name": "External AI"
+    },
+    {
+      "id": "RES-08",
+      "name": "Financial"
+    },
+    {
+      "id": "RES-09",
+      "name": "Application"
+    },
+    {
+      "id": "RES-10",
+      "name": "Conversation"
+    },
+    {
+      "id": "RES-11",
+      "name": "Background Jobs"
+    },
+    {
+      "id": "RES-12",
+      "name": "Reliability"
+    }
+  ],
+  "ai_budget_usd_max": 10,
+  "automatic_paid_scaling": false
+}

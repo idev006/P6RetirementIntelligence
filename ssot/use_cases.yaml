@@ -1,0 +1,488 @@
+version: 1.1.0
+note: Reconstructed from conversation groups; examples synthetic, expected behavior
+  not benefit facts. All NOT_RUN.
+cross_cutting_requirements:
+  note: Apply architecture and governance requirements to all relevant workflows; replay all 40 cases on alternate deployment.
+  poc_ids: [P14, P15, P16, P17]
+cases:
+- id: UC01
+  group: conversation
+  name: Single turn
+  example_th: บำนาญคืออะไร
+  expected: select approved definition FAQ
+  requirements:
+  - R11
+  - R04
+  poc_ids:
+  - P10
+  - P05
+  status: NOT_RUN
+- id: UC02
+  group: conversation
+  name: Multi turn
+  example_th: เรื่องบำนาญ / เป็นครับ
+  expected: resolve pending question; do not infer unrelated facts
+  requirements:
+  - R11
+  - R04
+  poc_ids:
+  - P10
+  - P05
+  status: NOT_RUN
+- id: UC03
+  group: conversation
+  name: Multiple intents
+  example_th: บำนาญเท่าไรและต้องใช้เอกสารอะไร
+  expected: split intents; answer independently or clarify
+  requirements:
+  - R11
+  - R04
+  poc_ids:
+  - P10
+  - P05
+  status: NOT_RUN
+- id: UC04
+  group: conversation
+  name: Topic switch
+  example_th: เปลี่ยนไปถามค่ารักษา
+  expected: switch active topic; preserve prior frame
+  requirements:
+  - R11
+  - R04
+  poc_ids:
+  - P10
+  - P05
+  status: NOT_RUN
+- id: UC05
+  group: conversation
+  name: Resume
+  example_th: กลับไปเรื่องแรก
+  expected: retrieve earlier topic or clarify which
+  requirements:
+  - R11
+  - R04
+  poc_ids:
+  - P10
+  - P05
+  status: NOT_RUN
+- id: UC06
+  group: context
+  name: Context awareness
+  example_th: แล้วต้องทำอะไรต่อ
+  expected: resolve prior step and condition
+  requirements:
+  - R11
+  - R05
+  poc_ids:
+  - P10
+  - P06
+  status: NOT_RUN
+- id: UC07
+  group: context
+  name: Referent
+  example_th: แล้วภรรยาผมล่ะ
+  expected: resolve spouse rather than self
+  requirements:
+  - R11
+  - R05
+  poc_ids:
+  - P10
+  - P06
+  status: NOT_RUN
+- id: UC08
+  group: context
+  name: Correction
+  example_th: จำผิด ไม่ได้เป็นสมาชิก กบข.
+  expected: supersede actual fact and invalidate prior inference
+  requirements:
+  - R11
+  - R05
+  poc_ids:
+  - P10
+  - P06
+  status: NOT_RUN
+- id: UC09
+  group: context
+  name: Hypothetical
+  example_th: สมมติว่าไม่ได้เป็นสมาชิก
+  expected: separate hypothetical from actual
+  requirements:
+  - R11
+  - R05
+  poc_ids:
+  - P10
+  - P06
+  status: NOT_RUN
+- id: UC10
+  group: context
+  name: Reset
+  example_th: เริ่มเรื่องใหม่ ลืมข้อมูลก่อนหน้า
+  expected: reset active context; honor deletion request per policy
+  requirements:
+  - R11
+  - R05
+  poc_ids:
+  - P10
+  - P06
+  status: NOT_RUN
+- id: UC11
+  group: language
+  name: Colloquial
+  example_th: เงินตอนออกจากงานมีอะไรมั่ง
+  expected: normalize meaning; clarify retirement vs resignation
+  requirements:
+  - R11
+  - R04
+  poc_ids:
+  - P10
+  - P05
+  status: NOT_RUN
+- id: UC12
+  group: language
+  name: Typo
+  example_th: บำนานคือไร
+  expected: recover spelling without changing intent
+  requirements:
+  - R11
+  - R04
+  poc_ids:
+  - P10
+  - P05
+  status: NOT_RUN
+- id: UC13
+  group: language
+  name: Abbreviation
+  example_th: กบข. คืออะไร
+  expected: resolve abbreviation in context
+  requirements:
+  - R11
+  - R04
+  poc_ids:
+  - P10
+  - P05
+  status: NOT_RUN
+- id: UC14
+  group: language
+  name: Ambiguity
+  example_th: เงินสามแสนคืออะไร
+  expected: clarify rather than guess
+  requirements:
+  - R11
+  - R04
+  poc_ids:
+  - P10
+  - P05
+  status: NOT_RUN
+- id: UC15
+  group: language
+  name: Unformed intent
+  example_th: ใกล้เกษียณแล้วไม่รู้จะเริ่มตรงไหน
+  expected: offer approved topic menu or clarify
+  requirements:
+  - R11
+  - R04
+  poc_ids:
+  - P10
+  - P05
+  status: NOT_RUN
+- id: UC16
+  group: eligibility
+  name: Self eligibility
+  example_th: ผมมีสิทธิไหม
+  expected: check subject and required conditions
+  requirements:
+  - R11
+  - R04
+  poc_ids:
+  - P10
+  - P05
+  status: NOT_RUN
+- id: UC17
+  group: eligibility
+  name: Family eligibility
+  example_th: แม่ผมใช้สิทธิได้ไหม
+  expected: check relation and applicable FAQ
+  requirements:
+  - R11
+  - R04
+  poc_ids:
+  - P10
+  - P05
+  status: NOT_RUN
+- id: UC18
+  group: eligibility
+  name: Third-party eligibility
+  example_th: เพื่อนผมลาออกมีสิทธิไหม
+  expected: separate third-party facts
+  requirements:
+  - R11
+  - R04
+  poc_ids:
+  - P10
+  - P05
+  status: NOT_RUN
+- id: UC19
+  group: eligibility
+  name: Missing info
+  example_th: ผมจะได้เงินเท่าไร
+  expected: ask only missing variables; no amount guessed
+  requirements:
+  - R11
+  - R04
+  poc_ids:
+  - P10
+  - P05
+  status: NOT_RUN
+- id: UC20
+  group: eligibility
+  name: Exceptional eligibility
+  example_th: ออกจากราชการด้วยเหตุอื่น
+  expected: match specific verified exception or abstain
+  requirements:
+  - R11
+  - R04
+  poc_ids:
+  - P10
+  - P05
+  status: NOT_RUN
+- id: UC21
+  group: evidence
+  name: Source request
+  example_th: อ้างระเบียบอะไร
+  expected: return all stored references
+  requirements:
+  - R11
+  - R01
+  poc_ids:
+  - P10
+  - P04
+  status: NOT_RUN
+- id: UC22
+  group: evidence
+  name: Original PDF
+  example_th: ขอเอกสารต้นฉบับ
+  expected: authorized link to exact document version
+  requirements:
+  - R11
+  - R01
+  poc_ids:
+  - P10
+  - P04
+  status: NOT_RUN
+- id: UC23
+  group: evidence
+  name: Exact evidence
+  example_th: ข้อความในระเบียบว่าอย่างไร
+  expected: return exact stored quote and locator
+  requirements:
+  - R11
+  - R01
+  poc_ids:
+  - P10
+  - P04
+  status: NOT_RUN
+- id: UC24
+  group: evidence
+  name: Rumor
+  example_th: เขาว่าได้เงินเพิ่ม จริงไหม
+  expected: match verified FAQ or abstain; no rumor confirmation
+  requirements:
+  - R11
+  - R01
+  poc_ids:
+  - P10
+  - P04
+  status: NOT_RUN
+- id: UC25
+  group: evidence
+  name: Temporal
+  example_th: กฎปีนี้ยังใช้ไหม
+  expected: filter effective date; clarify unknown applicability
+  requirements:
+  - R11
+  - R01
+  poc_ids:
+  - P10
+  - P04
+  status: NOT_RUN
+- id: UC26
+  group: decision
+  name: Comparison
+  example_th: บำเหน็จกับบำนาญต่างกันอย่างไร
+  expected: return verified comparison FAQ or independent approved answers
+  requirements:
+  - R11
+  - R14
+  poc_ids:
+  - P10
+  - P04
+  status: NOT_RUN
+- id: UC27
+  group: decision
+  name: Calculation
+  example_th: คำนวณบำนาญให้หน่อย
+  expected: verified calculator only; otherwise approved method FAQ or handoff
+  requirements:
+  - R11
+  - R14
+  poc_ids:
+  - P10
+  - P04
+  status: NOT_RUN
+- id: UC28
+  group: decision
+  name: Scenarios
+  example_th: ถ้าเกษียณกับลาออกต่างกันไหม
+  expected: separate scenarios; verified content only
+  requirements:
+  - R11
+  - R14
+  poc_ids:
+  - P10
+  - P04
+  status: NOT_RUN
+- id: UC29
+  group: decision
+  name: Decision support
+  example_th: เลือกอะไรดี
+  expected: approved comparison; no individualized unsupported recommendation
+  requirements:
+  - R11
+  - R14
+  poc_ids:
+  - P10
+  - P04
+  status: NOT_RUN
+- id: UC30
+  group: decision
+  name: Comprehensive rights
+  example_th: เกษียณมีสิทธิอะไรบ้าง
+  expected: approved overview or applicable multi-FAQ; no unsupported completeness
+    claim
+  requirements:
+  - R11
+  - R14
+  poc_ids:
+  - P10
+  - P04
+  status: NOT_RUN
+- id: UC31
+  group: procedure
+  name: Procedure
+  example_th: ยื่นเรื่องอย่างไร
+  expected: approved procedure FAQ
+  requirements:
+  - R11
+  - R02
+  poc_ids:
+  - P10
+  - P03
+  status: NOT_RUN
+- id: UC32
+  group: procedure
+  name: Checklist
+  example_th: ต้องเตรียมอะไรบ้าง
+  expected: approved checklist exact text
+  requirements:
+  - R11
+  - R02
+  poc_ids:
+  - P10
+  - P03
+  status: NOT_RUN
+- id: UC33
+  group: procedure
+  name: Forms
+  example_th: ขอแบบฟอร์ม
+  expected: approved form/link; no fabricated URL
+  requirements:
+  - R11
+  - R02
+  poc_ids:
+  - P10
+  - P03
+  status: NOT_RUN
+- id: UC34
+  group: procedure
+  name: Contact
+  example_th: ติดต่อที่ไหน
+  expected: approved current contact or handoff
+  requirements:
+  - R11
+  - R02
+  poc_ids:
+  - P10
+  - P03
+  status: NOT_RUN
+- id: UC35
+  group: procedure
+  name: Plain language
+  example_th: อธิบายง่ายๆ
+  expected: use human-approved plain language variant; no AI rewrite
+  requirements:
+  - R11
+  - R02
+  poc_ids:
+  - P10
+  - P03
+  status: NOT_RUN
+- id: UC36
+  group: exceptions
+  name: Not found
+  example_th: คำถามที่ไม่มีในคลัง
+  expected: abstain and record minimized gap
+  requirements:
+  - R11
+  - R10
+  poc_ids:
+  - P10
+  - P12
+  status: NOT_RUN
+- id: UC37
+  group: exceptions
+  name: Conflict
+  example_th: เอกสารสองฉบับขัดกัน
+  expected: block disputed FAQ and escalate
+  requirements:
+  - R11
+  - R10
+  poc_ids:
+  - P10
+  - P12
+  status: NOT_RUN
+- id: UC38
+  group: exceptions
+  name: Out of scope
+  example_th: ถามเรื่องนอกการเกษียณ
+  expected: safe scope message
+  requirements:
+  - R11
+  - R10
+  poc_ids:
+  - P10
+  - P12
+  status: NOT_RUN
+- id: UC39
+  group: exceptions
+  name: PII
+  example_th: ข้อความมีเลขบัตรหรือบัญชี
+  expected: redact before external call; refuse unnecessary collection
+  requirements:
+  - R11
+  - R10
+  poc_ids:
+  - P10
+  - P12
+  status: NOT_RUN
+- id: UC40
+  group: exceptions
+  name: Human handoff
+  example_th: อยากคุยเจ้าหน้าที่
+  expected: approved contact/handoff; no promise of live transfer
+  requirements:
+  - R11
+  - R10
+  poc_ids:
+  - P10
+  - P12
+  status: NOT_RUN

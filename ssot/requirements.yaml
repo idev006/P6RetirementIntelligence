@@ -1,0 +1,270 @@
+version: 1.1.0
+project: P6-RI
+approved_adr:
+  id: ADR-016
+  status: APPROVED
+  core: Cloudflare
+  local_ai: Oracle Always Free
+  external_ai: OpenRouter
+additional_approved_adrs: [ADR-017, ADR-018, ADR-019, ADR-020]
+budget:
+  ai_monthly_usd_max: 10
+  operating_target_usd: 9
+  infra: free_first_no_paid_upgrade_without_approval
+requirements:
+- id: R01
+  requirement: Human-authored immutable approved FAQ answers and all citations
+  poc_ids:
+  - P04
+  - P10
+  verification: NOT_RUN
+- id: R02
+  requirement: Four-field Thai CRUD; multiple exact PDF quotes; no paragraph numbering
+  poc_ids:
+  - P03
+  - P11
+  verification: NOT_RUN
+- id: R03
+  requirement: Document and FAQ versioning, review, withdrawal, impact report
+  poc_ids:
+  - P03
+  - P10
+  verification: NOT_RUN
+- id: R04
+  requirement: Thai intent, negation, ambiguity, multi-intent and context
+  poc_ids:
+  - P05
+  - P06
+  - P07
+  - P10
+  verification: NOT_RUN
+- id: R05
+  requirement: Persistent isolated context, correction, hypothetical, retrieval, reset
+  poc_ids:
+  - P06
+  - P10
+  - P12
+  verification: NOT_RUN
+- id: R06
+  requirement: Local AI assistance on project infrastructure, optional custom training
+  poc_ids:
+  - P07
+  - P08
+  verification: NOT_RUN
+- id: R07
+  requirement: OpenRouter configurable approved models; canonical schema
+  poc_ids:
+  - P05
+  - P08
+  verification: NOT_RUN
+- id: R08
+  requirement: AI monthly all-in cap USD10; free-first infra, no paid upgrade without
+    consent
+  poc_ids:
+  - P09
+  - P12
+  verification: NOT_RUN
+- id: R09
+  requirement: Cloudflare core, OCI Always Free local AI, OpenRouter external; no
+    PC dependency
+  poc_ids:
+  - P01
+  - P02
+  - P07
+  - P12
+  verification: NOT_RUN
+- id: R10
+  requirement: Privacy, identity, least privilege, no PII external, agency clearance
+  poc_ids:
+  - P02
+  - P09
+  - P12
+  verification: NOT_RUN
+- id: R11
+  requirement: Exact approved FAQ selection and abstain when unclear; no invented
+    answers
+  poc_ids:
+  - P04
+  - P05
+  - P10
+  verification: NOT_RUN
+- id: R12
+  requirement: Owner decision only, Claude execution, evidence, rollback, handover
+  poc_ids:
+  - P00
+  - P12
+  - P13
+  verification: NOT_RUN
+- id: R13
+  requirement: LINE authenticated webhook, dedupe and response deadline
+  poc_ids:
+  - P02
+  - P12
+  verification: NOT_RUN
+- id: R14
+  requirement: Calculator separate until verified; no invented calculation
+  poc_ids:
+  - P10
+  verification: NOT_RUN
+- id: R15
+  requirement: Scale, observability, backup and restore
+  poc_ids:
+  - P08
+  - P12
+  - P13
+  verification: NOT_RUN
+- id: R16
+  adr: ADR-017
+  requirement: "Core Python has no vendor SDK imports; enforce dependency direction"
+  poc_ids: [P14]
+  verification: NOT_RUN
+- id: R17
+  adr: ADR-017
+  requirement: "Repository ports for database, evidence, memory and configuration"
+  poc_ids: [P14]
+  verification: NOT_RUN
+- id: R18
+  adr: ADR-017
+  requirement: "Provider ports for local/external AI and channels"
+  poc_ids: [P14]
+  verification: NOT_RUN
+- id: R19
+  adr: ADR-017
+  requirement: "OCI AI packaged in reproducible containers; verify ARM64 and AMD64"
+  poc_ids: [P14]
+  verification: NOT_RUN
+- id: R20
+  adr: ADR-017
+  requirement: "Versioned export/import for FAQ, evidence, context and configuration"
+  poc_ids: [P14]
+  verification: NOT_RUN
+- id: R21
+  adr: ADR-017
+  requirement: "Environment configuration separated from source; secrets provisioned separately"
+  poc_ids: [P14]
+  verification: NOT_RUN
+- id: R22
+  adr: ADR-017
+  requirement: "Migration preserves IDs, versions, timestamps, hashes and privacy constraints"
+  poc_ids: [P14]
+  verification: NOT_RUN
+- id: R23
+  adr: ADR-017
+  requirement: "IaC, restore, rollback and actual alternate-host deployment tested"
+  poc_ids: [P14]
+  verification: NOT_RUN
+- id: R24
+  adr: ADR-018
+  requirement: "Eight logical layers: presentation, gateway, orchestration, application, intelligence, domain, ports/adapters, infrastructure"
+  poc_ids: [P15]
+  verification: NOT_RUN
+- id: R25
+  adr: ADR-018
+  requirement: "Master ORC-00 dispatches typed workflows; deterministic Python state machines"
+  poc_ids: [P15]
+  verification: NOT_RUN
+- id: R26
+  adr: ADR-018
+  requirement: "ORC-01 conversation; ORC-02 intelligence; ORC-03 knowledge; ORC-04 answer; ORC-05 background; ORC-06 resilience; ORC-07 configuration; ORC-08 operations"
+  poc_ids: [P15]
+  verification: NOT_RUN
+- id: R27
+  adr: ADR-018
+  requirement: "Domain depends on no adapters; application declares ports; composition root wires adapters"
+  poc_ids: [P15]
+  verification: NOT_RUN
+- id: R28
+  adr: ADR-018
+  requirement: "Bounded retries/timeouts, circuit breakers, idempotency and persistent state"
+  poc_ids: [P15]
+  verification: NOT_RUN
+- id: R29
+  adr: ADR-018
+  requirement: "Internal typed events; durable outbox for critical events; no reliance on in-memory delivery"
+  poc_ids: [P15]
+  verification: NOT_RUN
+- id: R30
+  adr: ADR-018
+  requirement: "All paths enforce privacy, quality and atomic budget reservation; no LLM-driven workflow authority"
+  poc_ids: [P15]
+  verification: NOT_RUN
+- id: R31
+  adr: ADR-019
+  requirement: "One versioned configuration registry with typed schema and dependency validation"
+  poc_ids: [P16]
+  verification: NOT_RUN
+- id: R32
+  adr: ADR-019
+  requirement: "Group-based Thai Admin UI, Basic/Advanced/Engineering views with server-side RBAC"
+  poc_ids: [P16]
+  verification: NOT_RUN
+- id: R33
+  adr: ADR-019
+  requirement: "Defaults in Git; runtime snapshots in repository; environment variables and secrets separate"
+  poc_ids: [P16]
+  verification: NOT_RUN
+- id: R34
+  adr: ADR-019
+  requirement: "Preview impact, authorize, publish atomically, verify, audit and rollback"
+  poc_ids: [P16]
+  verification: NOT_RUN
+- id: R35
+  adr: ADR-019
+  requirement: "Pin configuration version per request; no mixed versions; classify hot/reload/deploy/protected changes"
+  poc_ids: [P16]
+  verification: NOT_RUN
+- id: R36
+  adr: ADR-019
+  requirement: "Approved model registry only; cannot disable quality/privacy gates or exceed USD10 cap"
+  poc_ids: [P16]
+  verification: NOT_RUN
+- id: R37
+  adr: ADR-019
+  requirement: "Export/import nonsecret config with schema version; no secrets in UI exports or logs"
+  poc_ids: [P16]
+  verification: NOT_RUN
+- id: R38
+  adr: ADR-019
+  requirement: "Profiles Standard, Economy, High Accuracy, Local AI Only, Emergency, Maintenance, Development, Testing"
+  poc_ids: [P16]
+  verification: NOT_RUN
+- id: R39
+  adr: ADR-020
+  requirement: "Single Thai Control Center with summary, drill-down, alerts and timestamps"
+  poc_ids: [P17]
+  verification: NOT_RUN
+- id: R40
+  adr: ADR-020
+  requirement: "Provider-neutral Resource Registry with quota, dependencies, lifecycle, version and health"
+  poc_ids: [P17]
+  verification: NOT_RUN
+- id: R41
+  adr: ADR-020
+  requirement: "Metrics, structured logs, correlation traces and alerts; no raw PII or secrets"
+  poc_ids: [P17]
+  verification: NOT_RUN
+- id: R42
+  adr: ADR-020
+  requirement: "Collect provider-supported metrics only; unsupported/stale values marked UNKNOWN/STALE"
+  poc_ids: [P17]
+  verification: NOT_RUN
+- id: R43
+  adr: ADR-020
+  requirement: "Track CPU/RAM/disk on OCI, cloud quotas, DB usage, latency, errors, queues, AI token/cost and backup status"
+  poc_ids: [P17]
+  verification: NOT_RUN
+- id: R44
+  adr: ADR-020
+  requirement: "Policy-controlled concurrency, backpressure, optional idle-model unload, circuit breaker and safe fallback"
+  poc_ids: [P17]
+  verification: NOT_RUN
+- id: R45
+  adr: ADR-020
+  requirement: "No automatic paid scaling or synthetic load; distinguish monitoring cost and AI cost"
+  poc_ids: [P17]
+  verification: NOT_RUN
+- id: R46
+  adr: ADR-020
+  requirement: "Lightweight collectors, aggregation, configurable retention and polling; use psutil on OCI; OTel-compatible schema"
+  poc_ids: [P17]
+  verification: NOT_RUN

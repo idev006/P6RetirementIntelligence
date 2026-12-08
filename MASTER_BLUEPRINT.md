@@ -1,13 +1,13 @@
 # P6 Retirement Intelligence (P6-RI)
-## Master Project Blueprint v1.0.0 — 2026-12-08
-สถานะ: ADR-016 APPROVED; engineering baseline / POC pending; ไม่ใช่ production certification
+## Master Project Blueprint v1.1.0 — 2026-12-08
+สถานะ: ADR-016–020 APPROVED; engineering baseline / POC pending; ไม่ใช่ production certification
 Owner: MT (Approval & Decision Only) | Execution: Claude Code | Architecture/review: ChatGPT (บทบาทที่เสนอ ไม่ใช่ทีมงานที่เชื่อมต่ออัตโนมัติ)
 
 ## 1. Mission และขอบเขต
 ระบบช่วยข้าราชการตำรวจใกล้เกษียณและเกษียณแล้วของ ภ.6 สอบถามด้วยภาษาไทยผ่าน LINE OA. กลุ่มผู้เกษียณใหม่ประมาณ 300–600 นายต่อปีเป็นสมมติฐานวางแผน ไม่ใช่จำนวนผู้ใช้พร้อมกัน. เป้าหมายคลัง 20 หมวด นำร่อง 4 หมวด 150 FAQ ที่มนุษย์รับรอง. หมวดนำร่องเสนอ บำเหน็จ/บำนาญ, บำเหน็จดำรงชีพ, กบข., รักษาพยาบาล; ให้ผู้เชี่ยวชาญยืนยัน taxonomy. เครื่องคำนวณสิทธิเป็นผลิตภัณฑ์แยก/ระยะต่อไปจนกว่าสูตรและ oracle ได้รับอนุมัติ. ไม่มีการเชื่อมฐานข้อมูลราชการอื่นใน MVP. ไม่มี generic RAG ที่สร้างข้อกฎหมายหรือคำตอบใหม่.
 
 ## 2. SSOT และการกำกับ
-ADR-016 ได้รับอนุมัติโดย Owner: Cloudflare + Oracle Always Free + OpenRouter. เอกสารนี้เป็น baseline รวบรวมข้อหารือ; รายละเอียดเชิงวิศวกรรมและ KPI เป็นข้อเสนอที่ต้องพิสูจน์. ssot/requirements.yaml เป็นทะเบียน ID และเกณฑ์ทดสอบ; ssot/use_cases.yaml เป็นทะเบียน UC; ssot/poc.yaml เป็นทะเบียน POC. หากพบความขัดแย้ง ให้หยุดเฉพาะงานที่ได้รับผลกระทบ บันทึก ADR/change request; ห้ามแก้สิ่งที่ Owner ยืนยันเอง. แยกสถานะ PROPOSED, APPROVED, IMPLEMENTED, VERIFIED, BLOCKED; PASS ต้องมีหลักฐาน. ห้ามอ้างว่าการสร้างเอกสารเท่ากับการสร้างระบบ.
+ADR-016–020 ได้รับอนุมัติโดย Owner; รายละเอียด ADR-017–020 ใน docs/adr และ docs/ARCHITECTURE.md. ADR-016: Cloudflare + Oracle Always Free + OpenRouter. เอกสารนี้เป็น baseline รวบรวมข้อหารือ; รายละเอียดเชิงวิศวกรรมและ KPI เป็นข้อเสนอที่ต้องพิสูจน์. ssot/requirements.yaml เป็นทะเบียน ID และเกณฑ์ทดสอบ; ssot/use_cases.yaml เป็นทะเบียน UC; ssot/poc.yaml เป็นทะเบียน POC. หากพบความขัดแย้ง ให้หยุดเฉพาะงานที่ได้รับผลกระทบ บันทึก ADR/change request; ห้ามแก้สิ่งที่ Owner ยืนยันเอง. แยกสถานะ PROPOSED, APPROVED, IMPLEMENTED, VERIFIED, BLOCKED; PASS ต้องมีหลักฐาน. ห้ามอ้างว่าการสร้างเอกสารเท่ากับการสร้างระบบ.
 
 ## 3. Requirements และ non-negotiables
 - Human-verified FAQ: ผู้เชี่ยวชาญเป็นผู้เขียนคำถาม คำตอบ และเลือกข้อความจาก PDF ต้นฉบับเอง; AI สร้างได้เฉพาะ metadata สำหรับค้นหา ไม่สร้างหรือแก้คำตอบ/หลักฐาน. ส่งคำตอบที่เผยแพร่แล้วตรงต้นฉบับ พร้อมหลักฐานครบทุกชิ้น; split ข้อความโดยไม่ตัดสาระหรือเปลี่ยนความหมาย.
@@ -48,7 +48,7 @@ Modular monolith เป็นค่าเริ่มต้น; Oracle เป็
 | External | OpenRouter HTTPS, approved exact model/provider | structured output, privacy, price |
 | Search | normalized Thai lexical/character n-gram baseline; semantic top-k | retrieval recall |
 | Tests | pytest, contract fixtures, load/replay scripts | deterministic oracle |
-| Delivery | private GitHub, GitHub Actions, scoped deploy secrets | CI and manual prod gate |
+| Delivery | GitHub (current repository public; no confidential data), GitHub Actions, scoped deploy secrets | CI and manual prod gate |
 | Operations | Docker pinned digest, systemd/cron, IaC, health monitor | rebuild and restore |
 Oracle entitlement target 2 OCPU/12 GB is planning assumption; official pages differ by tenancy/date. Verify console entitlement/home region and actual availability before provisioning; no paid upgrade. Oracle may reclaim idle VM; no synthetic keepalive to defeat policy. Stateless AI runtime with model artifacts and config outside VM; fallback on Cloudflare. Workers free CPU/RAM limits and D1 daily quota are real feasibility risks; verify with deployed tests, not desktop timing. If Cloudflare POC fails, propose bounded paid tier or revised runtime ADR, not silent upgrade.
 
@@ -110,4 +110,50 @@ G0 baseline: ingest SSOT, repo discovery, create private dev branch only with pe
 - Candidate model references to verify before use: https://github.com/facebookresearch/fastText ; https://huggingface.co/alphaedge-ai/multilingual-e5-small-tha-32768 ; https://huggingface.co/Qwen/Qwen3-0.6B . Not independently benchmarked in this turn.
 
 ## 14. Current status and blockers
-Only blueprint/SSOT prepared. No GitHub repo created or changed; no live credentials, Oracle tenancy, LINE channel, approved PDF/FAQ corpus, independent golden labels, deployment, training or benchmark available in this task. All POCs NOT_RUN. Owner approval of ADR-016 does not authorize spending or production. Unknown actual infra entitlement, model accuracy, staff usability, agency privacy clearance. Decisions introduced here (TTL, RTO/RPO, latency, schema, four pilot categories, model routing, gates) are proposals; resolve during POC. No claim of future asynchronous work.
+Only blueprint/SSOT prepared. GitHub repository exists; v1.1.0 documentation update; no live credentials, Oracle tenancy, LINE channel, approved PDF/FAQ corpus, independent golden labels, deployment, training or benchmark available in this task. All POCs NOT_RUN. Owner approval of ADR-016–020 does not authorize spending or production. Unknown actual infra entitlement, model accuracy, staff usability, agency privacy clearance. Decisions introduced here (TTL, RTO/RPO, latency, schema, four pilot categories, model routing, gates) are proposals; resolve during POC. No claim of future asynchronous work.
+
+## 15. Approved architectural extension v1.1.0
+### ADR-017 — Infrastructure Portability
+- Core Python has no vendor SDK imports; enforce dependency direction
+- Repository ports for database, evidence, memory and configuration
+- Provider ports for local/external AI and channels
+- OCI AI packaged in reproducible containers; verify ARM64 and AMD64
+- Versioned export/import for FAQ, evidence, context and configuration
+- Environment configuration separated from source; secrets provisioned separately
+- Migration preserves IDs, versions, timestamps, hashes and privacy constraints
+- IaC, restore, rollback and actual alternate-host deployment tested
+Acceptance: P14 (NOT_RUN).
+
+### ADR-018 — Layer-based Orchestrator
+- Eight logical layers: presentation, gateway, orchestration, application, intelligence, domain, ports/adapters, infrastructure
+- Master ORC-00 dispatches typed workflows; deterministic Python state machines
+- ORC-01 conversation; ORC-02 intelligence; ORC-03 knowledge; ORC-04 answer; ORC-05 background; ORC-06 resilience; ORC-07 configuration; ORC-08 operations
+- Domain depends on no adapters; application declares ports; composition root wires adapters
+- Bounded retries/timeouts, circuit breakers, idempotency and persistent state
+- Internal typed events; durable outbox for critical events; no reliance on in-memory delivery
+- All paths enforce privacy, quality and atomic budget reservation; no LLM-driven workflow authority
+Acceptance: P15 (NOT_RUN).
+
+### ADR-019 — Centralized Configuration
+- One versioned configuration registry with typed schema and dependency validation
+- Group-based Thai Admin UI, Basic/Advanced/Engineering views with server-side RBAC
+- Defaults in Git; runtime snapshots in repository; environment variables and secrets separate
+- Preview impact, authorize, publish atomically, verify, audit and rollback
+- Pin configuration version per request; no mixed versions; classify hot/reload/deploy/protected changes
+- Approved model registry only; cannot disable quality/privacy gates or exceed USD10 cap
+- Export/import nonsecret config with schema version; no secrets in UI exports or logs
+- Profiles Standard, Economy, High Accuracy, Local AI Only, Emergency, Maintenance, Development, Testing
+Acceptance: P16 (NOT_RUN).
+
+### ADR-020 — System Resource Management & Observability
+- Single Thai Control Center with summary, drill-down, alerts and timestamps
+- Provider-neutral Resource Registry with quota, dependencies, lifecycle, version and health
+- Metrics, structured logs, correlation traces and alerts; no raw PII or secrets
+- Collect provider-supported metrics only; unsupported/stale values marked UNKNOWN/STALE
+- Track CPU/RAM/disk on OCI, cloud quotas, DB usage, latency, errors, queues, AI token/cost and backup status
+- Policy-controlled concurrency, backpressure, optional idle-model unload, circuit breaker and safe fallback
+- No automatic paid scaling or synthetic load; distinguish monitoring cost and AI cost
+- Lightweight collectors, aggregation, configurable retention and polling; use psutil on OCI; OTel-compatible schema
+Acceptance: P17 (NOT_RUN).
+
+See docs/ARCHITECTURE.md and ssot/architecture.yaml for canonical layer, orchestrator, group and deployment registries. These extend and supersede conflicting v1.0.0 details. Maintain 40 end-user UC; P14–P17 cover operational/architecture scenarios. Gate G4 requires actual migration, workflow, configuration and observability evidence. No approval of paid infrastructure or production.
