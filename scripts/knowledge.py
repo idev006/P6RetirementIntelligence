@@ -7,6 +7,7 @@
   knowledge.py rollback --by NAME          release the previous set again
   knowledge.py document ID STATUS --by NAME   current | superseded | revoked
   knowledge.py hold ID --by NAME           stop answering one FAQ now (lift ID undoes)
+  knowledge.py stages                      how many FAQ are at each stage, and a CSV list
   knowledge.py backup | status
 """
 
@@ -30,6 +31,7 @@ from p6ri.adapters.poc_file import PocFileRepository  # noqa: E402
 from p6ri.composition import KNOWLEDGE_FILE  # noqa: E402
 from p6ri.infrastructure.migrate import upgrade  # noqa: E402
 from p6ri.domain.faq import Condition, Evidence, FaqVersion, SearchEntry  # noqa: E402
+from p6ri.domain.publication import STAGES  # noqa: E402
 
 MEMBER = Condition("gpf_member", ("yes",), "ท่านเป็นสมาชิก กบข. หรือไม่ (เป็น / ไม่เป็น)")
 APPROVED, DRAFTS, REMOVED = "อนุมัติ", ("ร่างแล้ว", "ตรวจแล้ว"), "ตัดออก"
@@ -136,6 +138,18 @@ def main(argv: list[str]) -> int:
             print("--by NAME is required")
             return 2
         base.hold(argv[1], "suspended", by) if command == "hold" else base.lift(argv[1], by)
+    elif command == "stages":
+        rows = base.listing()
+        target = path.with_name("FAQ_STATUS.csv")
+        with target.open("w", encoding="utf-8-sig", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["รหัส", "หมวด", "ความสำคัญ", "คำถาม", "เวอร์ชัน", "ขั้นตอน", "ใช้ตอบจริง"])
+            for r in rows:
+                writer.writerow([r["faq_id"], r["category"], r["priority"], r["question"],
+                                 r["version"] or "", STAGES[r["stage"]], "ใช่" if r["serving"] else "ไม่"])
+        for code, label in STAGES.items():
+            print(f"{sum(r['stage'] == code for r in rows):4}  {label}")
+        print(target)
     elif command == "backup":
         print(base.backup("manual"))
     elif command not in ("upgrade", "status"):

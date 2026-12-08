@@ -32,6 +32,7 @@ models/
 .wrangler/
 .venv-workers/
 .venv-voice/
+.venv-pdf/
 python_modules/
 node_modules/
 .claude/settings.local.json

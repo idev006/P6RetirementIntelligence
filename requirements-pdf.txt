@@ -1,0 +1,3 @@
+# Only for scripts/pdf_compare.py (environment .venv-pdf).
+pdfplumber==0.11.11
+pypdfium2==5.15.2

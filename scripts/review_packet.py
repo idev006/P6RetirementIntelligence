@@ -20,6 +20,7 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 from build_poc_faq import clean_pages, find_pdftotext  # noqa: E402
 from p6ri.adapters.knowledge_db import KnowledgeBase  # noqa: E402
 from p6ri.composition import KNOWLEDGE_FILE  # noqa: E402
+from thai_pdf import repair  # noqa: E402
 
 
 def squash(text: str) -> str:
@@ -47,7 +48,7 @@ def document_texts(folder: Path) -> dict[str, str]:
     for pdf in sorted(folder.glob("*.pdf")):
         done = subprocess.run([find_pdftotext(), "-enc", "UTF-8", "-raw", str(pdf), "-"],
                               capture_output=True, check=True)
-        texts[pdf.stem] = "\n".join(clean_pages(done.stdout.decode("utf-8", "replace")))
+        texts[pdf.stem] = "\n".join(clean_pages(repair(done.stdout.decode("utf-8", "replace"))))
     return texts
 
 

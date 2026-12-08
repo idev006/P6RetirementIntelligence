@@ -9,6 +9,40 @@ from p6ri.domain.faq import FaqVersion
 STATUSES = ("question", "draft", "poc_draft", "published", "withdrawn", "suspended", "disputed")
 
 
+# Authors that are programs: their drafts are test material until a person works on them.
+MACHINE_AUTHOR = "AI-คัดตัวบท"
+
+STAGES = {  # code: what an owner reads
+    "question": "1 คำถาม ยังไม่มีหลักฐาน",
+    "no_source": "1 ไม่พบเอกสารต้นทาง ต้องขอเอกสาร",
+    "test_draft": "2 ร่างทดสอบจากตัวบท ยังไม่ตรวจ",
+    "returned": "3 ผู้ตรวจตีกลับ",
+    "expert_draft": "3 ผู้เชี่ยวชาญร่างแล้ว รอตรวจ",
+    "reviewed": "4 ตรวจผ่าน รอเผยแพร่",
+    "published": "5 เผยแพร่แล้ว",
+    "held": "พักใช้",
+    "withdrawn": "ถอนแล้ว",
+}
+
+
+def stage(*, has_version: bool, author: str = "", decision: str = "", released: bool = False,
+          released_before: bool = False, held: bool = False, backlog_status: str = "open") -> str:
+    """Where one FAQ is in its life, from what is recorded about it."""
+    if held:
+        return "held"
+    if released:
+        return "published"
+    if released_before:
+        return "withdrawn"
+    if not has_version:
+        return "no_source" if backlog_status == "no_source" else "question"
+    if decision == "approve":
+        return "reviewed"
+    if decision == "return":
+        return "returned"
+    return "test_draft" if author in ("", MACHINE_AUTHOR) else "expert_draft"
+
+
 @dataclass(frozen=True)
 class Authorship:
     author: str = ""

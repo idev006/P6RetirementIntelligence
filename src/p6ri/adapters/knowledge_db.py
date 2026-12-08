@@ -16,7 +16,7 @@ from pathlib import Path
 from p6ri.adapters.sqlite_store import Transactions
 from p6ri.domain.faq import (PREVIEW_STATUS, Condition, Evidence, FaqVersion, SearchEntry, Topic,
                              content_hash)
-from p6ri.domain.publication import Authorship, publication_problems
+from p6ri.domain.publication import Authorship, publication_problems, stage
 
 SCHEMA_REVISION = "0003"
 BACKUPS_KEPT = 30
@@ -357,6 +357,36 @@ class KnowledgeBase:
                     "evidence": [{"document_id": d or "", "locator": e.locator, "quote": e.quote}
                                  for d, e in zip(documents, faq.evidence)]})
         return items
+
+    def set_backlog_status(self, faq_id: str, status: str) -> None:
+        with self._db.transaction() as c:
+            c.execute("UPDATE faq_items SET backlog_status=? WHERE id=?", (status, faq_id))
+
+    def listing(self) -> list[dict]:
+        """Every FAQ with the stage it is in, for people who manage the content."""
+        with self._db.transaction() as c:
+            released = self._released(c)
+            ever = {r[0] for r in c.execute("SELECT DISTINCT v.faq_id FROM release_items i JOIN "
+                                            "faq_versions v ON v.id=i.faq_version_id")}
+            held = {r[0] for r in c.execute("SELECT faq_id FROM holds WHERE lifted_at=''")}
+            rows = []
+            for faq_id, category, priority, question, backlog in c.execute(
+                    "SELECT i.id,g.name,i.priority,i.question_draft,i.backlog_status FROM faq_items i "
+                    "JOIN categories g ON g.code=i.category_code ORDER BY i.id").fetchall():
+                latest = c.execute("SELECT id,version,question,author FROM faq_versions WHERE faq_id=? "
+                                   "ORDER BY version DESC LIMIT 1", (faq_id,)).fetchone()
+                decision = c.execute("SELECT decision FROM reviews WHERE faq_version_id=? ORDER BY id "
+                                     "DESC LIMIT 1", (latest[0],)).fetchone() if latest else None
+                code = stage(has_version=latest is not None, author=latest[3] if latest else "",
+                             decision=decision[0] if decision else "",
+                             released=latest is not None and released.get(faq_id) == latest[0],
+                             released_before=faq_id in ever and faq_id not in released,
+                             held=faq_id in held, backlog_status=backlog)
+                rows.append({"faq_id": faq_id, "category": category, "priority": priority,
+                             "question": latest[2] if latest else question,
+                             "version": latest[1] if latest else 0, "stage": code,
+                             "serving": faq_id in released and faq_id not in held})
+        return rows
 
     def counts(self) -> dict[str, int]:
         with self._db.transaction() as c:
