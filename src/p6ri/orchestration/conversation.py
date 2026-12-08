@@ -84,6 +84,8 @@ class ConversationEngine:
         self._turn = threading.Lock()
         self._entries = {e.faq_id: e for e in catalog.entries()}
         self._topics = catalog.topics()
+        self._related = catalog.related
+        self._by_question = {normalize(e.question): e.faq_id for e in self._entries.values()}
 
     # ----- turn handling -----
 
@@ -130,6 +132,9 @@ class ConversationEngine:
 
     def _choices(self, reply: Reply) -> tuple[Choice, ...]:
         """What the user can tap next, matching what _pending understands when typed."""
+        if len(reply.answers) == 1 and reply.answers[0].text:  # suggest what to ask next
+            others = (self._entries.get(f) for f in self._related(reply.answers[0].faq_id))
+            return tuple(Choice(e.question, e.question) for e in others if e)
         if reply.code == "missing:gpf_member":
             return Choice("เป็น", "เป็น"), Choice("ไม่เป็น", "ไม่เป็น")
         if reply.kind is not Kind.CLARIFY or not reply.candidates:
@@ -164,7 +169,13 @@ class ConversationEngine:
         return None
 
     def _route(self, question: str, session: Session) -> Turn:
+        exact = self._by_question.get(normalize(question))
         reading = read(question, self._topics)
+        if exact:  # the question of one FAQ, word for word (also what a suggestion button sends)
+            turn = self._deliver([exact], self._cleared(session))
+            if reading.act == "compare" or self._entries[exact].aspect == "comparison":
+                return Turn(turn.reply, replace(turn.session, compared=(exact,)))
+            return turn
         wanted = (session.want_aspect, session.want_subject)
         session = self._cleared(session)  # a new message drops what was pending
         # The user is naming the topic we asked for.

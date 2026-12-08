@@ -25,6 +25,11 @@ class Message:
 
 
 @dataclass(frozen=True)
+class Related(Message):
+    """Other questions worth asking; named in the text because buttons show on phones only."""
+
+
+@dataclass(frozen=True)
 class Answer:
     """Approved text, shown exactly and never shortened."""
 
@@ -63,6 +68,9 @@ def components(result: dict) -> list[Component]:
             shown.append(Answer(answer["text"]))
         if answer["references"]:
             shown.append(References(tuple(answer["references"])))
+    if result.get("choices") and any(a["text"] for a in result["answers"]):
+        names = "\n".join(f"• {c['value']}" for c in result["choices"])
+        shown.append(Related(f"คำถามที่เกี่ยวข้อง\n{names}"))
     if result.get("choices"):
         shown.append(Choices(tuple((c["label"], c["value"]) for c in result["choices"])))
     return shown

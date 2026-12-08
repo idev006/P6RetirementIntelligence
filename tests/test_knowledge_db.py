@@ -170,7 +170,7 @@ def test_topics_documents_and_backup(base):
     base.set_topics([Topic("t", "หัวข้อ", ("คำ",))])
     base.add_document("doc", "doc", "ab" * 32, "data/documents/doc.pdf")
     assert base.topics() == [Topic("t", "หัวข้อ", ("คำ",))] and base.counts()["documents"] == 1
-    assert current_revision(base.backup("test")) == "0003"
+    assert current_revision(base.backup("test")) == "0004"
 
 
 def old_database(path):

@@ -18,7 +18,7 @@ from p6ri.domain.faq import (PREVIEW_STATUS, Condition, Evidence, FaqVersion, Se
                              content_hash)
 from p6ri.domain.publication import Authorship, publication_problems, stage
 
-SCHEMA_REVISION = "0003"
+SCHEMA_REVISION = "0004"
 BACKUPS_KEPT = 30
 
 
@@ -358,6 +358,72 @@ class KnowledgeBase:
                                  for d, e in zip(documents, faq.evidence)]})
         return items
 
+    # ----- sections and relations (derived; never answers or evidence) -----
+
+    def documents(self) -> list[tuple[str, str]]:
+        with self._db.transaction() as c:
+            return c.execute("SELECT id,title FROM documents ORDER BY id").fetchall()
+
+    def set_document_kind(self, document_id: str, kind: str) -> None:
+        with self._db.transaction() as c:
+            c.execute("UPDATE documents SET doc_type=? WHERE id=?", (kind, document_id))
+
+    def set_category(self, faq_id: str, topic: str, aspect: str, subject: str) -> None:
+        with self._db.transaction() as c:
+            c.execute("UPDATE faq_items SET topic_id=?, aspect=?, subject=? WHERE id=?",
+                      (topic, aspect, subject, faq_id))
+
+    def replace_sections(self, document_id: str, sections: dict[str, str]) -> None:
+        with self._db.transaction() as c:
+            version = self._document_version(c, document_id)
+            c.execute("DELETE FROM sections WHERE document_version_id=?", (version,))
+            c.executemany("INSERT INTO sections(document_version_id,number,text) VALUES(?,?,?)",
+                          [(version, number, text) for number, text in sections.items()])
+
+    def replace_edges(self, src_type: str, relation: str, dst_type: str,
+                      pairs: list[tuple[str, str]]) -> None:
+        """Rebuild what a program derived. Edges drafted or confirmed by others are kept."""
+        with self._db.transaction() as c:
+            c.execute("DELETE FROM edges WHERE src_type=? AND relation=? AND dst_type=? "
+                      "AND origin='program'", (src_type, relation, dst_type))
+            c.executemany(
+                "INSERT OR IGNORE INTO edges(src_type,src_id,relation,dst_type,dst_id,origin,rank) "
+                "VALUES(?,?,?,?,?,'program',?)",
+                [(src_type, s, relation, dst_type, d, rank) for rank, (s, d) in enumerate(pairs)])
+
+    def citations(self) -> dict[str, list[tuple[str, str]]]:
+        """faq_id -> (document id, locator) of the evidence of its latest version."""
+        with self._db.transaction() as c:
+            rows = c.execute(
+                "SELECT v.faq_id, d.document_id, e.page_locator FROM faq_versions v "
+                "JOIN faq_references r ON r.faq_version_id=v.id JOIN evidence e ON e.id=r.evidence_id "
+                "JOIN document_versions d ON d.id=e.document_version_id WHERE v.version="
+                "(SELECT MAX(version) FROM faq_versions w WHERE w.faq_id=v.faq_id)").fetchall()
+        found: dict[str, list[tuple[str, str]]] = {}
+        for faq_id, document, locator in rows:
+            found.setdefault(faq_id, []).append((document, locator))
+        return found
+
+    def related(self, faq_id: str) -> list[str]:
+        with self._db.transaction() as c:
+            return [r[0] for r in c.execute(
+                "SELECT dst_id FROM edges WHERE src_type='faq' AND src_id=? AND relation='related' "
+                "ORDER BY confirmed_by='', rank", (faq_id,))]
+
+    def impact(self, document_id: str, number: str) -> list[tuple[str, str]]:
+        """FAQ affected if a section changes: citing it, or citing a section that refers to it."""
+        target = f"{document_id}:{number}"
+        with self._db.transaction() as c:
+            direct = {r[0] for r in c.execute(
+                "SELECT src_id FROM edges WHERE src_type='faq' AND relation='cites' AND dst_id=?",
+                (target,))}
+            through = {faq: source.split(":", 1)[1] for faq, source in c.execute(
+                "SELECT f.src_id, s.src_id FROM edges s JOIN edges f ON f.dst_id=s.src_id "
+                "WHERE s.src_type='section' AND s.relation='refers_to' AND s.dst_id=? "
+                "AND f.src_type='faq' AND f.relation='cites'", (target,))}
+        return sorted([(f, "อ้างโดยตรง") for f in direct]
+                      + [(f, f"ผ่านมาตรา {n}") for f, n in through.items() if f not in direct])
+
     def set_backlog_status(self, faq_id: str, status: str) -> None:
         with self._db.transaction() as c:
             c.execute("UPDATE faq_items SET backlog_status=? WHERE id=?", (status, faq_id))
@@ -413,3 +479,6 @@ class KnowledgeRepository:
 
     def topics(self) -> list[Topic]:
         return self._base.topics()
+
+    def related(self, faq_id: str) -> list[str]:
+        return self._base.related(faq_id)

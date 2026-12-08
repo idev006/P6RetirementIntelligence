@@ -26,6 +26,9 @@ class SearchCatalog(Protocol):
 
     def topics(self) -> list[Topic]: ...
 
+    def related(self, faq_id: str) -> list[str]:
+        """Ids of other FAQ worth suggesting after this one."""
+
 
 class GapLog(Protocol):
     """Unanswered situations for FAQ authors. Never receives the user's text."""

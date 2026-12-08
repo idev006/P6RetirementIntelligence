@@ -33,6 +33,9 @@ class PocFileRepository:
     def topics(self) -> list[Topic]:
         return list(self._topics)
 
+    def related(self, faq_id: str) -> list[str]:
+        return []
+
     def get_current(self, faq_id: str) -> FaqVersion | None:
         return self._faqs.get(faq_id)
 
