@@ -12,6 +12,7 @@ _SECTION = re.compile(r"^#{3,4} มาตรา (\d+(?: ทวิ)?)\s*$")
 _STOP = re.compile(r"^## (?:7|8|9|10)\.")  # original wording, index, synthetic rules
 _PAGE = re.compile(r"^> แหล่งอ้างอิง: PDF หน้า ([\d–-]+)")
 _THAI = str.maketrans("0123456789", "๐๑๒๓๔๕๖๗๘๙")
+_NOT_THE_LAW = re.compile(r"(?m)^content_type:.*(?:summary|index)")  # declared by the file itself
 
 
 def sections(markdown: str) -> dict[str, tuple[str, str]]:
@@ -35,6 +36,11 @@ def sections(markdown: str) -> dict[str, tuple[str, str]]:
 
 
 def as_text(markdown: str) -> str:
-    """The provisions in the same shape as text taken from the law PDFs."""
+    """The provisions in the same shape as text taken from the law PDFs.
+
+    Empty for a file that says it is a summary or an index: paraphrase is never evidence.
+    """
+    if _NOT_THE_LAW.search(markdown):
+        return ""
     return "\n".join(f"มาตรา {number.translate(_THAI)} {text}"
                      for number, (text, _) in sections(markdown).items())

@@ -37,3 +37,11 @@ def test_only_consolidated_provisions_with_their_pages():
                              "44 ทวิ": ("ข้อความเพิ่ม", "14–15")}
     text = as_text(DOC)
     assert text.startswith("มาตรา ๑ ข้อความมาตราหนึ่ง") and "เก่า" not in text and "สังเคราะห์" not in text
+
+
+def test_a_file_that_calls_itself_a_summary_gives_no_evidence():
+    body = "---\ncontent_type: {}\n---\n### มาตรา 1\nข้อความสมมติ\n"
+    assert as_text(body.format("transcription")).startswith("มาตรา ๑")
+    assert as_text(body.format("annotated_section_index_and_knowledge_summary")) == ""
+    assert as_text(body.format("clause_summary")) == ""
+
