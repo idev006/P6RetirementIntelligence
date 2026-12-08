@@ -1,10 +1,10 @@
 # ผลรัน POC ในเครื่อง
 
-- เวลา: 2026-12-08T10:55:27+00:00 · commit `f1b3187`
+- เวลา: 2026-12-08T11:08:05+00:00 · commit `e4b30f8`
 - สภาพแวดล้อม: Windows 11, Python 3.12.10
 - คำสั่ง: `.venv/Scripts/python.exe scripts/run_poc.py` · ค่าใช้จ่าย 0 (ไม่เรียก API)
-- เทสต์ทั้งหมด: 489/489 ผ่าน
-- รายการตรวจ: PASS 54, FAIL 1, BLOCKED 19, NOT_RUN 7
+- เทสต์ทั้งหมด: 490/490 ผ่าน
+- รายการตรวจ: PASS 55, FAIL 0, BLOCKED 19, NOT_RUN 7
 - PASS หมายถึงผ่านเฉพาะขอบเขตของการตรวจนั้น ข้อมูลในเทสต์เป็นข้อมูลสมมติ
 - สถานะใน `ssot/poc.yaml` ยังไม่เปลี่ยน
 
@@ -27,7 +27,7 @@
 | P14 Portability | BLOCKED | 7/10 |
 | P15 Orchestrator | BLOCKED | 9/11 |
 | P16 Central configuration | BLOCKED | 9/12 |
-| P17 Resource management | FAIL | 6/12 |
+| P17 Resource management | BLOCKED | 7/12 |
 
 ### P00 Research and governance
 | การตรวจ | ผล | หลักฐาน/เหตุผล |
@@ -111,7 +111,7 @@
 | การตรวจ | ผล | หลักฐาน/เหตุผล |
 |---|---|---|
 | auth, isolation, secret scan, recovery | PASS | 7/7 กรณี |
-| 10,000 requests from 8 senders, one engine turn at a time, no AI | PASS | ผิดพลาด 0/10000, 57 คำขอ/วินาที, p50 140 ms, p95 165 ms, สูงสุด 426 ms |
+| 10,000 requests from 8 senders, one engine turn at a time, no AI | PASS | ผิดพลาด 0/10000, 50 คำขอ/วินาที, p50 159 ms, p95 191 ms, สูงสุด 1199 ms |
 | simultaneous messages of one user | PASS | 1/1 กรณี |
 | 100k volume, OCI loss, D1 quota, security test | BLOCKED | ต้องมีทรัพยากรจริงและการอนุมัติ |
 
@@ -132,7 +132,7 @@
 | PT-06 preserve conversation state | PASS | 1/1 กรณี |
 | PT-07 switch DB backend | BLOCKED | ยังไม่อนุมัติสร้าง D1 |
 | PT-08 40 UC on alternate runtime | NOT_RUN | ยังไม่ได้รันบน Workers |
-| PT-09 rebuild from Git (tests on a fresh clone) | PASS | 489 passed in 22.01s |
+| PT-09 rebuild from Git (tests on a fresh clone) | PASS | 490 passed in 25.30s |
 | PT-10 failed migration rolls back | PASS | 1/1 กรณี |
 
 ### P15 Orchestrator
@@ -171,7 +171,7 @@
 |---|---|---|
 | RES-P-01 OCI CPU/RAM/disk | BLOCKED | ยังไม่มีบัญชี OCI (อ่านค่าเครื่องนี้ได้แล้ว) |
 | RES-P-02 Cloudflare quota | BLOCKED | ยังไม่ได้เชื่อมต่อบัญชี แสดงเป็น UNKNOWN |
-| RES-P-03 OpenRouter billed cost against our ledger (real) | FAIL | ผู้ให้บริการ 0.0328 USD, บัญชีเรา 0.0052 USD, ต่าง 0.0276 (บัญชีเริ่มนับหลังใช้ไปแล้วราว 0.027 ดู evidence/POC-QA/COMPLIANCE_D01_D04.md; ยังไม่ได้เทียบส่วนที่เพิ่มก่อนและหลังเรียกใช้จริง) |
+| RES-P-03 OpenRouter billed cost against our ledger (real) | PASS | วัดเมื่อ 2026-12-08: เรียกจริง 20 ครั้ง บัญชีเราเพิ่ม 0.000525 ผู้ให้บริการเพิ่ม 0.000525 USD (ยอดผู้ให้บริการช้าราว 120 วินาที) |
 | RES-P-04 model status | PASS | 1/1 กรณี |
 | RES-P-05 resource exhaustion | PASS | 1/1 กรณี |
 | RES-P-06 load/unload safe drain | PASS | 1/1 กรณี |
