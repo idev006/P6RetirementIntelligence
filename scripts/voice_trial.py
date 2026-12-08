@@ -18,6 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from p6ri.domain.voices import DEFAULT_VOICE  # noqa: E402
 from p6ri.adapters.speech_vachana import (LOUDNESS, RATE, VachanaSpeech,  # noqa: E402
                                          recording)
 
@@ -25,7 +26,7 @@ HOME = ROOT / "data" / "voice"
 OUT = HOME / "out"
 # Approved sounds for letter names: a person's recording (personal data) or a synthetic take
 # that a person listened to and accepted. Never in Git.
-CLIPS = Path(os.environ.get("P6RI_VOICE_CLIPS", HOME / "clips"))
+CLIPS = Path(os.environ.get("P6RI_VOICE_CLIPS", HOME / "clips" / DEFAULT_VOICE))
 # Keep model downloads and caches inside the ignored data folder; send no usage reports.
 os.environ.setdefault("HF_HOME", str(HOME / "hf"))
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
@@ -51,8 +52,8 @@ SENTENCES = {
                 "ขั้นสุดท้ายรอรับหนังสือแจ้งผลทางไปรษณีย์ ระหว่างนี้สามารถโทรสอบถามความคืบหน้าได้ในเวลาราชการ "
                 "ผู้ที่ไม่สะดวกมาด้วยตนเองอาจมอบอำนาจให้ผู้อื่นดำเนินการแทนได้"),
 }
-# The project's voice is data (config/voice.json). Run with --all to compare the others.
-CHOSEN = json.loads((ROOT / "config" / "voice.json").read_text(encoding="utf-8"))
+# The voice in use is an administrator's setting (voice.name). Run with --all to compare others.
+CHOSEN = {"engine": "vachana", "voice": DEFAULT_VOICE}
 COMPARISON = {
     "paradee-small": ("makham_paradee", {}),
     "makham-female": ("makham", {"speaker_idx": "newvoice_female"}),

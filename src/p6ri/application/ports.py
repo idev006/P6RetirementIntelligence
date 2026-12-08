@@ -91,5 +91,5 @@ class Engine(Protocol):
 
 
 class AudioLibrary(Protocol):
-    def find(self, text: str) -> AudioClip | None:
-        """Approved audio saying exactly this text, or None."""
+    def find(self, text: str, voice: str) -> AudioClip | None:
+        """Approved audio of this voice saying exactly this text, or None."""

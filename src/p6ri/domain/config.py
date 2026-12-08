@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from p6ri.domain.ai_policy import HARD_CAP_USD
 from p6ri.domain.theme import customise
 
+from p6ri.domain.voices import DEFAULT_VOICE, VOICES
+
 SCHEMA_VERSION = "1.0"
 
 
@@ -52,6 +54,12 @@ def _text(limit: int, empty: bool = False) -> Callable[[object], str]:
     return parse
 
 
+def _voice(value: object) -> str:
+    if value not in VOICES:
+        raise ValueError(f"one of: {', '.join(f'{k} = {v[0]}' for k, v in VOICES.items())}")
+    return str(value)
+
+
 def _models(value: object) -> list[str]:
     items = value.split(",") if isinstance(value, str) else list(value)
     items = [str(i).strip() for i in items if str(i).strip()]
@@ -65,6 +73,8 @@ SCHEMA = {s.key: s for s in (
     Setting("theme.title", "CFG-02", "หัวการ์ด (ว่าง = ตามธีม)", "", _text(40, empty=True)),
     Setting("theme.primary", "CFG-02", "สีหลัก (ว่าง = ตามธีม)", "", _text(7, empty=True)),
     Setting("voice.enabled", "CFG-02", "ส่งเสียงประกอบคำตอบ", False, _flag),
+    Setting("voice.name", "CFG-02", "เสียงที่ใช้ (" + ", ".join(f"{k} {v[0]}" for k, v in VOICES.items()) + ")",
+            DEFAULT_VOICE, _voice),
     Setting("communication.contact", "CFG-02", "ข้อความติดต่อเจ้าหน้าที่",
             "กรุณาติดต่อเจ้าหน้าที่ของหน่วยงานต้นสังกัด (ยังไม่ได้กำหนดช่องทางที่รับรอง)", _text(300)),
     Setting("context.retention_days", "CFG-07", "วันเก็บบทสนทนา", 30, _number(1, 30, int)),

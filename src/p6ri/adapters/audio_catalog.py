@@ -16,18 +16,17 @@ def _now() -> str:
 
 
 class AudioCatalog:
-    def __init__(self, database: Path, folder: Path, voice: str) -> None:
+    def __init__(self, database: Path, folder: Path) -> None:
         self._db = Transactions(Path(database))
         self.folder = Path(folder)
-        self.voice = voice
 
-    def key(self, text: str) -> str:
+    def key(self, text: str, voice: str) -> str:
         """Depends on the voice and on what would be said; raises Unspeakable."""
-        return hashlib.sha256(f"{self.voice}\0{speech_text(text)}".encode("utf-8")).hexdigest()[:32]
+        return hashlib.sha256(f"{voice}\0{speech_text(text)}".encode("utf-8")).hexdigest()[:32]
 
-    def find(self, text: str) -> AudioClip | None:
+    def find(self, text: str, voice: str) -> AudioClip | None:
         try:
-            key = self.key(text)
+            key = self.key(text, voice)
         except Unspeakable:
             return None
         with self._db.transaction() as c:
@@ -51,23 +50,28 @@ class AudioCatalog:
             row = c.execute("SELECT file FROM audio_assets WHERE key=?", (key,)).fetchone()
         return row is not None and (self.folder / row[0]).is_file()
 
-    def add(self, text: str, duration_ms: int) -> None:
-        """Register the file just generated at path_for(text); it waits for a listener."""
-        key = self.key(text)
-        digest = hashlib.sha256(self.path_for(text).read_bytes()).hexdigest()
+    def add(self, text: str, voice: str, duration_ms: int) -> None:
+        """Register the file just generated at path_for(); it waits for a listener."""
+        key = self.key(text, voice)
+        digest = hashlib.sha256(self.path_for(text, voice).read_bytes()).hexdigest()
         with self._db.transaction() as c:
             c.execute("INSERT OR REPLACE INTO audio_assets(key,text,voice,file,duration_ms,sha256,"
                       "created) VALUES(?,?,?,?,?,?,?)",
-                      (key, text, self.voice, f"{key}.m4a", duration_ms, digest, _now()))
+                      (key, text, voice, f"{key}.m4a", duration_ms, digest, _now()))
 
-    def path_for(self, text: str) -> Path:
-        return self.folder / f"{self.key(text)}.m4a"
+    def path_for(self, text: str, voice: str) -> Path:
+        return self.folder / f"{self.key(text, voice)}.m4a"
 
-    def pending(self) -> list[tuple[str, str]]:
+    def approved_count(self, voice: str) -> int:
+        with self._db.transaction() as c:
+            return c.execute("SELECT COUNT(*) FROM audio_assets WHERE voice=? AND approved_by<>''",
+                             (voice,)).fetchone()[0]
+
+    def pending(self, voice: str) -> list[tuple[str, str]]:
         """(key, text) of files nobody has approved yet, oldest first."""
         with self._db.transaction() as c:
             return c.execute("SELECT key, text FROM audio_assets WHERE approved_by='' AND voice=? "
-                             "ORDER BY created, rowid", (self.voice,)).fetchall()
+                             "ORDER BY created, rowid", (voice,)).fetchall()
 
     def approve(self, keys: list[str], by: str) -> int:
         if not by.strip():

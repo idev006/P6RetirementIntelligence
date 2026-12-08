@@ -18,7 +18,6 @@ from p6ri.adapters.speech_text import (Unspeakable, clip_name, negation_kept, sp
 RATE = 24_000
 LOUDNESS = "loudnorm=I=-16:TP=-1.5:LRA=11"  # clear on a phone speaker
 SPEECH_LEVEL = 0.08  # strength of the synthetic voice before loudness filtering
-_SOURCE = "https://huggingface.co/VIZINTZOR/VachanaTTS/resolve/main"
 
 
 def recording(folder: Path, name: str, level: float = SPEECH_LEVEL):
@@ -48,15 +47,14 @@ class VachanaSpeech:
     def waveform(self, text: str, voice: str = ""):
         import numpy
         import soundfile
-        from vachanatts.main import download_voice
         from vachanatts.voice import Voice
 
         voice = voice or self.voice
-        if voice not in self._loaded:
-            self._loaded[voice] = Voice.load(
-                download_voice(f"{_SOURCE}/voices/{voice}.onnx", str(self.models / f"{voice}.onnx")),
-                download_voice(f"{_SOURCE}/speaker_config.json",
-                               str(self.models / "speaker_config.json")))
+        if voice not in self._loaded:  # never downloads: a download needs the Owner's approval
+            model, settings = self.models / f"{voice}.onnx", self.models / "speaker_config.json"
+            if not model.is_file() or not settings.is_file():
+                raise FileNotFoundError(f"voice {voice} is not installed in {self.models}")
+            self._loaded[voice] = Voice.load(str(model), str(settings))
         buffer = io.BytesIO()
         with wave.open(buffer, "wb") as target:
             self._loaded[voice].synthesize_wav(text, target)
@@ -83,7 +81,7 @@ class VachanaSpeech:
             raise Unspeakable("a negation would be pronounced wrongly")
         pieces = []
         for part in speech_parts(text):
-            audio = recording(self.clips, clip_name(part)) if part.letters else None
+            audio = recording(self.clips / self.voice, clip_name(part)) if part.letters else None
             if part.letters and audio is None:
                 raise Unspeakable(f"no approved sound for the letters {clip_name(part)}")
             pieces += [self.waveform(part.text) if audio is None else audio,

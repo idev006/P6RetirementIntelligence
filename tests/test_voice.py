@@ -17,19 +17,20 @@ from p6ri.presentation.view import listening_text
 from test_knowledge_db import CLOCK, QUESTION, approve, base  # noqa: F401
 
 SPOKEN = "ฉบับฟังสมมติ ไม่เกิน 200 บาท"
+VOICE = "th_m_1"
 
 
 @pytest.fixture
 def catalog(base, tmp_path):  # noqa: F811
-    return AudioCatalog(base.path, tmp_path / "audio", "test-voice")
+    return AudioCatalog(base.path, tmp_path / "audio")
 
 
-def generate(catalog, text):
-    path = catalog.path_for(text)
+def generate(catalog, text, voice=VOICE):
+    path = catalog.path_for(text, voice)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"0123456789")
-    catalog.add(text, 1200)
-    return catalog.key(text)
+    catalog.add(text, voice, 1200)
+    return catalog.key(text, voice)
 
 
 def release(base, **extra):  # noqa: F811
@@ -68,8 +69,8 @@ def test_audio_is_used_only_after_a_person_approves_it(base, catalog):  # noqa: 
 
 def test_changed_text_or_voice_never_reuses_audio_and_voice_can_be_off(base, catalog, tmp_path):  # noqa: F811
     catalog.approve([generate(catalog, SPOKEN)], "ผู้ฟัง")
-    assert catalog.find(SPOKEN) and not catalog.find(SPOKEN.replace("200", "300"))
-    assert not AudioCatalog(base.path, catalog.folder, "other").find(SPOKEN)
+    assert catalog.find(SPOKEN, VOICE) and not catalog.find(SPOKEN.replace("200", "300"), VOICE)
+    assert not catalog.find(SPOKEN, "th_f_1")
     off = gateway(base, catalog, enabled=False)
     assert off.execute("voice.find", {"text": SPOKEN})["code"] == "no_audio"
 
@@ -118,3 +119,18 @@ def test_server_serves_only_approved_audio(catalog):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_the_administrator_chooses_the_voice_and_words_follow_it(base, catalog):  # noqa: F811
+    catalog.approve([generate(catalog, SPOKEN)], "ผู้ฟัง")
+    target = gateway(base, catalog)
+    find = lambda: target.execute("voice.find", {"text": SPOKEN})["code"]
+    assert find() == "audio" and target.chat("u", "ขอบคุณครับ")["text"].startswith("ยินดีครับ")
+    change = {"voice.name": "th_f_1"}
+    assert target.execute("config.set", change)["kind"] == "error"  # not an administrator
+    target.execute("config.set", change, role=SYSTEM_ADMIN)
+    assert find() == "no_audio"  # nobody has approved this voice's audio yet
+    assert target.chat("u", "ขอบคุณครับ")["text"].startswith("ยินดีค่ะ")
+    assert target.chat("u", "สวัสดี")["text"].startswith("สวัสดีค่ะ")
+    refused = target.execute("config.set", {"voice.name": "unknown"}, role=SYSTEM_ADMIN)
+    assert refused["kind"] == "error"

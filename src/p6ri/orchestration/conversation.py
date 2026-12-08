@@ -16,6 +16,7 @@ from p6ri.domain.faq import SearchEntry
 from p6ri.domain.messages import Candidate, Choice, Command, Kind, Reply
 from p6ri.domain.session import RETENTION_DAYS, Session
 from p6ri.domain.thai_text import normalize
+from p6ri.domain.voices import DEFAULT_VOICE, PARTICLE, particle
 
 _RESET = {"reset", "เริ่มใหม่", "เริ่มเรื่องใหม่", "ลืมข้อมูลก่อนหน้า", "เริ่มเรื่องใหม่ลืมข้อมูลก่อนหน้า"}
 _MUTE, _UNMUTE = "ปิดเสียง", "เปิดเสียง"
@@ -32,7 +33,7 @@ TEXT = {
     "reset": "เริ่มเรื่องใหม่แล้ว ลบข้อมูลที่แจ้งไว้",
     "fact_updated": "บันทึกข้อมูลที่ท่านแจ้งแล้ว",
     "rephrase": "กรุณาพิมพ์คำถามใหม่ให้ละเอียดขึ้น",
-    "thanks": "ยินดีครับ หากมีคำถามอื่นพิมพ์ได้เลย",
+    "thanks": "ยินดี{p} หากมีคำถามอื่นพิมพ์ได้เลย",
     "not_applicable": "ข้อมูลชุดนี้ใช้กับกรณีของท่านไม่ได้ กรุณาติดต่อเจ้าหน้าที่",
     "disputed": "ข้อมูลเรื่องนี้อยู่ระหว่างตรวจสอบ กรุณาติดต่อเจ้าหน้าที่",
     "unavailable": "ยังไม่มีคำตอบที่ใช้ได้สำหรับเรื่องนี้ กรุณาติดต่อเจ้าหน้าที่",
@@ -89,7 +90,9 @@ class ConversationEngine:
         # One turn at a time: the request's settings are held on the engine, and two turns of
         # one user must not both read the same state. The LINE server already has one worker.
         with self._turn:
-            return self._handle(command)
+            reply = self._handle(command)
+        word = particle(command.config.get("voice.name", DEFAULT_VOICE))
+        return replace(reply, text=reply.text.replace(PARTICLE, word))
 
     def _handle(self, command: Command) -> Reply:
         self._config = command.config
@@ -187,7 +190,7 @@ class ConversationEngine:
         return tuple(Choice(t.label, f"เรื่อง{t.keywords[0]}") for t in self._topics)
 
     def _act_greeting(self, reading: Reading, session: Session) -> Turn:
-        return Turn(self._menu("greeting", "สวัสดีครับ พิมพ์คำถามได้เลย เรื่องที่สอบถามได้:"), session)
+        return Turn(self._menu("greeting", "สวัสดี{p} พิมพ์คำถามได้เลย เรื่องที่สอบถามได้:"), session)
 
     def _act_help(self, reading: Reading, session: Session) -> Turn:
         return Turn(self._menu("help", "พิมพ์คำถามเป็นภาษาไทย พิมพ์ \"เริ่มใหม่\" เพื่อล้างข้อมูล เรื่องที่สอบถามได้:"),

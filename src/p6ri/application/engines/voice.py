@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from p6ri.application.ports import AudioLibrary
 from p6ri.domain.messages import Command, Kind, Reply
+from p6ri.domain.voices import DEFAULT_VOICE
 
 
 class VoiceEngine:
@@ -16,7 +17,8 @@ class VoiceEngine:
     def handle(self, command: Command) -> Reply:
         text = command.payload.get("text", "")
         enabled = command.config.get("voice.enabled", False)
-        clip = self._library.find(text) if enabled and self._library and text else None
+        voice = command.config.get("voice.name", DEFAULT_VOICE)
+        clip = self._library.find(text, voice) if enabled and self._library and text else None
         if clip is None:
             return Reply(Kind.ABSTAIN, code="no_audio")
         return Reply(Kind.INFO, code="audio",

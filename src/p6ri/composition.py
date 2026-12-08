@@ -53,11 +53,6 @@ KNOWLEDGE_FILE = Path("data") / "knowledge" / "knowledge.db"
 AUDIO_FOLDER = Path("data") / "audio"
 
 
-def voice_name(root: Path) -> str:
-    chosen = json.loads((root / "config" / "voice.json").read_text("utf-8"))
-    return chosen["voice"]
-
-
 def open_knowledge(path: str, preview: bool = False):
     """A knowledge database (.db) or the POC export (.json)."""
     if path.endswith(".db"):
@@ -183,8 +178,7 @@ def serve_line(args: list[str]) -> None:
     database = Database(root / DATABASE_FILE)
     clock = BangkokClock()
     url = args[args.index("--public-url") + 1] if "--public-url" in args[:-1] else ""
-    audio = (AudioCatalog(Path(args[0]), root / AUDIO_FOLDER, voice_name(root))
-             if args[0].endswith(".db") else None)
+    audio = AudioCatalog(Path(args[0]), root / AUDIO_FOLDER) if args[0].endswith(".db") else None
     gateway = build_gateway(
         open_knowledge(args[0], preview=True), clock, preview=True,
         config_store=SqliteConfigStore(database), sessions=SqliteSessions(database, clock),

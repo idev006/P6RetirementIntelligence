@@ -4,6 +4,10 @@
   .venv-voice/Scripts/python.exe scripts/voice.py review             one file to listen to
   .venv-voice/Scripts/python.exe scripts/voice.py approve --by NAME  all pending (or add numbers)
   .venv-voice/Scripts/python.exe scripts/voice.py reject N --by NAME
+  .venv-voice/Scripts/python.exe scripts/voice.py status
+
+Add --voice th_f_1 to prepare another voice; the default is the one in the configuration.
+The administrator switches voices with: config.set voice.name=th_f_1
 
 Texts: the system's fixed messages, questions the FAQs ask back, and spoken versions written
 by experts. An answer without a spoken version gets no audio.
@@ -21,19 +25,30 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from p6ri.adapters.audio_catalog import AudioCatalog  # noqa: E402
+from p6ri.adapters.config_store import SqliteConfigStore  # noqa: E402
 from p6ri.adapters.knowledge_db import KnowledgeBase, KnowledgeRepository  # noqa: E402
 from p6ri.adapters.speech_text import Unspeakable  # noqa: E402
 from p6ri.adapters.speech_vachana import VachanaSpeech  # noqa: E402
-from p6ri.composition import AUDIO_FOLDER, KNOWLEDGE_FILE, build_gateway, voice_name  # noqa: E402
+from p6ri.adapters.sqlite_store import Database  # noqa: E402
+from p6ri.application.config_service import ConfigService  # noqa: E402
+from p6ri.composition import (AUDIO_FOLDER, DATABASE_FILE, KNOWLEDGE_FILE, ai_policy,  # noqa: E402
+                              build_gateway)
+from p6ri.domain.voices import PARTICLE, VOICES, particle  # noqa: E402
 from p6ri.orchestration.conversation import TEXT  # noqa: E402
 from p6ri.presentation.view import spoken_of  # noqa: E402
 
 
-def texts(base: KnowledgeBase) -> list[str]:
-    found = list(TEXT.values())
+def configured_voice() -> str:
+    settings = ConfigService(SqliteConfigStore(Database(ROOT / DATABASE_FILE)), ai_policy().models)
+    return settings.snapshot()[1]["voice.name"]
+
+
+def texts(base: KnowledgeBase, voice: str) -> list[str]:
+    found = [t.replace(PARTICLE, particle(voice)) for t in TEXT.values()]
     gateway = build_gateway(KnowledgeRepository(base, preview=True), preview=True)
     for opening in ("สวัสดี", "ช่วยด้วย"):
-        found.append(gateway.chat("voice-job", opening)["text"])
+        reply = gateway.chat("voice-job", opening)["text"]  # built with the default voice's word
+        found.append(reply.replace("ครับ", particle(voice)))
     for item in base.review_items():
         faq = base.current(item["faq_id"], preview=True)
         if faq is None:
@@ -47,23 +62,28 @@ def texts(base: KnowledgeBase) -> list[str]:
 def main(argv: list[str]) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     base = KnowledgeBase(ROOT / KNOWLEDGE_FILE)
-    catalog = AudioCatalog(ROOT / KNOWLEDGE_FILE, ROOT / AUDIO_FOLDER, voice_name(ROOT))
-    speech = VachanaSpeech(catalog.voice, ROOT / "data" / "voice" / "vachana",
+    catalog = AudioCatalog(ROOT / KNOWLEDGE_FILE, ROOT / AUDIO_FOLDER)
+    voice = argv[argv.index("--voice") + 1] if "--voice" in argv[:-1] else configured_voice()
+    if voice not in VOICES:
+        print(f"unknown voice {voice}; choose from {', '.join(VOICES)}")
+        return 2
+    speech = VachanaSpeech(voice, ROOT / "data" / "voice" / "vachana",
                            ROOT / "data" / "voice" / "clips")
     command = argv[0] if argv else ""
     by = argv[argv.index("--by") + 1] if "--by" in argv[:-1] else ""
-    pending = catalog.pending()
+    pending = catalog.pending(voice)
     numbers = [int(a) for a in argv[1:] if a.isdigit()]
     if command == "generate":
         made, refused = 0, []
-        for text in texts(base):
+        for text in texts(base, voice):
             try:
-                if not catalog.exists(catalog.key(text)):
-                    catalog.add(text, speech.synthesize(text, catalog.path_for(text)))
+                if not catalog.exists(catalog.key(text, voice)):
+                    catalog.add(text, voice, speech.synthesize(text, catalog.path_for(text, voice)))
                     made += 1
             except Unspeakable as reason:
                 refused.append(f"{text[:60]!r}: {reason}")
-        print(f"made {made}, refused {len(refused)}, waiting for approval {len(catalog.pending())}")
+        print(f"{voice}: made {made}, refused {len(refused)}, waiting for approval "
+              f"{len(catalog.pending(voice))}")
         print(*refused, sep="\n")
     elif command == "review":
         with tempfile.TemporaryDirectory() as folder:
@@ -81,6 +101,11 @@ def main(argv: list[str]) -> int:
                                 "-i", str(listing), "-c:a", "aac", "-b:a", "64k", str(target)],
                                check=True)
                 print(target)
+    elif command == "status":
+        for name, (label, _) in VOICES.items():
+            marker = "*" if name == configured_voice() else " "
+            print(f"{marker} {name} {label}: approved {catalog.approved_count(name)}, "
+                  f"waiting {len(catalog.pending(name))}")
     elif command == "approve" and by:
         keys = [k for n, (k, _) in enumerate(pending, 1) if not numbers or n in numbers]
         base.backup("before-audio-approval")
