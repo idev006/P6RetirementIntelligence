@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from p6ri.adapters.config_store import InMemoryConfigStore, SqliteConfigStore
+from p6ri.adapters.knowledge_db import KnowledgeBase, KnowledgeRepository
 from p6ri.adapters.line_api import LineClient, load_line_config
 from p6ri.adapters.memory import (InMemoryFaqRepository, InMemoryGaps, InMemoryInbox,
                                   InMemorySessions, synthetic_faq)
@@ -46,6 +47,14 @@ from p6ri.presentation.line import LineBot
 
 BANGKOK = timezone(timedelta(hours=7))  # Thailand has no daylight saving time
 DATABASE_FILE = Path("data") / "state" / "p6ri.db"
+KNOWLEDGE_FILE = Path("data") / "knowledge" / "knowledge.db"
+
+
+def open_knowledge(path: str, preview: bool = False):
+    """A knowledge database (.db) or the POC export (.json)."""
+    if path.endswith(".db"):
+        return KnowledgeRepository(KnowledgeBase(Path(path)), preview)
+    return PocFileRepository(path)
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 PSEUDONYM_VARIABLE = "LINE_PSEUDONYM_KEY"
 
@@ -163,7 +172,7 @@ def serve_line(args: list[str]) -> None:
     database = Database(root / DATABASE_FILE)
     clock = BangkokClock()
     gateway = build_gateway(
-        PocFileRepository(args[0]), clock, preview=True,
+        open_knowledge(args[0], preview=True), clock, preview=True,
         config_store=SqliteConfigStore(database), sessions=SqliteSessions(database, clock),
         gaps=SqliteGaps(database, clock),
         chooser_for=configured_choosers(root, budget_ledger(database, clock)))
@@ -196,7 +205,8 @@ def main(argv: list[str] | None = None) -> None:
         if args[2:3] == ["--ai"]:  # --poc FILE --ai MODEL[,MODEL] (spends OpenRouter credit)
             ledger = budget_ledger(Database(Path.cwd() / DATABASE_FILE))
             chooser = build_chooser(args[3], load_api_key(Path.cwd()), ledger)
-        gateway = build_gateway(PocFileRepository(args[1]), preview=True, chooser=chooser)
+        gateway = build_gateway(open_knowledge(args[1], preview=True), preview=True,
+                                chooser=chooser)
         print("P6-RI POC shell: เนื้อหายังไม่รับรอง พิมพ์คำถามได้เลย | เริ่มใหม่ | exit")
     else:
         gateway = build_gateway()
