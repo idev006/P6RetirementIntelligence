@@ -2,15 +2,17 @@
 
 import json
 import threading
+import time
 import urllib.error
 from datetime import date
 
 import pytest
 
+from p6ri.adapters.config_store import SqliteConfigStore
 from p6ri.adapters.memory import FixedClock
 from p6ri.adapters.openrouter import OpenRouterChooser
 from p6ri.adapters.sqlite_store import Database, SqliteBudgetLedger
-from p6ri.composition import ai_policy, build_chooser
+from p6ri.composition import ai_policy, budget_ledger, build_chooser
 from p6ri.domain.ai_policy import ModelSpec, parse_ai_policy
 from p6ri.domain.messages import Candidate
 
@@ -103,6 +105,16 @@ def test_parallel_reservations_never_exceed_the_limit(tmp_path):
     for thread in threads:
         thread.join()
     assert sum(g is not None for g in granted) == 10 and book.used() <= 1.0 + 1e-9
+
+
+def test_limit_from_the_configuration_registry_does_not_deadlock(tmp_path):
+    """Regression: the limit lives in the same database the reservation locks."""
+    database = Database(tmp_path / "db.sqlite")
+    book = budget_ledger(database, FixedClock(date(2026, 12, 8)))
+    started = time.perf_counter()
+    assert book.reserve(0.001) and time.perf_counter() - started < 5
+    SqliteConfigStore(database).append(0, {"ai.monthly_budget_usd": 0.0}, "admin", "publish")
+    assert book.reserve(0.001) is None  # a lowered budget applies at once
 
 
 def test_budget_is_per_calendar_month(tmp_path):

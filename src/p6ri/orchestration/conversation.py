@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass, replace
 
 from p6ri.application.ports import Clock, Engine, GapLog, SearchCatalog, SessionStore
-from p6ri.domain.dialogue import PERSONAL_AMOUNT, PERSONAL_DATA, Reading, read
+from p6ri.domain.dialogue import JOINERS, PERSONAL_AMOUNT, PERSONAL_DATA, Reading, read
 from p6ri.domain.faq import SearchEntry
 from p6ri.domain.messages import Candidate, Choice, Command, Kind, Reply
 from p6ri.domain.session import RETENTION_DAYS, Session
@@ -22,7 +22,6 @@ _NO = {"ไม่", "ไม่ใช่", "ไม่เป็น", "ไม่ไ
 # A whole message stating membership. "สมมติ..." and questions do not match.
 _MEMBERSHIP = re.compile(
     r"(?:จำผิด|ขอแก้|ที่จริง)? ?(?:ผม|ฉัน|ดิฉัน)?(ไม่ได้เป็น|ไม่เป็น|ไม่ใช่|เป็น)สมาชิก ?(?:กบข)?")
-_JOINERS = re.compile(r"และ|แล้วก็|พร้อมทั้ง")
 _HISTORY_LIMIT = 20
 
 TEXT = {
@@ -330,6 +329,10 @@ class ConversationEngine:
             return self._for_subject(reading, topic, session)
         if reading.contextual:
             return self._follow_up(reading, session)
+        if reading.plain and reading.subject == "self":
+            entry = self._find(topic, reading.aspect)
+            if entry:  # exactly this topic and aspect is asked: no similarity needed
+                return self._deliver([entry.faq_id], session)
         if reading.topics:
             parts = self._parts(reading, topic)
             if parts:
@@ -342,7 +345,7 @@ class ConversationEngine:
 
     def _parts(self, reading: Reading, topic: str) -> list[SearchEntry]:
         """Several intents about one topic, only when every part has its own approved FAQ."""
-        pieces = _JOINERS.split(reading.text)
+        pieces = JOINERS.split(reading.text)
         if len(pieces) < 2:
             return []
         found = [self._find(topic, read(piece, self._topics).aspect) for piece in pieces]
@@ -388,6 +391,10 @@ class ConversationEngine:
                 text = f"{reply.text}\nต้องการดูวิธีคำนวณที่รับรองไว้หรือไม่: {method.question}"
                 reply = replace(reply, kind=Kind.CLARIFY, text=text, candidates=(
                     Candidate(method.faq_id, method.question, 1.0),))
+        entry = self._entries.get(reply.answers[0].faq_id) if reply.answers else None
+        if entry and entry.aspect == "comparison" and len(reading.topics) < 2:
+            # Similar wording is not enough: a comparison was not what was asked.
+            reply = clarify_between([entry], "confirm", "ต้องการถามข้อนี้ใช่หรือไม่")
         return self._remember(reply, session)
 
     # ----- delivery and state -----

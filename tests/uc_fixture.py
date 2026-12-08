@@ -10,7 +10,7 @@ TOPICS = [
     Topic("pension", "บำนาญ", ("บำนาญ",)),
     Topic("gratuity", "บำเหน็จ", ("บำเหน็จ",)),
     Topic("medical", "รักษาพยาบาล", ("ค่ารักษา", "รักษาพยาบาล")),
-    Topic("gpf", "กบข.", ("กบข",)),
+    Topic("gpf", "กบข.", ("กบข", "กองทุนกบข")),
     Topic("retirement", "เกษียณอายุ", ("เกษียณ",)),
 ]
 # id: (question, topic, aspect, subject)

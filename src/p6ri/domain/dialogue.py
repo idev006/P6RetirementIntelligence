@@ -23,6 +23,8 @@ REDACTED = "0000000000"
 PERSONAL_AMOUNT = re.compile(
     r"(?:ผม|ฉัน|หนู|ดิฉัน|กระผม).*(?:เท่าไร|กี่บาท)|(?:เท่าไร|กี่บาท).*(?:ผม|ฉัน)|คำนวณ.*ให้")
 
+JOINERS = re.compile(r"และ|แล้วก็|พร้อมทั้ง")  # more than one thing is being asked
+
 # First match wins, so the order is part of the rule.
 _ACTS = (
     ("greeting", r"^(?:สวัสดี|หวัดดี|ดีครับ$|ดีค่ะ$|hello|hi$)"),
@@ -43,14 +45,15 @@ _ACTS = (
     ("overview", r"(?:เกษียณ|ลาออก).*(?:สิทธิอะไร|ได้อะไร)|มีสิทธิอะไรบ้าง"),
     ("leaving", r"เงิน.*ออกจาก(?:งาน|ราชการ).*(?:อะไร|บ้าง)"),
     ("exception", r"เหตุอื่น|กรณีพิเศษ|กรณีอื่น"),
-    ("vague_money", r"เงิน(?:หลัก)?(?:\d|หนึ่ง|สอง|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า)?(?:แสน|ล้าน|หมื่น)|^เงิน\d+"),
+    ("vague_money", r"เงิน(?:หลัก)?(?:\d|หนึ่ง|สอง|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า)?(?:แสน|ล้าน|หมื่น)|^เงิน\d+|"
+                    r"^(?:จะ)?ได้เงิน(?:บ้าง)?(?:ไหม|มั้ย|หรือเปล่า)?$"),
 )
 _ASPECTS = (
     ("contact", r"ติดต่อ"),
     ("form", r"แบบฟอร์ม|ฟอร์ม"),
     ("documents", r"เอกสาร|เตรียมอะไร|หลักฐานอะไร"),
     ("procedure", r"ขั้นตอน|ยื่น|ทำอะไรต่อ|ทำยังไง|ทำอย่างไร"),
-    ("amount", r"เท่าไร|กี่บาท|กี่เท่า"),
+    ("amount", r"เท่าไร|กี่บาท|กี่เท่า|สูตร|คำนวณ|คิด"),
     ("eligibility", r"สิทธิ|ได้ไหม|ได้หรือ|เบิกได้"),
     ("definition", r"คืออะไร|หมายถึง|ความหมาย|แปลว่า"),
 )
@@ -81,6 +84,7 @@ class Reading:
     hypothetical: bool = False
     contextual: bool = False  # understandable only together with the previous turns
     in_domain: bool = False
+    plain: bool = False  # nothing but one topic and what is asked about it
 
 
 def find_topics(text: str, topics: Sequence[Topic]) -> tuple[str, ...]:
@@ -109,8 +113,13 @@ def read(message: str, topics: Sequence[Topic]) -> Reading:
     residue = text
     for _, pattern in (*_ASPECTS, *_SUBJECTS):
         residue = re.sub(pattern, "", residue)
-    residue = _FILLERS.sub("", residue)
-    contextual = not found and bool(aspect or subject != "self") and len(residue) <= 2
+    contextual = not found and bool(aspect or subject != "self") and len(_FILLERS.sub("", residue)) <= 2
+    for topic in topics:
+        for keyword in sorted(map(normalize, topic.keywords), key=len, reverse=True):
+            if topic.id in found:
+                residue = residue.replace(keyword, "")
+    plain = (len(found) == 1 and bool(aspect) and not JOINERS.search(text)
+             and len(_FILLERS.sub("", residue)) <= 2)
     return Reading(
         text, _first(_ACTS, text, "question"), aspect, found, subject, hypothetical,
-        contextual, bool(found or _DOMAIN_CUE.search(text)))
+        contextual, bool(found or _DOMAIN_CUE.search(text)), plain)

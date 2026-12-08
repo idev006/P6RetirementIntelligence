@@ -200,14 +200,16 @@ class SqliteBudgetLedger:
             return self._used(c)
 
     def reserve(self, usd: float) -> str | None:
+        # Read the limit first: it may itself query this database, which is locked below.
+        limit = self.limit
         with self._db.transaction() as c:
             before = self._used(c)
-            if usd < 0 or before + usd > self.limit:
+            if usd < 0 or before + usd > limit:
                 return None
             reservation = uuid.uuid4().hex
             c.execute("INSERT INTO budget VALUES(?,?,?,0)", (reservation, self._month(), usd))
         for level in ALERT_LEVELS:
-            if before < level * self.limit <= before + usd:
+            if before < level * limit <= before + usd:
                 log.warning("AI budget reached %d%% of this month", level * 100)
         return reservation
 
