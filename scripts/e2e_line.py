@@ -116,6 +116,9 @@ def run(validate: bool) -> tuple[list[tuple[str, str, bool]], int]:
     catalog = AudioCatalog(ROOT / KNOWLEDGE_FILE, ROOT / AUDIO_FOLDER)
     client = LineClient(load_line_config(ROOT).access_token) if validate else None
     answers = {e.question: repository.get_current(e.faq_id).answer for e in repository.entries()}
+    non_members = {e.question for e in repository.entries() if any(
+        c.field == "gpf_member" and c.allowed == ("no",)
+        for c in repository.get_current(e.faq_id).conditions)}
     results: list[tuple[str, str, bool]] = []
     validated, invalid = 0, []
 
@@ -204,13 +207,14 @@ def run(validate: bool) -> tuple[list[tuple[str, str, bool]], int]:
         stranger = say("สวัสดี", user="U" + "9" * 32)
         check("ความปลอดภัย", "คนนอกรายชื่อทดสอบไม่ถึงระบบ", stranger.text == CLOSED)
 
-        # Every item the bot may answer, asked by its own question by a new member each time.
+        # Every item the bot may answer, asked by its own question by a new user each time who
+        # is a member or not as the item requires.
         wrong = []
         for number, (text, answer) in enumerate(answers.items()):
             say("เริ่มใหม่")
             reply = say(text)
             if "สมาชิก กบข. หรือไม่" in reply.text:
-                reply = say("เป็น")
+                reply = say("ไม่เป็น" if text in non_members else "เป็น")
             if squash(answer) not in squash(reply.text) and "ยาวเกิน" not in reply.text:
                 wrong.append(text)
         check("ทุกข้อ", f"ถามครบ {len(answers)} ข้อ ได้คำตอบของข้อนั้น (พลาด {len(wrong)})", not wrong)

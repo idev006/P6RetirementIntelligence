@@ -15,6 +15,7 @@ import difflib
 import json
 import re
 import sys
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -124,7 +125,8 @@ def load(folder: Path) -> tuple[dict[str, int], list[str]]:
                 counts["new"] += 1
             base.register(SearchEntry(faq_id, question, tuple(item.get("search_words", []))),
                           category, priority)
-            conditions = (MEMBER,) if item.get("gpf_members_only") else ()
+            conditions = ((MEMBER,) if item.get("gpf_members_only") else
+                          (replace(MEMBER, allowed=("no",)),) if item.get("non_members_only") else ())
             base.add_version(
                 FaqVersion(faq_id, 1, answer_of(passages),
                            tuple(Evidence(t, loc, text.splitlines()[0], False)
