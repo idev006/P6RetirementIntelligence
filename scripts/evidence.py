@@ -66,6 +66,9 @@ def excerpt(document: str, start: str, end: str) -> str:
     text = text.replace("\uf0b7", "").replace("\uf0d8", "")  # bullet signs of symbol fonts
     if _LOST_VOWEL.search(text) or _UNKNOWN_GLYPH.search(text) or _LOST_TONE.search(text):
         raise ValueError("text damaged: vowels or tone marks are missing")
+    text = re.sub("\u0e4d([\u0e48-\u0e4b]?)\u0e32", "\\1\u0e33", text)  # split sara am, same look
+    if len(text) > 40 and text.count("\u0e33") > text.count("\u0e32"):
+        raise ValueError("text damaged: the font of the file turned sara aa into sara am")
     if len(text) > LIMIT:
         raise ValueError(f"excerpt of {len(text)} characters is too long")
     return text

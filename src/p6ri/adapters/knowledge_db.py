@@ -391,6 +391,16 @@ class KnowledgeBase:
                 "VALUES(?,?,?,?,?,'program',?)",
                 [(src_type, s, relation, dst_type, d, rank) for rank, (s, d) in enumerate(pairs)])
 
+    def add_edges(self, src_type: str, relation: str, dst_type: str, pairs: list[tuple[str, str]],
+                  origin: str) -> None:
+        """Edges drafted by an assistant or made by a person; rebuilding keeps them."""
+        with self._db.transaction() as c:
+            c.executemany(
+                "INSERT OR REPLACE INTO edges(src_type,src_id,relation,dst_type,dst_id,origin,rank) "
+                "VALUES(?,?,?,?,?,?,?)",
+                [(src_type, s, relation, dst_type, d, origin, rank)
+                 for rank, (s, d) in enumerate(pairs)])
+
     def citations(self) -> dict[str, list[tuple[str, str]]]:
         """faq_id -> (document id, locator) of the evidence of its latest version."""
         with self._db.transaction() as c:
@@ -408,7 +418,7 @@ class KnowledgeBase:
         with self._db.transaction() as c:
             return [r[0] for r in c.execute(
                 "SELECT dst_id FROM edges WHERE src_type='faq' AND src_id=? AND relation='related' "
-                "ORDER BY confirmed_by='', rank", (faq_id,))]
+                "ORDER BY confirmed_by='', origin='program', rank", (faq_id,))]
 
     def impact(self, document_id: str, number: str) -> list[tuple[str, str]]:
         """FAQ affected if a section changes: citing it, or citing a section that refers to it."""
