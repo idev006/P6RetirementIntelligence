@@ -7,18 +7,21 @@ are drafts that a person must confirm by listening.
 
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 
 _DIGITS = ("ศูนย์", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า")
 _PLACES = ("", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน")
 _THAI_TO_ARABIC = str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789")
-ABBREVIATIONS = {
-    "กบข.": "กอบอขอ", "ช.ค.บ.": "ชอคอบอ", "พ.ศ.": "พุทธศักราช", "พ.ร.บ.": "พระราชบัญญัติ",
-    "ภ.จว.": "ตำรวจภูธรจังหวัด", "ฝอ.": "ฝ่ายอำนวยการ",
-    "ม.ค.": "มกราคม", "ก.พ.": "กุมภาพันธ์", "มี.ค.": "มีนาคม", "เม.ย.": "เมษายน",
-    "พ.ค.": "พฤษภาคม", "มิ.ย.": "มิถุนายน", "ก.ค.": "กรกฎาคม", "ส.ค.": "สิงหาคม",
-    "ก.ย.": "กันยายน", "ต.ค.": "ตุลาคม", "พ.ย.": "พฤศจิกายน", "ธ.ค.": "ธันวาคม",
-}
+# How abbreviations are read is data (config/reading_dictionary.json), in three kinds:
+#   spell  - said as letter names, e.g. กบข. is "กอ บอ ขอ"
+#   full   - said as the words they stand for, e.g. ranks and places
+#   months - a month in a date; some also mean something else outside a date (ก.พ.)
+# An abbreviation that is not listed is refused, never guessed.
+READINGS = json.loads(
+    (Path(__file__).resolve().parents[1] / "config" / "reading_dictionary.json")
+    .read_text(encoding="utf-8"))
 
 
 # The model accepts 510 sound units; Thai gives about 1.5 per character.
@@ -51,6 +54,25 @@ def _one_by_one(text: str) -> str:
     return " ".join(_DIGITS[int(c)] for c in text if c.isdigit())
 
 
+def letter_names(abbreviation: str) -> str:
+    """The name of each consonant is the consonant followed by อ."""
+    return " ".join(c + "อ" for c in abbreviation if "ก" <= c <= "ฮ")
+
+
+def _abbreviations(text: str) -> str:
+    for short in READINGS["spell_when_not_a_date"]:
+        # not after a day number and not before a year: it is not the month
+        text = re.sub(rf"(?<!\d)(?<!\d ){re.escape(short)}(?!\s*\d{{4}})",
+                      f" {letter_names(short)} ", text)
+    words = {**READINGS["full"], **READINGS["months"]}
+    for short in sorted({*words, *READINGS["spell"]}, key=len, reverse=True):
+        if short in words:
+            text = text.replace(short, words[short])
+        else:  # also written without the final dot
+            text = re.sub(re.escape(short.rstrip(".")) + r"\.?", f" {letter_names(short)} ", text)
+    return re.sub(r" {2,}", " ", text).strip()
+
+
 def _decimal(match: re.Match) -> str:
     whole, _, fraction = match[0].replace(",", "").partition(".")
     return number_words(int(whole)) + (
@@ -60,8 +82,7 @@ def _decimal(match: re.Match) -> str:
 def speech_text(written: str) -> str:
     text = written.translate(_THAI_TO_ARABIC)
     text = re.sub(r"ภ\.\s*(?=\d)", "ตำรวจภูธรภาค ", text)
-    for short in sorted(ABBREVIATIONS, key=len, reverse=True):
-        text = text.replace(short, ABBREVIATIONS[short])
+    text = _abbreviations(text)
     text = re.sub(r"(?<!\d)0(?:-?\d){7,9}(?!\d)", lambda m: _one_by_one(m[0]), text)  # phone
     text = re.sub(r"(?<=\d)\s*[-–]\s*(?=\d)", " ถึง ", text)
     text = re.sub(r"(?<=\d)/(?=\d)", " ทับ ", text)

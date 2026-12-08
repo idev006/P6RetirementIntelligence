@@ -1,7 +1,10 @@
 anyio==4.16.0
+av==19.0.2
 cffi==2.1.1
 click==8.5.1
 colorama==0.4.6
+ctranslate2==4.9.2
+faster-whisper==1.2.1
 filelock==4.3.3
 flatbuffers==25.12.19
 fsspec==2026.9.0
@@ -20,6 +23,7 @@ pythainlp==5.4.1
 PyThaiTTS==1.0.0
 PyYAML==6.0.4
 soundfile==0.14.0
+tokenizers==0.23.3
 tqdm==4.70.1
 truststore==0.10.5
 typing_extensions==4.16.0
