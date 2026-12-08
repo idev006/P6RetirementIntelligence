@@ -1,0 +1,98 @@
+"""Voice trial (docs/design/VOICE.md section 9) with local open Thai voices.
+
+The text is prepared by speech_text.py; the library's own number reading is not trusted.
+Run with the separate environment:  .venv-voice/Scripts/python.exe scripts/voice_trial.py
+Writes data/voice/out/ (ignored by Git): m4a files LINE can play, and results.json with
+the text actually sent to each voice. All sentences are made up and say so.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+HOME = ROOT / "data" / "voice"
+OUT = HOME / "out"
+# Keep model downloads and caches inside the ignored data folder; send no usage reports.
+os.environ.setdefault("HF_HOME", str(HOME / "hf"))
+os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+os.environ.setdefault("PYTHAINLP_DATA", str(HOME / "pythainlp"))
+os.environ.setdefault("PYTHAINLP_OFFLINE", "1")
+
+SENTENCES = {
+    "01-plain": "ตัวอย่างเสียง สวัสดีครับ ต้องการสอบถามเรื่องใด เลือกหัวข้อด้านล่างได้เลยครับ",
+    "02-abbrev": "ตัวอย่างเสียง ท่านเป็นสมาชิก กบข. หรือไม่ กรุณาตอบว่าเป็น หรือไม่เป็น",
+    "03-section": "ตัวอย่างเสียง ดูรายละเอียดในมาตรา ๕๗/๑ และมาตรา 65/2",
+    "04-money": "ตัวอย่างเสียง วงเงินสมมติไม่เกิน 200,000 บาท รวมแล้วไม่เกิน ๕๐๐,๐๐๐ บาท",
+    "05-percent": "ตัวอย่างเสียง อัตราสมมติร้อยละ 30 หรือ 12.5% ของเงินเดือน",
+    "06-years": "ตัวอย่างเสียง ผู้มีเวลาราชการ 10-24 ปี และอายุครบ 60 ปีบริบูรณ์",
+    "07-date": "ตัวอย่างเสียง มีผลตั้งแต่วันที่ 1 ต.ค. 2569 เป็นต้นไป",
+    "08-police": "ตัวอย่างเสียง ติดต่อ ฝอ. ภ.จว. หรือ ตำรวจภูธรภาค 6 โทร 0-5600-0000",
+    "09-negation": "ตัวอย่างเสียง สิทธินี้ไม่รวมถึงผู้ที่ไม่ได้เป็นสมาชิก เว้นแต่มีกำหนดไว้เป็นอย่างอื่น",
+    "10-answer": ("ตัวอย่างเสียง กรณีนี้เป็นข้อมูลสมมติ ผู้ยื่นคำขอจะได้รับแจ้งผลภายในสิบห้าวันทำการ "
+                  "หากเอกสารไม่ครบ เจ้าหน้าที่จะติดต่อกลับ กดอ่านฉบับเต็มเพื่อดูเงื่อนไขทั้งหมด"),
+}
+VOICES = {
+    "paradee-small": ("makham_paradee", {}),
+    "makham-female": ("makham", {"speaker_idx": "newvoice_female"}),
+    "makham-male": ("makham", {"speaker_idx": "newvoice_male"}),
+}
+
+
+def main() -> int:
+    sys.stdout.reconfigure(encoding="utf-8")
+    import soundfile
+    from pythaitts import TTS, preprocess_text
+    from speech_text import speech_text
+
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise SystemExit("ffmpeg not found")
+    OUT.mkdir(parents=True, exist_ok=True)
+    spoken = {k: speech_text(v) for k, v in SENTENCES.items()}
+    results = {"read_as": spoken, "library_would_read": {k: preprocess_text(v) for k, v in SENTENCES.items()},
+               "voices": {}}
+    engines: dict[str, object] = {}
+    for voice, (model, options) in VOICES.items():
+        started = time.perf_counter()
+        engine = engines.get(model) or engines.setdefault(model, TTS(pretrained=model))
+        load_seconds = time.perf_counter() - started
+        files = []
+        for name, text in SENTENCES.items():
+            wav, m4a = OUT / f"{voice}-{name}.wav", OUT / f"{voice}-{name}.m4a"
+            started = time.perf_counter()
+            engine.tts(spoken[name], filename=str(wav), **options)
+            seconds = time.perf_counter() - started
+            audio, rate = soundfile.read(wav)
+            subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(wav), "-c:a", "aac",
+                            "-b:a", "64k", str(m4a)], check=True)
+            files.append({"name": name, "characters": len(text), "audio_seconds": len(audio) / rate,
+                          "synth_seconds": seconds, "m4a_bytes": m4a.stat().st_size,
+                          "peak": float(abs(audio).max())})
+            wav.unlink()
+        # one file per voice to listen through
+        listing = OUT / f"{voice}.txt"
+        listing.write_text("".join(f"file '{voice}-{n}.m4a'\n" for n in SENTENCES), encoding="utf-8")
+        subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i",
+                        str(listing), "-c", "copy", str(OUT / f"ALL-{voice}.m4a")], check=True)
+        listing.unlink()
+        results["voices"][voice] = {"load_seconds": load_seconds, "files": files}
+        audio_total = sum(f["audio_seconds"] for f in files)
+        synth_total = sum(f["synth_seconds"] for f in files)
+        print(f"{voice}: load {load_seconds:.1f}s, {audio_total:.0f}s of audio in {synth_total:.1f}s, "
+              f"{sum(f['m4a_bytes'] for f in files) / 1024:.0f} KB, "
+              f"{sum(f['characters'] for f in files) / audio_total:.1f} characters per second")
+    (OUT / "results.json").write_text(json.dumps(results, ensure_ascii=False, indent=1),
+                                      encoding="utf-8")
+    print(*(f"{k}: {v}" for k, v in results["read_as"].items()), sep="\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

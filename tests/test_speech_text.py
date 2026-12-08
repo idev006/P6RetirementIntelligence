@@ -1,0 +1,34 @@
+"""What a voice is asked to say must keep the meaning of what is written."""
+
+import pytest
+
+from speech_text import Unspeakable, number_words, speech_text
+
+
+@pytest.mark.parametrize(("number", "words"), [
+    (0, "ศูนย์"), (1, "หนึ่ง"), (10, "สิบ"), (11, "สิบเอ็ด"), (20, "ยี่สิบ"), (21, "ยี่สิบเอ็ด"),
+    (101, "หนึ่งร้อยเอ็ด"), (2569, "สองพันห้าร้อยหกสิบเก้า"), (200_000, "สองแสน"),
+    (500_000, "ห้าแสน"), (1_000_000, "หนึ่งล้าน"), (12_500_000, "สิบสองล้านห้าแสน"),
+])
+def test_number_words(number, words):
+    assert number_words(number) == words
+
+
+@pytest.mark.parametrize(("written", "spoken"), [
+    ("ไม่เกิน 200,000 บาท", "ไม่เกิน สองแสน บาท"),
+    ("รวม ๕๐๐,๐๐๐ บาท", "รวม ห้าแสน บาท"),
+    ("10-24 ปี", "สิบ ถึง ยี่สิบสี่ ปี"),
+    ("มาตรา ๕๗/๑", "มาตรา ห้าสิบเจ็ด ทับ หนึ่ง"),
+    ("12.5%", "สิบสองจุดห้า เปอร์เซ็นต์"),
+    ("1 ต.ค. 2569", "หนึ่ง ตุลาคม สองพันห้าร้อยหกสิบเก้า"),
+    ("โทร 0-5600-0000", "โทร ศูนย์ ห้า หก ศูนย์ ศูนย์ ศูนย์ ศูนย์ ศูนย์ ศูนย์"),
+    ("สมาชิก กบข. หรือไม่", "สมาชิก กอบอขอ หรือไม่"),
+])
+def test_written_to_spoken(written, spoken):
+    assert speech_text(written) == spoken
+
+
+@pytest.mark.parametrize("written", ["ติดต่อ จ.ต. ก", "ราคา $5", "ก/ข", "จบประโยค."])
+def test_uncertain_text_is_refused(written):
+    with pytest.raises(Unspeakable):
+        speech_text(written)
