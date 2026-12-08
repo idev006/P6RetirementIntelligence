@@ -33,10 +33,11 @@ _ACTS = (
     ("handoff", r"คุย(?:กับ)?เจ้าหน้าที่|ขอเจ้าหน้าที่|ติดต่อคนจริง|ขอสายเจ้าหน้าที่"),
     ("original", r"ต้นฉบับ|ขอไฟล์|pdf"),
     ("quote", r"ข้อความในระเบียบ|ตัวบท|ระเบียบว่า(?:อย่างไร|ยังไง|ไง)"),
-    ("source", r"อ้าง(?:อิง)?(?:จาก)?(?:ระเบียบ|กฎหมาย|อะไร)|ระเบียบอะไร|กฎหมายอะไร|ที่มาจากไหน"),
+    ("source", r"อ้าง(?:อิง)?(?:จาก)?(?:ระเบียบ|กฎหมาย|อะไร)|ระเบียบอะไร|กฎหมายอะไร|ที่มาจากไหน|"
+               r"ขอ(?:ดู)?(?:หลักฐาน(?!อะไร)|อ้างอิง)|ดูอ้างอิง"),
     ("plain", r"ง่าย|ภาษาชาวบ้าน|^ไม่เข้าใจ"),
     ("temporal", r"ยังใช้(?:อยู่)?(?:ได้)?ไหม|ยังมีผล|มีผลถึง|มีผลเมื่อ"),
-    ("resume", r"กลับ(?:ไป|มา)(?:ที่)?(?:เรื่อง|ข้อ)?(?:แรก|เดิม|ก่อน)"),
+    ("resume", r"กลับ(?:ไป|มา)(?:ที่)?(?:เรื่อง|ข้อ)?(?:แรก|เดิม|ก่อน|เมื่อกี้|ที่แล้ว)"),
     ("switch", r"เปลี่ยน(?:ไป)?(?:ถาม|เรื่อง|หัวข้อ)"),
     ("decide", r"เลือก(?:อะไร|แบบไหน|อันไหน)ดี|เอา(?:อะไร|แบบไหน|อันไหน)ดี|ควรเลือก"),
     ("rumor", r"เขาว่า|เค้าว่า|ได้ยินว่า|ข่าวว่า|ลือว่า"),
@@ -53,8 +54,10 @@ _ASPECTS = (
     ("form", r"แบบฟอร์ม|ฟอร์ม"),
     ("documents", r"เอกสาร|เตรียมอะไร|หลักฐานอะไร"),
     ("procedure", r"ขั้นตอน|ยื่น|ทำอะไรต่อ|ทำยังไง|ทำอย่างไร"),
-    ("amount", r"เท่าไร|กี่บาท|กี่เท่า|สูตร|คำนวณ|คิด"),
-    ("eligibility", r"สิทธิ|ได้ไหม|ได้หรือ|เบิกได้"),
+    ("amount", r"เท่าไร|เท่าไหร่|กี่บาท|กี่เท่า|สูตร|คำนวณ|คิด"),
+    ("loan", r"กู้|ค้ำ"),
+    ("welfare", r"สวัสดิการ"),
+    ("eligibility", r"สิทธิ|ได้ไหม|ได้หรือ|เบิกได้|กี่ปี"),
     ("definition", r"คืออะไร|หมายถึง|ความหมาย|แปลว่า"),
 )
 _SUBJECTS = (
@@ -66,7 +69,22 @@ _SUBJECTS = (
 # Words that carry no topic: what is left of a pure follow-up after removing them.
 _FILLERS = re.compile(
     r"แล้ว|ล่ะ|ละ|ผม|ฉัน|ดิฉัน|หนู|เรา|ของ|ต้อง|บ้าง|ไหม|หรือ|อะไร|ยังไง|อย่างไร|ที่ไหน|ใคร|ขอ|ใช้|"
-    r"ได้|มี|ต่อ|ทำ|เตรียม|ไป|จะ|ที่|ๆ| ")
+    r"ได้|มี|ต่อ|ทำ|เตรียม|ไป|จะ|ที่|รับราชการ|ถึง|จึง|จ่าย|เอา|เงิน|อีก|โดย|ครับ|ค่ะ|คะ|ๆ| ")
+# Politeness carries no meaning: "เป็นครับ" is the same reply as "เป็น".
+_POLITE = re.compile(r"(?:\s*(?:ด้วย)?(?:ครับผม|ครับ|ค่ะ|คะ|ค้าบ|คับ|จ้า|จ๊ะ|นะ))+\s*$")
+_AGREEING = re.compile(r"^(?:ใช่|ครับ|ค่ะ)[ ,]*(?=เป็น|ไม่)")
+# "แล้วของผมเองล่ะ": back to the user's own case.
+BACK_TO_SELF = re.compile(r"^(?:แล้ว)?(?:ของ)?(?:ผม|ฉัน|ดิฉัน|หนู|ตัว)เอง(?:ล่ะ|ละ)?$|"
+                          r"^(?:แล้ว)?ของ(?:ผม|ฉัน|ดิฉัน|หนู)(?:ล่ะ|ละ)$")
+# Words that only announce a topic: "อยากถามเรื่องบำนาญ".
+TOPIC_LEAD = re.compile(r"^(?:ขอ|อยาก)?(?:สอบถาม|ถาม|รู้|ทราบ)?(?:เรื่อง|เกี่ยวกับ)")
+
+
+def plain_reply(message: str) -> str:
+    """A short reply without politeness, so that yes, no and numbers are recognised."""
+    return _AGREEING.sub("", _POLITE.sub("", normalize(message))).strip()
+
+
 _HYPOTHETICAL = re.compile(r"^(?:สมมติ|สมมุติ)(?:ว่า)?")
 # Deliberately broad: wrongly telling a retiree "not our subject" is worse than "no answer yet".
 _DOMAIN_CUE = re.compile(
@@ -107,6 +125,7 @@ def read(message: str, topics: Sequence[Topic]) -> Reading:
     text = normalize(message)
     hypothetical = bool(_HYPOTHETICAL.match(text))
     text = _HYPOTHETICAL.sub("", text).strip()
+    text = _POLITE.sub("", text).strip() or text
     found = find_topics(text, topics)
     aspect = _first(_ASPECTS, text)
     subject = _first(_SUBJECTS, text, "self")

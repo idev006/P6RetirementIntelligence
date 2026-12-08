@@ -11,7 +11,8 @@ import threading
 from dataclasses import dataclass, replace
 
 from p6ri.application.ports import Clock, Engine, GapLog, SearchCatalog, SessionStore
-from p6ri.domain.dialogue import JOINERS, PERSONAL_AMOUNT, PERSONAL_DATA, Reading, read
+from p6ri.domain.dialogue import (BACK_TO_SELF, JOINERS, PERSONAL_AMOUNT, PERSONAL_DATA,
+                                  TOPIC_LEAD, Reading, plain_reply, read)
 from p6ri.domain.faq import SearchEntry
 from p6ri.domain.messages import Candidate, Choice, Command, Kind, Reply
 from p6ri.domain.session import RETENTION_DAYS, Session
@@ -140,7 +141,7 @@ class ConversationEngine:
 
     def _pending(self, question: str, session: Session) -> Turn | None:
         """Statements about oneself and replies to what the system just asked."""
-        text = normalize(question)
+        text = plain_reply(question)
         statement = _MEMBERSHIP.fullmatch(text)
         if statement and not session.waiting_field:
             facts = {**session.facts, "gpf_member": "yes" if statement[1] == "เป็น" else "no"}
@@ -343,6 +344,13 @@ class ConversationEngine:
 
     def _question(self, question: str, reading: Reading, session: Session) -> Turn:
         topic = reading.topics[0] if reading.topics else session.topic
+        previous = self._entries.get(session.last[-1]) if session.last else None
+        if previous and BACK_TO_SELF.match(reading.text):
+            return self._deliver([previous.faq_id], session)
+        if previous and reading.topics and not reading.aspect and reading.text.startswith("แล้ว"):
+            entry = self._find(topic, previous.aspect)  # "and gratuity?": the same question
+            if entry:
+                return self._deliver([entry.faq_id], session)
         if PERSONAL_AMOUNT.search(reading.text):  # before follow-ups: never imply a figure
             return self._search(question, reading, session)
         on_behalf = reading.subject != "self" and (
@@ -360,7 +368,7 @@ class ConversationEngine:
             parts = self._parts(reading, topic)
             if parts:
                 return self._deliver([e.faq_id for e in parts], session)
-            bare = reading.text.removeprefix("เรื่อง").strip()
+            bare = TOPIC_LEAD.sub("", reading.text).strip()
             if bare != reading.text and any(
                     bare == normalize(k) for t in self._topics for k in t.keywords):
                 return self._topic_options(topic, session)

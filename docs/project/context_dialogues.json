@@ -1,0 +1,57 @@
+{
+ "note": "บทสนทนาต่อเนื่องและผลที่คาดไว้ เขียนก่อนรันครั้งแรก (Claude ร่าง ยังไม่ผ่านผู้ติดป้ายอิสระ) expect: รหัส FAQ ที่ต้องตอบ (คั่นด้วย +), code:<รหัสผล>, refs:<รหัส FAQ>",
+ "dialogues": [
+  {"id": "D1", "title": "ถามต่อในเรื่องเดียวกันโดยละคำ", "turns": [
+   ["u", "บำนาญคืออะไร", "GPF-DEF-PENSION"],
+   ["u", "รับราชการกี่ปีถึงได้", "code:missing:gpf_member"],
+   ["u", "เป็น", "GPF-ELIGIBLE-PENSION"],
+   ["u", "แล้วคำนวณยังไง", "GPF-CALC-PENSION"],
+   ["u", "ขอหลักฐาน", "refs:GPF-CALC-PENSION"],
+   ["u", "แล้วบำเหน็จล่ะ", "GPF-CALC-GRATUITY"],
+   ["u", "กี่ปีถึงได้", "GPF-ELIGIBLE-GRATUITY"]]},
+  {"id": "D2", "title": "เปลี่ยนเรื่องแล้วย้อนกลับ", "turns": [
+   ["u", "บำเหน็จตกทอดคืออะไร", "GPF-DEF-DEATH"],
+   ["u", "แบ่งให้ใครบ้าง", "code:missing:gpf_member"],
+   ["u", "ใช่ เป็นสมาชิก", "GPF-DEATH-HEIRS"],
+   ["u", "ขอถามเรื่องบำเหน็จดำรงชีพ", "code:topic"],
+   ["u", "ได้ไม่เกินเท่าไร", "GPF-LIVING-RIGHT"],
+   ["u", "กลับไปเรื่องเมื่อกี้", "GPF-DEATH-HEIRS"],
+   ["u", "จ่ายกี่เท่า", "GPF-DEATH-AMOUNT"],
+   ["u", "เอาไปค้ำเงินกู้ได้ไหม", "GPF-COLLATERAL"]]},
+  {"id": "D3", "title": "แก้ข้อมูลตัวเอง และกรณีสมมติ", "turns": [
+   ["u", "ผมไม่ได้เป็นสมาชิก กบข", "code:fact_updated"],
+   ["u", "สมาชิกกู้เงินจากกองทุนได้ไหม", "code:not_applicable"],
+   ["u", "ขอแก้ ผมเป็นสมาชิก กบข", "code:fact_updated"],
+   ["u", "สมาชิกกู้เงินจากกองทุนได้ไหม", "GPF-LOAN"],
+   ["u", "สมมติว่าผมไม่ได้เป็นสมาชิก", "code:not_applicable"],
+   ["u", "สมาชิกกู้เงินจากกองทุนได้ไหม", "GPF-LOAN"]]},
+  {"id": "D4", "title": "ถามแทนคนอื่นแล้วกลับมาเรื่องตัวเอง", "turns": [
+   ["u", "รับราชการกี่ปีจึงมีสิทธิได้บำนาญ", "code:missing:gpf_member"],
+   ["u", "เป็น", "GPF-ELIGIBLE-PENSION"],
+   ["u", "แล้วภรรยาผมล่ะ", "code:no_match_for_subject"],
+   ["u", "แล้วของผมเองล่ะ", "GPF-ELIGIBLE-PENSION"]]},
+  {"id": "D5", "title": "ล้างข้อมูล และผู้ใช้อีกคนไม่เห็นข้อมูลกัน", "turns": [
+   ["u", "ผมเป็นสมาชิก กบข", "code:fact_updated"],
+   ["v", "สมาชิกกู้เงินจากกองทุนได้ไหม", "code:missing:gpf_member"],
+   ["u", "สมาชิกกู้เงินจากกองทุนได้ไหม", "GPF-LOAN"],
+   ["u", "เริ่มใหม่", "code:reset"],
+   ["u", "สมาชิกกู้เงินจากกองทุนได้ไหม", "code:missing:gpf_member"],
+   ["u", "แล้วคำนวณยังไง", "code:which_topic"]]},
+  {"id": "D6", "title": "คุยเรื่องอื่นแทรก และระบบรีสตาร์ตกลางคัน", "turns": [
+   ["u", "ผมเป็นสมาชิก กบข", "code:fact_updated"],
+   ["u", "ยื่นขอเงิน กบข แล้วได้เงินภายในกี่วัน", "GPF-PAYOUT-TIME"],
+   ["u", "ขอบคุณครับ", "code:thanks"],
+   ["u", "วันนี้อากาศดีนะ", "code:out_of_scope"],
+   ["restart", "", ""],
+   ["u", "แล้วออมต่อได้ไหม", "GPF-KEEP-SAVING"],
+   ["u", "ขอหลักฐาน", "refs:GPF-KEEP-SAVING"]]},
+  {"id": "D7", "title": "ภาษาพูดและคำถามต่อสั้นๆ", "turns": [
+   ["u", "อยากรู้เรื่องบำนาญ", "code:topic"],
+   ["u", "1", "GPF-DEF-PENSION"],
+   ["u", "แล้วจะได้เท่าไหร่", "code:missing:gpf_member"],
+   ["u", "เป็นครับ", "GPF-CALC-PENSION"],
+   ["u", "ลาออกตอนอายุ 50 ได้ไหม", "GPF-OLD-AGE"],
+   ["u", "มีสวัสดิการอะไรอีก", "GPF-PENSIONER-WELFARE"],
+   ["u", "ขอบคุณค่ะ", "code:thanks"]]}
+ ]
+}
