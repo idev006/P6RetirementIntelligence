@@ -70,6 +70,8 @@ def components(result: dict) -> list[Component]:
         shown.append(Warning(UNVERIFIED))
     if result["text"]:
         shown.append(Message(result["text"]))
+    if result.get("data", {}).get("why"):
+        shown.append(Message(result["data"]["why"]))
     for answer in result["answers"]:
         if answer["text"]:
             shown.append(Answer(answer["text"]))

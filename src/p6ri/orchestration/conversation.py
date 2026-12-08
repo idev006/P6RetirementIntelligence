@@ -29,6 +29,8 @@ _NO = {"ไม่", "ไม่ใช่", "ไม่เป็น", "ไม่ไ
 _MEMBERSHIP = re.compile(
     r"(?:จำผิด|ขอแก้|ที่จริง)? ?(?:ผม|ฉัน|ดิฉัน)?(ไม่ได้เป็น|ไม่เป็น|ไม่ใช่|เป็น)สมาชิก ?(?:กบข)?")
 _HISTORY_LIMIT = 20
+_WHY_NOT_MEMBER = ("เพราะท่านแจ้งไว้ว่าไม่เป็นสมาชิก กบข. ข้อมูลชุดนี้เป็นของสมาชิก กบข. "
+                   "ถ้าแจ้งผิด พิมพ์ เป็น หรือพิมพ์ เริ่มใหม่")
 _DIGITS = re.compile(r"[0-9๐-๙](?:[ -]?[0-9๐-๙]){4,}")  # ids, accounts, phones
 
 TEXT = {
@@ -180,6 +182,9 @@ class ConversationEngine:
     def _pending(self, question: str, session: Session) -> Turn | None:
         """Statements about oneself and replies to what the system just asked."""
         text = plain_reply(question)
+        if session.retry_faq and text in _YES:
+            facts = {**session.facts, "gpf_member": "yes"}
+            return self._deliver([session.retry_faq], self._cleared(session, facts))
         statement = _MEMBERSHIP.fullmatch(text)
         if statement and not session.waiting_field:
             facts = {**session.facts, "gpf_member": "yes" if statement[1] == "เป็น" else "no"}
@@ -497,6 +502,12 @@ class ConversationEngine:
             faq_id = faq_id or reply.candidates[0].faq_id
             session = replace(session, waiting_field=reply.code.partition(":")[2],
                               waiting_faq=faq_id, topic=self._topic_of(faq_id, session))
+        elif reply.code == "not_applicable" and session.facts.get("gpf_member") == "no":
+            # Say why, and let a wrong earlier answer be corrected with one tap.
+            session = replace(session, retry_faq=faq_id)
+            buttons = (Choice("ฉันเป็นสมาชิก กบข.", "เป็น"),) if faq_id else ()
+            reply = replace(reply, choices=buttons + (Choice("เริ่มใหม่", "เริ่มใหม่"),),
+                            data={**reply.data, "why": _WHY_NOT_MEMBER})
         elif reply.kind is Kind.CLARIFY:
             session = replace(session, options=tuple(c.faq_id for c in reply.candidates))
         elif reply.code == "disputed":
@@ -527,5 +538,5 @@ class ConversationEngine:
                     replace(turn.session, facts=session.facts))
 
     def _cleared(self, session: Session, facts=None) -> Session:
-        return replace(session, options=(), waiting_field="", waiting_faq="", want_aspect="",
+        return replace(session, options=(), waiting_field="", waiting_faq="", want_aspect="", retry_faq="",
                        want_subject="", facts=session.facts if facts is None else facts)

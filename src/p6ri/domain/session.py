@@ -25,3 +25,4 @@ class Session:
     version: int = 0  # set by durable stores to detect concurrent writes
     muted: bool = False  # the user asked for text only
     noticed: bool = False  # told that messages are recorded
+    retry_faq: str = ""  # refused because of what the user said earlier; "เป็น" corrects it
