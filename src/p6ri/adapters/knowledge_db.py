@@ -337,6 +337,26 @@ class KnowledgeBase:
             rows = c.execute("SELECT id,label,keywords FROM topics ORDER BY rowid").fetchall()
         return [Topic(i, label, tuple(json.loads(k))) for i, label, k in rows]
 
+    def review_items(self) -> list[dict]:
+        """The latest version of every FAQ that has content, as plain data for checking."""
+        with self._db.transaction() as c:
+            items = []
+            for row, faq_id, version, question in c.execute(
+                    "SELECT id,faq_id,version,question FROM faq_versions v WHERE version="
+                    "(SELECT MAX(version) FROM faq_versions w WHERE w.faq_id=v.faq_id) "
+                    "ORDER BY id").fetchall():
+                faq = self._load(c, row, PREVIEW_STATUS)
+                documents = [r[0] for r in c.execute(
+                    "SELECT d.document_id FROM faq_references r JOIN evidence e ON e.id=r.evidence_id "
+                    "LEFT JOIN document_versions d ON d.id=e.document_version_id "
+                    "WHERE r.faq_version_id=? ORDER BY r.display_order", (row,))]
+                items.append({
+                    "faq_id": faq_id, "version": version, "question": question, "answer": faq.answer,
+                    "applies_when": [f"{x.field} in {list(x.allowed)}" for x in faq.conditions],
+                    "evidence": [{"document_id": d or "", "locator": e.locator, "quote": e.quote}
+                                 for d, e in zip(documents, faq.evidence)]})
+        return items
+
     def counts(self) -> dict[str, int]:
         with self._db.transaction() as c:
             result = {name: c.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0]

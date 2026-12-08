@@ -1,0 +1,78 @@
+"""Prepare what the FAQ reviewer (.claude/agents/faq-reviewer.md) reads.
+
+  review_packet.py [OUTPUT_DIR]    default data/review/current (ignored by Git)
+
+Writes packet.json (latest version of each FAQ) and documents/<id>.txt, and prints the
+exact-text checks that need no model: is each quote and answer found in its document.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
+
+from build_poc_faq import clean_pages, find_pdftotext  # noqa: E402
+from p6ri.adapters.knowledge_db import KnowledgeBase  # noqa: E402
+from p6ri.composition import KNOWLEDGE_FILE  # noqa: E402
+
+
+def squash(text: str) -> str:
+    """Ignore line wrapping and footnote marks when comparing."""
+    return re.sub(r"\[\d+\]|\s+", "", text)
+
+
+def exact_text_problems(items: list[dict], texts: dict[str, str]) -> list[str]:
+    problems = []
+    for item in items:
+        cited = [squash(texts.get(e["document_id"], "")) for e in item["evidence"]]
+        if not cited:
+            problems.append(f"{item['faq_id']}: no evidence")
+        for evidence, text in zip(item["evidence"], cited):
+            if squash(evidence["quote"]) not in text:
+                problems.append(f"{item['faq_id']}: quote not found in {evidence['document_id'] or '?'}")
+        # An expert may write in their own words; this only reports it, for a person to judge.
+        if cited and not any(squash(item["answer"]) in text for text in cited):
+            problems.append(f"{item['faq_id']}: answer is not verbatim from a cited document")
+    return problems
+
+
+def document_texts(folder: Path) -> dict[str, str]:
+    texts = {}
+    for pdf in sorted(folder.glob("*.pdf")):
+        done = subprocess.run([find_pdftotext(), "-enc", "UTF-8", "-raw", str(pdf), "-"],
+                              capture_output=True, check=True)
+        texts[pdf.stem] = "\n".join(clean_pages(done.stdout.decode("utf-8", "replace")))
+    return texts
+
+
+def write_packet(out: Path, items: list[dict], texts: dict[str, str], titles: dict[str, str]) -> None:
+    (out / "documents").mkdir(parents=True, exist_ok=True)
+    for name, text in texts.items():
+        (out / "documents" / f"{name}.txt").write_text(text, encoding="utf-8")
+    listing = {name: {"title": titles.get(name, ""), "characters": len(text)}
+               for name, text in texts.items()}
+    (out / "packet.json").write_text(
+        json.dumps({"documents": listing, "items": items}, ensure_ascii=False, indent=1),
+        encoding="utf-8")
+
+
+def main(argv: list[str]) -> int:
+    sys.stdout.reconfigure(encoding="utf-8")
+    out = Path(argv[0]) if argv else ROOT / "data" / "review" / "current"
+    index = json.loads((ROOT / "data" / "documents" / "index.json").read_text(encoding="utf-8"))
+    items = KnowledgeBase(ROOT / KNOWLEDGE_FILE).review_items()
+    texts = document_texts(ROOT / "data" / "documents")
+    write_packet(out, items, texts, {k: v["title"] for k, v in index.items()})
+    print(f"packet: {len(items)} FAQ, {len(texts)} documents -> {out}")
+    print(*exact_text_problems(items, texts) or ["exact-text checks: no problem"], sep="\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
