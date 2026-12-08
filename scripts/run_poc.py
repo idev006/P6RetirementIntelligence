@@ -61,7 +61,7 @@ PLAN: dict[str, list[tuple[str, tuple]]] = {
     "P04 Deterministic response gate": [
         ("exact approved text and citations", t("core:multiple_answers_keep_their_own_references,change_after_approval_is_never_delivered,unverified_evidence_is_never_delivered")),
         ("missing conditions", t("core:matching_fact_unlocks_answer,known_mismatch_wins_over_missing_fact")),
-        ("stale or conflicting", t("core:effective_date_boundaries;knowledge_db:superseded_document_holds_what_cites_it")),
+        ("stale, or held as disputed (no automatic conflict detection)", t("core:effective_date_boundaries;knowledge_db:superseded_document_holds_what_cites_it,removal_and_hold")),
         ("calculator refusal", t("use_cases:use_case"))],
     "P05 OpenRouter baseline": [
         ("structured output, negatives, privacy (mock)", t("openrouter:request_limits_choices_and_denies_data_collection,only_valid_choices_are_trusted,ai_is_not_called_for_exact_match_or_personal_data")),
