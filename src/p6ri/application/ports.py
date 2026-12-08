@@ -105,5 +105,9 @@ class Engine(Protocol):
 
 
 class AudioLibrary(Protocol):
-    def find(self, text: str, voice: str) -> AudioClip | None:
-        """Approved audio of this voice saying exactly this text, or None."""
+    def find(self, text: str, voice: str, unheard: bool = False) -> AudioClip | None:
+        """Audio of this voice saying exactly this text, or None. Approved by a person unless
+        `unheard` also admits files made while answering."""
+
+    def make(self, text: str, voice: str) -> AudioClip | None:
+        """Create that audio now, or None when it cannot be done."""

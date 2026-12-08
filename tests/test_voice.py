@@ -1,5 +1,6 @@
 """Voice in the answer path. All content is made up; no speech engine is needed."""
 
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -9,6 +10,8 @@ import pytest
 from p6ri.adapters.audio_catalog import AudioCatalog
 from p6ri.adapters.knowledge_db import KnowledgeRepository
 from p6ri.adapters.memory import InMemorySessions
+from p6ri.adapters.speech_text import Unspeakable, speech_text
+from p6ri.adapters.speech_worker import WorkerSpeech
 from p6ri.composition import build_gateway
 from p6ri.domain.theme import SYSTEM_ADMIN
 from p6ri.infrastructure.webhook_server import create_server
@@ -119,6 +122,69 @@ def test_server_serves_only_approved_audio(catalog):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_a_short_unverified_draft_is_read_only_while_the_administrator_allows_it(base, catalog):  # noqa: F811
+    result = {"answers": [{"text": "ตัวบทสมมติ 200 บาท", "spoken": "", "unverified": True}], "data": {}}
+    wanted = listening_text(result)
+    assert wanted.endswith("ตัวบทสมมติ 200 บาท") and wanted != "ตัวบทสมมติ 200 บาท"  # warning first
+    result["answers"][0]["text"] = "ก" * 601
+    assert listening_text(result) == ""
+    catalog.approve([generate(catalog, wanted)], "ผู้ฟัง")
+    target = gateway(base, catalog)
+    find = lambda: target.execute("voice.find", {"text": wanted, "test_draft": "yes"})["code"]
+    assert find() == "no_audio"
+    target.execute("config.set", {"voice.test_drafts": "true"}, role=SYSTEM_ADMIN)
+    assert find() == "audio"
+
+
+class FakeSpeech:
+    def __init__(self):
+        self.made = []
+
+    def synthesize(self, text, voice, target):
+        self.made.append(text)
+        target.write_bytes(b"live")
+        return 900
+
+
+def test_live_audio_is_made_once_but_never_for_a_released_answer(base, catalog):  # noqa: F811
+    speech = FakeSpeech()
+    live = AudioCatalog(base.path, catalog.folder, speech)
+    target = gateway(base, live)
+    find = lambda **extra: target.execute("voice.find", {"text": SPOKEN, **extra})["code"]
+    assert find() == "no_audio" and not speech.made  # switched off
+    target.execute("config.set", {"voice.live": "true"}, role=SYSTEM_ADMIN)
+    assert find(released="yes") == "no_audio" and not speech.made
+    assert find() == "audio" and find() == "audio" and len(speech.made) == 1
+    assert find(released="yes") == "no_audio"  # nobody listened to that file
+    target.execute("config.set", {"voice.live": "false"}, role=SYSTEM_ADMIN)
+    assert find() == "no_audio"
+
+
+def test_the_speech_process_answers_line_by_line_and_failures_leave_text_only(tmp_path):
+    script = tmp_path / "fake.py"
+    script.write_text("import sys, json\n"
+                      "for line in sys.stdin:\n"
+                      "    text = json.loads(line)['text']\n"
+                      "    answer = {'unspeakable': 'x'} if text == 'no' else {'ms': len(text)}\n"
+                      "    print(json.dumps(answer), flush=True)\n", encoding="utf-8")
+    speech = WorkerSpeech([sys.executable, str(script)], timeout=20)
+    try:
+        assert speech.synthesize("abc", VOICE, tmp_path / "a") == 3
+        with pytest.raises(Unspeakable):
+            speech.synthesize("no", VOICE, tmp_path / "a")
+        assert speech.synthesize("abcd", VOICE, tmp_path / "a") == 4
+    finally:
+        speech.close()
+    with pytest.raises(RuntimeError):
+        WorkerSpeech([sys.executable, "-c", "pass"], timeout=20).synthesize("a", VOICE, tmp_path / "a")
+
+
+def test_footnote_marks_are_not_spoken_but_a_sum_is_not_guessed():
+    assert "*" not in speech_text('มาตรา 17* ข้อความ\n*"คำ"')
+    with pytest.raises(Unspeakable):
+        speech_text("2*3")
 
 
 def test_the_administrator_chooses_the_voice_and_words_follow_it(base, catalog):  # noqa: F811

@@ -84,11 +84,31 @@ def spoken_of(text: str, unverified: bool) -> str:
     return f"{UNVERIFIED_SPOKEN} {text}" if unverified else text
 
 
+DRAFT_LIMIT = 600  # characters; longer unverified excerpts are only read on screen
+
+
+def draft_reading(text: str) -> str:
+    """Speech for an unverified test draft without a spoken version; empty when too long."""
+    return spoken_of(text, True) if text and len(text) <= DRAFT_LIMIT else ""
+
+
+def is_test_draft(result: dict) -> bool:
+    """The audio would read an excerpt nobody has reviewed; the administrator must allow that."""
+    answers = result["answers"]
+    return len(answers) == 1 and not answers[0].get("spoken") and bool(answers[0].get("unverified"))
+
+
+def is_released(result: dict) -> bool:
+    """The reply carries an answer that was reviewed and published."""
+    return any(not a.get("unverified") and a["text"] for a in result["answers"])
+
+
 def listening_text(result: dict) -> str:
     """What the audio of this reply must say; empty when the reply has none.
 
-    An answer is only ever heard through the expert's spoken version, never read from the
-    full text. Without an answer, the system's own message may be heard.
+    A released answer is only ever heard through the expert's spoken version, never read from
+    the full text. A short unverified test draft may be read, warning first. Without an answer,
+    the system's own message may be heard.
     """
     if result.get("data", {}).get("muted"):
         return ""
@@ -97,6 +117,8 @@ def listening_text(result: dict) -> str:
         return result["text"]
     if len(answers) == 1 and answers[0].get("spoken") and answers[0]["text"]:
         return spoken_of(answers[0]["spoken"], bool(answers[0].get("unverified")))
+    if is_test_draft(result):
+        return draft_reading(answers[0]["text"])
     return ""
 
 

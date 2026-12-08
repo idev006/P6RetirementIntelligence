@@ -119,6 +119,7 @@ def speech_parts(written: str) -> list[Part]:
 
 def _prepare(written: str) -> str:
     text = written.translate(_THAI_TO_ARABIC)
+    text = re.sub(r"(?<!\d)\*|\*(?!\d)", " ", text)  # footnote marks of the law texts, not words
     text = re.sub(r"ภ\.\s*(?=\d)", "ตำรวจภูธรภาค ", text)
     text = _abbreviations(text)
     text = re.sub(r"(?<!\d)0(?:-?\d){7,9}(?!\d)", lambda m: _one_by_one(m[0]), text)  # phone

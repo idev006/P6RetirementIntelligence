@@ -11,7 +11,8 @@ from collections.abc import Callable, Iterable
 from p6ri.gateway.api import Gateway
 from p6ri.gateway.line import LineWebhook
 from p6ri.presentation.line_card import card
-from p6ri.presentation.view import blocks, choices, components, listening_text
+from p6ri.presentation.view import (blocks, choices, components, is_released,
+                                    is_test_draft, listening_text)
 
 log = logging.getLogger(__name__)
 
@@ -93,7 +94,9 @@ class LineBot:
         wanted = listening_text(result)
         if not wanted or not self._audio_url.startswith("https://"):
             return built
-        clip = self._gateway.execute("voice.find", {"text": wanted},
+        payload = {"text": wanted, "test_draft": "yes" if is_test_draft(result) else "",
+                   "released": "yes" if is_released(result) else ""}
+        clip = self._gateway.execute("voice.find", payload,
                                      request_id=result["request_id"])
         if clip["code"] != "audio":
             return built

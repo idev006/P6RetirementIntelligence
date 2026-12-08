@@ -10,10 +10,13 @@ import json
 import logging
 import secrets
 import sys
+import tempfile
+import threading
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from p6ri.adapters.audio_catalog import AudioCatalog
+from p6ri.adapters.speech_worker import WorkerSpeech
 from p6ri.adapters.config_store import InMemoryConfigStore, SqliteConfigStore
 from p6ri.adapters.knowledge_db import KnowledgeBase, KnowledgeRepository
 from p6ri.adapters.line_api import LineClient, load_line_config
@@ -171,6 +174,29 @@ def configured_choosers(root: Path, ledger: BudgetLedger):
     return chooser_for
 
 
+def live_speech(root: Path) -> WorkerSpeech | None:
+    """The speech process of the voice environment, or None where it is not installed."""
+    python = next((p for p in (root / ".venv-voice" / "Scripts" / "python.exe",
+                               root / ".venv-voice" / "bin" / "python") if p.is_file()), None)
+    if python is None:
+        return None
+    return WorkerSpeech([str(python), "-X", "utf8", str(root / "scripts" / "speech_worker.py"),
+                         str(root / "data" / "voice" / "vachana"),
+                         str(root / "data" / "voice" / "clips")])
+
+
+def warm_up(speech: WorkerSpeech, voice: str) -> None:
+    """Load the voice model before the first question, so that it does not wait for it."""
+    def run() -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            try:
+                speech.synthesize("สวัสดี", voice, Path(folder) / "warm.m4a")
+            except (RuntimeError, ValueError, OSError) as error:
+                logging.getLogger(__name__).warning("voice not ready: %s", error)
+
+    threading.Thread(target=run, daemon=True).start()
+
+
 def serve_line(args: list[str]) -> None:
     """--line FILE [--public-url URL]: answer listed testers from this computer.
 
@@ -181,7 +207,9 @@ def serve_line(args: list[str]) -> None:
     database = Database(root / DATABASE_FILE)
     clock = BangkokClock()
     url = args[args.index("--public-url") + 1] if "--public-url" in args[:-1] else ""
-    audio = AudioCatalog(Path(args[0]), root / AUDIO_FOLDER) if args[0].endswith(".db") else None
+    speech = live_speech(root)
+    audio = (AudioCatalog(Path(args[0]), root / AUDIO_FOLDER, speech)
+             if args[0].endswith(".db") else None)
     questions = SqliteQuestions(database, clock)
     gateway = build_gateway(
         open_knowledge(args[0], preview=True), clock, preview=True,
@@ -191,6 +219,9 @@ def serve_line(args: list[str]) -> None:
         questions=questions)
     bot = build_line_bot(root, gateway, database=database, audio_url=url, identities=questions)
     server = create_server(bot.receive, bot.process, audio=audio.read if audio else None)
+    if speech:
+        settings = ConfigService(SqliteConfigStore(database), ai_policy().models)
+        warm_up(speech, settings.snapshot()[1]["voice.name"])
     for message in SqliteInbox(database).recover():  # received but not answered before a stop
         server.pending.put_nowait(message)
     print(f"รับ webhook ที่ http://127.0.0.1:{server.server_port}{PATH}  (Ctrl+C เพื่อหยุด)")

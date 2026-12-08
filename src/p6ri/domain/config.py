@@ -73,6 +73,8 @@ SCHEMA = {s.key: s for s in (
     Setting("theme.title", "CFG-02", "หัวการ์ด (ว่าง = ตามธีม)", "", _text(40, empty=True)),
     Setting("theme.primary", "CFG-02", "สีหลัก (ว่าง = ตามธีม)", "", _text(7, empty=True)),
     Setting("voice.enabled", "CFG-02", "ส่งเสียงประกอบคำตอบ", False, _flag),
+    Setting("voice.test_drafts", "CFG-02", "อ่านร่างทดสอบข้อสั้น (ยังไม่ได้ตรวจ) ออกเสียง", False, _flag),
+    Setting("voice.live", "CFG-02", "สร้างเสียงสดตอนตอบ (ไม่มีคนฟังตรวจก่อน)", False, _flag),
     Setting("voice.name", "CFG-02", "เสียงที่ใช้ (" + ", ".join(f"{k} {v[0]}" for k, v in VOICES.items()) + ")",
             DEFAULT_VOICE, _voice),
     Setting("communication.contact", "CFG-02", "ข้อความติดต่อเจ้าหน้าที่",

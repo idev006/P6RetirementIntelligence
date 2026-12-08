@@ -1,8 +1,13 @@
-"""Approved audio files and what each one says (table audio_assets of the knowledge store)."""
+"""Audio files and what each one says (table audio_assets of the knowledge store).
+
+A file is heard after a person approved it, or, when made while answering (D-14), marked as
+heard by nobody.
+"""
 
 from __future__ import annotations
 
 import hashlib
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -11,27 +16,33 @@ from p6ri.adapters.sqlite_store import Transactions
 from p6ri.domain.messages import AudioClip
 
 
+UNHEARD = "LIVE (ไม่มีคนฟัง)"
+log = logging.getLogger(__name__)
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 class AudioCatalog:
-    def __init__(self, database: Path, folder: Path) -> None:
+    def __init__(self, database: Path, folder: Path, speech=None) -> None:
         self._db = Transactions(Path(database))
         self.folder = Path(folder)
+        self._speech = speech  # makes audio while answering; None = prepared files only
 
     def key(self, text: str, voice: str) -> str:
         """Depends on the voice and on what would be said; raises Unspeakable."""
         return hashlib.sha256(f"{voice}\0{speech_text(text)}".encode("utf-8")).hexdigest()[:32]
 
-    def find(self, text: str, voice: str) -> AudioClip | None:
+    def find(self, text: str, voice: str, unheard: bool = False) -> AudioClip | None:
         try:
             key = self.key(text, voice)
         except Unspeakable:
             return None
         with self._db.transaction() as c:
             row = c.execute("SELECT file, duration_ms FROM audio_assets WHERE key=? AND "
-                            "approved_by<>''", (key,)).fetchone()
+                            "approved_by<>'' AND (? OR approved_by<>?)",
+                            (key, unheard, UNHEARD)).fetchone()
         return AudioClip(*row) if row and (self.folder / row[0]).is_file() else None
 
     def read(self, file: str) -> bytes | None:
@@ -84,6 +95,21 @@ class AudioCatalog:
                 c.execute("INSERT INTO audit_events(at,actor,action,entity,entity_id) "
                           "VALUES(?,?,?,?,?)", (_now(), by, "approve", "audio", key))
         return count
+
+    def make(self, text: str, voice: str) -> AudioClip | None:
+        """Create the audio now. None when it cannot be made; the answer then stays text only."""
+        if self._speech is None:
+            return None
+        try:
+            key = self.key(text, voice)
+            self.folder.mkdir(parents=True, exist_ok=True)
+            if not self.exists(key):
+                self.add(text, voice, self._speech.synthesize(text, voice, self.path_for(text, voice)))
+            self.approve([key], UNHEARD)
+        except (Unspeakable, RuntimeError, OSError) as reason:
+            log.warning("no live audio: %s", reason)
+            return None
+        return self.find(text, voice, unheard=True)
 
     def reject(self, key: str, by: str) -> None:
         with self._db.transaction() as c:
