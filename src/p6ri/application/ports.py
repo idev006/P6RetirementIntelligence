@@ -30,6 +30,11 @@ class SearchCatalog(Protocol):
         """Ids of other FAQ worth suggesting after this one."""
 
 
+class QuestionLog(Protocol):
+    def record(self, conversation: str, text: str, code: str, faq_ids: str, keep_days: int) -> None:
+        """Keep one question and what the system did, for at most keep_days."""
+
+
 class GapLog(Protocol):
     """Unanswered situations for FAQ authors. Never receives the user's text."""
 

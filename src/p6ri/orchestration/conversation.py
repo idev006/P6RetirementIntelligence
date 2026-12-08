@@ -6,11 +6,13 @@ Every reply carries text or approved answers; nothing here composes legal conten
 
 from __future__ import annotations
 
+import hashlib
 import re
 import threading
 from dataclasses import dataclass, replace
 
-from p6ri.application.ports import Clock, Engine, GapLog, SearchCatalog, SessionStore
+from p6ri.application.ports import (Clock, Engine, GapLog, QuestionLog, SearchCatalog,
+                                    SessionStore)
 from p6ri.domain.dialogue import (BACK_TO_SELF, JOINERS, PERSONAL_AMOUNT, PERSONAL_DATA,
                                   TOPIC_LEAD, Reading, plain_reply, read)
 from p6ri.domain.faq import SearchEntry
@@ -27,6 +29,7 @@ _NO = {"ไม่", "ไม่ใช่", "ไม่เป็น", "ไม่ไ
 _MEMBERSHIP = re.compile(
     r"(?:จำผิด|ขอแก้|ที่จริง)? ?(?:ผม|ฉัน|ดิฉัน)?(ไม่ได้เป็น|ไม่เป็น|ไม่ใช่|เป็น)สมาชิก ?(?:กบข)?")
 _HISTORY_LIMIT = 20
+_DIGITS = re.compile(r"[0-9๐-๙](?:[ -]?[0-9๐-๙]){4,}")  # ids, accounts, phones
 
 TEXT = {
     "personal_data": "กรุณาอย่าส่งเลขบัตร เลขบัญชี หรือเบอร์โทรในแชต",
@@ -73,7 +76,9 @@ class ConversationEngine:
     commands = ("chat",)
 
     def __init__(self, ask: Engine, answer: Engine, catalog: SearchCatalog,
-                 sessions: SessionStore, clock: Clock, gaps: GapLog, contact: str) -> None:
+                 sessions: SessionStore, clock: Clock, gaps: GapLog, contact: str,
+                 questions: QuestionLog | None = None) -> None:
+        self._questions = questions
         self._ask = ask
         self._answer = answer
         self._sessions = sessions
@@ -94,8 +99,22 @@ class ConversationEngine:
         # one user must not both read the same state. The LINE server already has one worker.
         with self._turn:
             reply = self._handle(command)
+            self._note(command, reply)
         word = particle(command.config.get("voice.name", DEFAULT_VOICE))
         return replace(reply, text=reply.text.replace(PARTICLE, word))
+
+    def _note(self, command: Command, reply: Reply) -> None:
+        """Keep the question for the people who write FAQ. Never who asked it, never a message
+        that carried personal numbers; the conversation key changes every day."""
+        text = command.payload.get("q", "").strip()
+        if (not self._questions or not command.config.get("questions.keep", True) or not text
+                or reply.code in ("personal_data", "invalid_question")):
+            return
+        seed = f"{command.payload.get('user', '')}|{self._clock.today().isoformat()}"
+        self._questions.record(
+            hashlib.sha256(seed.encode("utf-8")).hexdigest()[:8], _DIGITS.sub("[ตัวเลข]", text),
+            reply.code, ",".join(a.faq_id for a in reply.answers),
+            command.config.get("questions.retention_days", 90))
 
     def _handle(self, command: Command) -> Reply:
         self._config = command.config

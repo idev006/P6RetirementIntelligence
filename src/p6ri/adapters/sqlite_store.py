@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS sessions(user_key TEXT PRIMARY KEY, version INTEGER N
   updated TEXT, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS gaps(id INTEGER PRIMARY KEY, day TEXT NOT NULL, code TEXT NOT NULL,
   topic TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS questions(id INTEGER PRIMARY KEY, day TEXT NOT NULL,
+  conversation TEXT NOT NULL, text TEXT NOT NULL, code TEXT NOT NULL, faq_ids TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS budget(id TEXT PRIMARY KEY, month TEXT NOT NULL, usd REAL NOT NULL,
   settled INTEGER NOT NULL);
 """
@@ -183,6 +185,31 @@ class SqliteGaps:
         with self._db.transaction() as c:
             c.execute("INSERT INTO gaps(day,code,topic) VALUES(?,?,?)",
                       (self._clock.today().isoformat(), code, topic))
+
+
+class SqliteQuestions:
+    """What users asked, to improve the FAQ. Stays in this database; old rows are removed."""
+
+    def __init__(self, database: Database, clock: Clock) -> None:
+        self._db = database
+        self._clock = clock
+
+    def record(self, conversation: str, text: str, code: str, faq_ids: str, keep_days: int) -> None:
+        today = self._clock.today()
+        with self._db.transaction() as c:
+            c.execute("DELETE FROM questions WHERE day < ?",
+                      ((today - timedelta(days=keep_days)).isoformat(),))
+            c.execute("INSERT INTO questions(day,conversation,text,code,faq_ids) VALUES(?,?,?,?,?)",
+                      (today.isoformat(), conversation, text, code, faq_ids))
+
+    def rows(self) -> list[tuple[str, str, str, str, str]]:
+        with self._db.transaction() as c:
+            return c.execute("SELECT day,conversation,text,code,faq_ids FROM questions "
+                             "ORDER BY id").fetchall()
+
+    def erase(self) -> int:
+        with self._db.transaction() as c:
+            return c.execute("DELETE FROM questions").rowcount
 
 
 class SqliteBudgetLedger:

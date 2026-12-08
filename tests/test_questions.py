@@ -1,0 +1,43 @@
+"""Keeping what users ask, without keeping who they are."""
+
+from datetime import date
+
+from p6ri.adapters.config_store import InMemoryConfigStore
+from p6ri.adapters.memory import FixedClock
+from p6ri.adapters.sqlite_store import Database, SqliteQuestions
+from p6ri.composition import build_gateway
+from p6ri.domain.theme import SYSTEM_ADMIN
+
+
+def system(tmp_path, day=date(2026, 12, 8), store=None):
+    log = SqliteQuestions(Database(tmp_path / "q.db"), FixedClock(day))
+    return build_gateway(clock=FixedClock(day), questions=log, config_store=store), log
+
+
+def test_question_and_outcome_are_kept_without_the_user(tmp_path):
+    gateway, log = system(tmp_path)
+    gateway.chat("user-secret-key", "การจองห้องประชุมตัวอย่างทำอย่างไร")
+    gateway.chat("user-secret-key", "เรื่องที่ไม่มีในระบบเลย")
+    first, second = log.rows()
+    assert first[2:] == ("การจองห้องประชุมตัวอย่างทำอย่างไร", first[3], "DEMO-001")
+    assert second[4] == "" and first[1] == second[1] and "user-secret-key" not in str(log.rows())
+
+
+def test_personal_numbers_are_never_stored(tmp_path):
+    gateway, log = system(tmp_path)
+    gateway.chat("u", "เลขบัตรผม 1 1111 11111 11 1")
+    gateway.chat("u", "ตำแหน่งเลขที่ 12345 ถามเรื่องจองห้อง")
+    texts = [row[2] for row in log.rows()]
+    assert texts == ["ตำแหน่งเลขที่ [ตัวเลข] ถามเรื่องจองห้อง"]
+
+
+def test_old_questions_are_removed_and_recording_can_be_off(tmp_path):
+    store = InMemoryConfigStore()
+    gateway, log = system(tmp_path, store=store)
+    gateway.chat("u", "คำถามเก่า")
+    later, log = system(tmp_path, date(2027, 6, 1), store)
+    later.chat("u", "คำถามใหม่")
+    assert [row[2] for row in log.rows()] == ["คำถามใหม่"]
+    later.execute("config.set", {"questions.keep": "false"}, role=SYSTEM_ADMIN)
+    later.chat("u", "ไม่ต้องจด")
+    assert len(log.rows()) == 1 and log.erase() == 1 and log.rows() == []

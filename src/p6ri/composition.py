@@ -23,7 +23,8 @@ from p6ri.adapters.openrouter import OpenRouterChooser, load_api_key
 from p6ri.adapters.poc_file import PocFileRepository
 from p6ri.adapters.settings import load_settings
 from p6ri.adapters.sqlite_store import (Database, SqliteBudgetLedger, SqliteGaps, SqliteInbox,
-                                        SqliteOutbox, SqliteSessions)
+                                        SqliteOutbox, SqliteQuestions,
+                                        SqliteSessions)
 from p6ri.application.config_service import ConfigService
 from p6ri.application.engines.answer import AnswerEngine
 from p6ri.application.engines.config import ConfigEngine
@@ -90,7 +91,7 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
                   gaps: GapLog | None = None,
                   config_store: ConfigStore | None = None,
                   sessions: SessionStore | None = None,
-                  chooser_for=None, audio=None) -> Gateway:
+                  chooser_for=None, audio=None, questions=None) -> Gateway:
     """faqs must also provide entries() and topics() (the search catalog)."""
     repository = faqs or demo_repository()
     clock = clock or BangkokClock()
@@ -99,7 +100,8 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
     settings = ConfigService(config_store or InMemoryConfigStore(), ai_policy().models)
     ask = AskPipeline(retrieval, answer, chooser=chooser, chooser_for=chooser_for)
     conversation = ConversationEngine(ask, answer, repository, sessions or InMemorySessions(),
-                                      clock, gaps or InMemoryGaps(), DEFAULTS["communication.contact"])
+                                      clock, gaps or InMemoryGaps(), DEFAULTS["communication.contact"],
+                                      questions)
     engines = [answer, retrieval, CalculatorEngine(), ask, conversation, ThemeEngine(settings),
                ConfigEngine(settings, load_defaults()["profiles"]), VoiceEngine(audio)]
     return Gateway(CoreEngine(engines, settings.snapshot))
@@ -183,7 +185,8 @@ def serve_line(args: list[str]) -> None:
         open_knowledge(args[0], preview=True), clock, preview=True,
         config_store=SqliteConfigStore(database), sessions=SqliteSessions(database, clock),
         gaps=SqliteGaps(database, clock),
-        chooser_for=configured_choosers(root, budget_ledger(database, clock)), audio=audio)
+        chooser_for=configured_choosers(root, budget_ledger(database, clock)), audio=audio,
+        questions=SqliteQuestions(database, clock))
     bot = build_line_bot(root, gateway, database=database, audio_url=url)
     server = create_server(bot.receive, bot.process, audio=audio.read if audio else None)
     for message in SqliteInbox(database).recover():  # received but not answered before a stop

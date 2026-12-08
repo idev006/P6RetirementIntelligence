@@ -77,6 +77,8 @@ SCHEMA = {s.key: s for s in (
             DEFAULT_VOICE, _voice),
     Setting("communication.contact", "CFG-02", "ข้อความติดต่อเจ้าหน้าที่",
             "กรุณาติดต่อเจ้าหน้าที่ของหน่วยงานต้นสังกัด (ยังไม่ได้กำหนดช่องทางที่รับรอง)", _text(300)),
+    Setting("questions.keep", "CFG-07", "บันทึกคำถามของผู้ใช้เพื่อปรับปรุงระบบ", True, _flag),
+    Setting("questions.retention_days", "CFG-07", "วันเก็บคำถาม", 90, _number(1, 365, int)),
     Setting("context.retention_days", "CFG-07", "วันเก็บบทสนทนา", 30, _number(1, 30, int)),
     Setting("retrieval.min_score", "CFG-08", "คะแนนค้นขั้นต่ำ", 0.30, _number(0.2, 0.9)),
     Setting("retrieval.margin", "CFG-08", "ระยะห่างที่ถือว่ากำกวม", 0.05, _number(0.02, 0.3)),
