@@ -2,6 +2,7 @@
 
   questions.py            summary and a CSV (data/state/QUESTIONS.csv, ignored by Git)
   questions.py erase      remove every stored question
+  questions.py forget ID  a person asks to be erased (their LINE user id)
 """
 
 from __future__ import annotations
@@ -26,16 +27,20 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["erase"]:
         print(f"erased {log.erase()}")
         return 0
-    rows = log.rows()
+    if argv[:1] == ["forget"] and len(argv) == 2:
+        print(f"removed {log.forget_person(argv[1])} messages and the identity")
+        return 0
+    rows = log.rows_with_identity()
     target = ROOT / DATABASE_FILE.parent / "QUESTIONS.csv"
     with target.open("w", encoding="utf-8-sig", newline="") as stream:
         writer = csv.writer(stream)
-        writer.writerow(["วันที่", "บทสนทนา", "ข้อความที่พิมพ์", "ผลของระบบ", "FAQ ที่ตอบ"])
+        writer.writerow(["วันที่", "บทสนทนา", "ข้อความที่พิมพ์", "ผลของระบบ", "FAQ ที่ตอบ",
+                         "LINE user ID (เฉพาะผู้ยินยอม)"])
         for row in rows:  # a cell that a spreadsheet would run as a formula is kept as text
             writer.writerow([("'" + v) if v[:1] in "=+-@" else v for v in row])
-    codes = collections.Counter(code for _, _, _, code, _ in rows)
+    codes = collections.Counter(row[3] for row in rows)
     print(f"{len(rows)} messages", dict(codes.most_common()))
-    missed = [text for _, _, text, code, ids in rows if not ids and code.startswith("no_match")]
+    missed = [row[2] for row in rows if not row[4] and row[3].startswith("no_match")]
     for text, times in collections.Counter(missed).most_common(15):
         print(f"  ไม่มีคำตอบ {times}x: {text}")
     print(target)

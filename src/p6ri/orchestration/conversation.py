@@ -23,6 +23,8 @@ from p6ri.domain.voices import DEFAULT_VOICE, PARTICLE, particle
 
 _RESET = {"reset", "เริ่มใหม่", "เริ่มเรื่องใหม่", "ลืมข้อมูลก่อนหน้า", "เริ่มเรื่องใหม่ลืมข้อมูลก่อนหน้า"}
 _MUTE, _UNMUTE = "ปิดเสียง", "เปิดเสียง"
+_AGREE = {"ยินยอม", "ฉันยินยอม", "ยอมรับ"}
+_DISAGREE = {"ไม่ยินยอม", "ถอนความยินยอม", "ยกเลิกความยินยอม", "ไม่ยอมรับ"}
 _YES = {"ใช่", "เป็น", "เป็นสมาชิก", "เป็นสมาชิกกบข", "ถูกต้อง"}
 _NO = {"ไม่", "ไม่ใช่", "ไม่เป็น", "ไม่ได้เป็น", "ไม่เป็นสมาชิก", "ไม่ได้เป็นสมาชิก"}
 # A whole message stating membership. "สมมติ..." and questions do not match.
@@ -54,6 +56,8 @@ TEXT = {
     "which_case": "หมายถึงออกจากงานกรณีใด (พิมพ์เลขข้อ)",
     "voice_off": "ปิดเสียงแล้ว จะตอบเป็นข้อความอย่างเดียว พิมพ์ เปิดเสียง เมื่อต้องการฟังอีก",
     "voice_on": "เปิดเสียงแล้ว",
+    "consent_yes": "บันทึกความยินยอมแล้ว จะเก็บบัญชี LINE คู่กับข้อความต่อจากนี้ ถอนได้โดยพิมพ์ ถอนความยินยอม",
+    "consent_no": "ไม่เก็บบัญชี LINE ของท่าน และเลิกผูกข้อความที่เคยบันทึกกับตัวท่านแล้ว",
 }
 
 
@@ -118,10 +122,11 @@ class ConversationEngine:
             return
         user = command.payload.get("user", "")
         conversation = self._conversations.setdefault(user, secrets.token_hex(4))
+        agreed = reply.data.get("identified") == "1"
         self._questions.record(
             conversation, _DIGITS.sub("[ตัวเลข]", text),
             reply.code, ",".join(a.faq_id for a in reply.answers),
-            command.config.get("questions.retention_days", 90))
+            command.config.get("questions.retention_days", 90), user if agreed else "")
 
     def _handle(self, command: Command) -> Reply:
         self._config = command.config
@@ -142,6 +147,8 @@ class ConversationEngine:
         if normalize(question) in _RESET:
             self._sessions.delete(user)
             self._conversations.pop(user, None)
+            if session.consent:  # consent is not part of what "start again" forgets
+                self._sessions.save(user, Session(consent=session.consent, updated=today))
             return replace(say(Kind.INFO, "reset"), choices=self._topic_buttons())
 
         notice = {}
@@ -150,6 +157,19 @@ class ConversationEngine:
             notice = {"notice": command.config.get("questions.notice", "").replace("{days}", str(days))}
             session = replace(session, noticed=True)
             self._conversations.pop(user, None)
+        word = plain_reply(question)
+        if self._questions and word in _AGREE | _DISAGREE:
+            agreed = word in _AGREE
+            self._sessions.save(user, replace(session, consent="yes" if agreed else "no",
+                                              updated=today))
+            reply = say(Kind.INFO, "consent_yes" if agreed else "consent_no")
+            return replace(reply, choices=self._topic_buttons(),
+                           data={"consent": "yes" if agreed else "no",
+                                 **({"identified": "1"} if agreed else {})})
+        if notice and session.consent != "yes":
+            ask = (Choice("ยินยอม", "ยินยอม"), Choice("ไม่ยินยอม", "ไม่ยินยอม"))
+        else:
+            ask = ()
         if normalize(question) in (_MUTE, _UNMUTE):
             muted = normalize(question) == _MUTE
             self._sessions.save(user, replace(session, muted=muted, updated=today))
@@ -161,8 +181,9 @@ class ConversationEngine:
         turn = self._pending(question, session) or self._route(question, session)
         self._sessions.save(user, replace(turn.session, updated=today))
         reply = replace(turn.reply, choices=turn.reply.choices or self._choices(turn.reply))
-        muted = {"muted": "1"} if session.muted else {}
-        return replace(reply, data={**reply.data, **notice, **muted})
+        flags = {**({"muted": "1"} if session.muted else {}),
+                 **({"identified": "1"} if session.consent == "yes" else {})}
+        return replace(reply, choices=reply.choices + ask, data={**reply.data, **notice, **flags})
 
     def _choices(self, reply: Reply) -> tuple[Choice, ...]:
         """What the user can tap next, matching what _pending understands when typed."""

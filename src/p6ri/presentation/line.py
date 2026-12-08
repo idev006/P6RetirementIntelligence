@@ -72,10 +72,11 @@ def with_audio(built: list[dict], base_url: str, clip: dict) -> list[dict]:
 class LineBot:
     def __init__(self, webhook: LineWebhook, gateway: Gateway,
                  reply: Callable[[str, list[str]], None], tester_ids: Iterable[str],
-                 inbox=None, outbox=None, audio_url: str = "") -> None:
+                 inbox=None, outbox=None, audio_url: str = "", identities=None) -> None:
         self._webhook = webhook
         self._gateway = gateway
         self._reply = reply
+        self._identities = identities  # real LINE ids, only for users who agreed
         self._audio_url = audio_url.rstrip("/")  # public HTTPS address of this server
         self._inbox = inbox  # durable stores; None keeps everything in memory
         self._outbox = outbox
@@ -98,6 +99,14 @@ class LineBot:
             return built
         return with_audio(built, self._audio_url, clip["data"])
 
+    def _apply_consent(self, user_key: str, answer: str | None) -> None:
+        if not self._identities or not answer:
+            return
+        if answer == "yes" and self._webhook.channel_id(user_key):
+            self._identities.consent(user_key, self._webhook.channel_id(user_key))
+        elif answer == "no":
+            self._identities.withdraw(user_key)
+
     def process(self, message) -> None:
         """Handle each event once: the outbox is claimed before anything is sent."""
         if self._outbox and not self._outbox.begin(message.event_id):
@@ -109,6 +118,7 @@ class LineBot:
                                             request_id=message.event_id)
                 texts = messages(result, self._gateway.theme())
                 texts = self._add_audio(result, texts)
+                self._apply_consent(message.user_key, result["data"].get("consent"))
                 log.info("answered request=%s kind=%s code=%s", result["request_id"],
                          result["kind"], result["code"])
             else:

@@ -119,7 +119,8 @@ def build_chooser(models: str, api_key: str, ledger: BudgetLedger,
 
 
 def build_line_bot(root: Path, gateway: Gateway, config=None, reply=None,
-                   database: Database | None = None, audio_url: str = "") -> LineBot:
+                   database: Database | None = None, audio_url: str = "",
+                   identities=None) -> LineBot:
     """With a database the pseudonym key must be stable, so sessions survive a restart."""
     config = config or load_line_config(root)
     inbox = SqliteInbox(database) if database else InMemoryInbox()
@@ -127,7 +128,7 @@ def build_line_bot(root: Path, gateway: Gateway, config=None, reply=None,
     webhook = LineWebhook(config.channel_secret.encode(), key, inbox)
     return LineBot(webhook, gateway, reply or LineClient(config.access_token).reply,
                    config.tester_ids, inbox if database else None,
-                   SqliteOutbox(database) if database else None, audio_url)
+                   SqliteOutbox(database) if database else None, audio_url, identities)
 
 
 def pseudonym_key(root: Path) -> bytes:
@@ -181,13 +182,14 @@ def serve_line(args: list[str]) -> None:
     clock = BangkokClock()
     url = args[args.index("--public-url") + 1] if "--public-url" in args[:-1] else ""
     audio = AudioCatalog(Path(args[0]), root / AUDIO_FOLDER) if args[0].endswith(".db") else None
+    questions = SqliteQuestions(database, clock)
     gateway = build_gateway(
         open_knowledge(args[0], preview=True), clock, preview=True,
         config_store=SqliteConfigStore(database), sessions=SqliteSessions(database, clock),
         gaps=SqliteGaps(database, clock),
         chooser_for=configured_choosers(root, budget_ledger(database, clock)), audio=audio,
-        questions=SqliteQuestions(database, clock))
-    bot = build_line_bot(root, gateway, database=database, audio_url=url)
+        questions=questions)
+    bot = build_line_bot(root, gateway, database=database, audio_url=url, identities=questions)
     server = create_server(bot.receive, bot.process, audio=audio.read if audio else None)
     for message in SqliteInbox(database).recover():  # received but not answered before a stop
         server.pending.put_nowait(message)

@@ -37,7 +37,10 @@ CREATE TABLE IF NOT EXISTS sessions(user_key TEXT PRIMARY KEY, version INTEGER N
 CREATE TABLE IF NOT EXISTS gaps(id INTEGER PRIMARY KEY, day TEXT NOT NULL, code TEXT NOT NULL,
   topic TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS questions(id INTEGER PRIMARY KEY, day TEXT NOT NULL,
-  conversation TEXT NOT NULL, text TEXT NOT NULL, code TEXT NOT NULL, faq_ids TEXT NOT NULL);
+  conversation TEXT NOT NULL, text TEXT NOT NULL, code TEXT NOT NULL, faq_ids TEXT NOT NULL,
+  user_key TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS identities(user_key TEXT PRIMARY KEY, line_user_id TEXT NOT NULL,
+  consented_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS budget(id TEXT PRIMARY KEY, month TEXT NOT NULL, usd REAL NOT NULL,
   settled INTEGER NOT NULL);
 """
@@ -77,6 +80,9 @@ class Database(Transactions):
             for statement in _SCHEMA.split(";"):
                 if statement.strip():
                     connection.execute(statement)
+            columns = [row[1] for row in connection.execute("PRAGMA table_info(questions)")]
+            if "user_key" not in columns:  # databases made before consent existed
+                connection.execute("ALTER TABLE questions ADD COLUMN user_key TEXT NOT NULL DEFAULT ''")
             connection.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
 
 
@@ -194,18 +200,51 @@ class SqliteQuestions:
         self._db = database
         self._clock = clock
 
-    def record(self, conversation: str, text: str, code: str, faq_ids: str, keep_days: int) -> None:
+    def record(self, conversation: str, text: str, code: str, faq_ids: str, keep_days: int,
+               user_key: str = "") -> None:
         today = self._clock.today()
         with self._db.transaction() as c:
             c.execute("DELETE FROM questions WHERE day < ?",
                       ((today - timedelta(days=keep_days)).isoformat(),))
-            c.execute("INSERT INTO questions(day,conversation,text,code,faq_ids) VALUES(?,?,?,?,?)",
-                      (today.isoformat(), conversation, text, code, faq_ids))
+            c.execute("INSERT INTO questions(day,conversation,text,code,faq_ids,user_key) "
+                      "VALUES(?,?,?,?,?,?)",
+                      (today.isoformat(), conversation, text, code, faq_ids, user_key))
 
     def rows(self) -> list[tuple[str, str, str, str, str]]:
         with self._db.transaction() as c:
             return c.execute("SELECT day,conversation,text,code,faq_ids FROM questions "
                              "ORDER BY id").fetchall()
+
+    def rows_with_identity(self) -> list[tuple[str, str, str, str, str, str]]:
+        """As rows(), plus the LINE user id of users who consented (else empty)."""
+        with self._db.transaction() as c:
+            return c.execute(
+                "SELECT q.day,q.conversation,q.text,q.code,q.faq_ids,COALESCE(i.line_user_id,'') "
+                "FROM questions q LEFT JOIN identities i ON i.user_key=q.user_key AND q.user_key<>'' "
+                "ORDER BY q.id").fetchall()
+
+    def consent(self, user_key: str, line_user_id: str) -> None:
+        with self._db.transaction() as c:
+            c.execute("INSERT OR REPLACE INTO identities VALUES(?,?,?)",
+                      (user_key, line_user_id, self._clock.today().isoformat()))
+
+    def withdraw(self, user_key: str) -> None:
+        """Forget who this is; the questions stay, no longer linked to anyone."""
+        with self._db.transaction() as c:
+            c.execute("PRAGMA secure_delete=ON")
+            c.execute("DELETE FROM identities WHERE user_key=?", (user_key,))
+            c.execute("UPDATE questions SET user_key='' WHERE user_key=?", (user_key,))
+
+    def forget_person(self, line_user_id: str) -> int:
+        """A request to be erased: remove the person's questions and identity."""
+        with self._db.transaction() as c:
+            c.execute("PRAGMA secure_delete=ON")
+            keys = [r[0] for r in c.execute("SELECT user_key FROM identities WHERE line_user_id=?",
+                                            (line_user_id,))]
+            removed = sum(c.execute("DELETE FROM questions WHERE user_key=?", (k,)).rowcount
+                          for k in keys)
+            c.execute("DELETE FROM identities WHERE line_user_id=?", (line_user_id,))
+        return removed
 
     def erase(self) -> int:
         with self._db.transaction() as c:

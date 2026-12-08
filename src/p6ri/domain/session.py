@@ -25,4 +25,5 @@ class Session:
     version: int = 0  # set by durable stores to detect concurrent writes
     muted: bool = False  # the user asked for text only
     noticed: bool = False  # told that messages are recorded
+    consent: str = ""  # "yes"/"no": whether the user agreed to be identified
     retry_faq: str = ""  # refused because of what the user said earlier; "เป็น" corrects it

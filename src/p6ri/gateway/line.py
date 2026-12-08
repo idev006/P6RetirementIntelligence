@@ -39,9 +39,14 @@ class LineWebhook:
         self._secret = channel_secret
         self._pseudonym_key = pseudonym_key
         self._inbox = inbox
+        self._channel_ids: dict[str, str] = {}  # pseudonym -> real id, memory only
 
     def pseudonym(self, user_id: str) -> str:
         return hmac.new(self._pseudonym_key, user_id.encode("utf-8"), hashlib.sha256).hexdigest()
+
+    def channel_id(self, user_key: str) -> str:
+        """The real LINE id of a sender seen since start; asked for only after consent."""
+        return self._channel_ids.get(user_key, "")
 
     def handle(self, body: bytes, signature: str) -> WebhookResult:
         if len(body) > MAX_BODY_BYTES:
@@ -79,6 +84,8 @@ class LineWebhook:
             redelivery = event.get("deliveryContext", {}).get("isRedelivery") is True
         except (KeyError, TypeError, AttributeError):
             return None
+        if isinstance(values[1], str):
+            self._channel_ids[self.pseudonym(values[1])] = values[1]
         if not all(isinstance(v, str) and v for v in values) or type(timestamp) is not int:
             return None
         event_id, user_id, text, reply_token = values

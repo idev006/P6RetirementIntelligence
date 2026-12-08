@@ -77,8 +77,9 @@ def components(result: dict) -> list[Component]:
             shown.append(Answer(answer["text"]))
         if answer["references"]:
             shown.append(References(tuple(answer["references"])))
-    if result.get("choices") and any(a["text"] for a in result["answers"]):
-        names = "\n".join(f"{i}) {c['value']}" for i, c in enumerate(result["choices"], 1))
+    suggested = [c for c in result.get("choices", ()) if c["label"].startswith("ถามต่อ")]
+    if suggested:
+        names = "\n".join(f"{i}) {c['value']}" for i, c in enumerate(suggested, 1))
         shown.append(Related(f"คำถามที่เกี่ยวข้อง\n{names}"))
     if result.get("choices"):
         shown.append(Choices(tuple((c["label"], c["value"]) for c in result["choices"])))

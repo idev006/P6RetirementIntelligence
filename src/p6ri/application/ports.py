@@ -31,8 +31,11 @@ class SearchCatalog(Protocol):
 
 
 class QuestionLog(Protocol):
-    def record(self, conversation: str, text: str, code: str, faq_ids: str, keep_days: int) -> None:
-        """Keep one question and what the system did, for at most keep_days."""
+    def record(self, conversation: str, text: str, code: str, faq_ids: str, keep_days: int,
+               user_key: str = "") -> None:
+        """Keep one question and what the system did, for at most keep_days.
+
+        user_key is given only for users who agreed to be identified."""
 
 
 class GapLog(Protocol):
