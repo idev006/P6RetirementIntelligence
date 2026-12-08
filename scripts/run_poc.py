@@ -86,7 +86,8 @@ PLAN: dict[str, list[tuple[str, tuple]]] = {
         ("page numbers, scanned or garbled files", blocked("ต้องให้ผู้เชี่ยวชาญตรวจกับหน้าต้นฉบับ"))],
     "P12 Reliability, security, load": [
         ("auth, isolation, secret scan, recovery", t("check_secrets:detects;theme:role_cannot_be_claimed_in_payload_or_chat;durable:unanswered_messages_are_recovered_or_expired,concurrent_session_write_is_detected")),
-        ("10,000 requests, 8 at a time, on this computer", ("real", "load")),
+        ("10,000 requests from 8 senders, one engine turn at a time, no AI", ("real", "load")),
+        ("simultaneous messages of one user", t("poc_gaps:simultaneous_messages_of_one_user_all_get_a_reply")),
         ("100k volume, OCI loss, D1 quota, security test", blocked("ต้องมีทรัพยากรจริงและการอนุมัติ"))],
     "P13 Backup, recovery, handover": [
         ("local backup, restore elsewhere, release rollback", t("poc_gaps:backup_restores_to_a_new_place_with_the_same_answers;knowledge_db:new_draft_does_not_change_what_users_see_and_rollback_restores")),

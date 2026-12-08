@@ -7,6 +7,7 @@ Every reply carries text or approved answers; nothing here composes legal conten
 from __future__ import annotations
 
 import re
+import threading
 from dataclasses import dataclass, replace
 
 from p6ri.application.ports import Clock, Engine, GapLog, SearchCatalog, SessionStore
@@ -75,13 +76,20 @@ class ConversationEngine:
         self._gaps = gaps
         self._default_contact = self._contact = contact
         self._config: dict = {}
+        self._turn = threading.Lock()
         self._entries = {e.faq_id: e for e in catalog.entries()}
         self._topics = catalog.topics()
 
     # ----- turn handling -----
 
     def handle(self, command: Command) -> Reply:
-        self._config = command.config  # single worker per process; one request at a time
+        # One turn at a time: the request's settings are held on the engine, and two turns of
+        # one user must not both read the same state. The LINE server already has one worker.
+        with self._turn:
+            return self._handle(command)
+
+    def _handle(self, command: Command) -> Reply:
+        self._config = command.config
         self._contact = command.config.get("communication.contact", self._default_contact)
         user = command.payload.get("user", "")
         question = command.payload.get("q", "").strip()

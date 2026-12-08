@@ -2,11 +2,13 @@
 
 import shutil
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
 from p6ri.adapters.knowledge_db import KnowledgeBase, KnowledgeRepository, current_revision
 from p6ri.adapters.memory import InMemorySessions
+from p6ri.adapters.sqlite_store import Database, SqliteSessions
 from p6ri.composition import build_gateway
 from p6ri.domain.faq import Condition
 from p6ri.infrastructure.migrate import upgrade
@@ -92,6 +94,14 @@ def test_one_request_id_follows_the_request_and_logs_hold_no_user_text(base, cap
     assert gateway.chat("user-key", "อีกข้อความ")["request_id"] not in ("", "event-1")
     assert "request=event-1 command=chat" in caplog.text
     assert "ข้อความลับ" not in caplog.text and "user-key" not in caplog.text
+
+
+def test_simultaneous_messages_of_one_user_all_get_a_reply(base, tmp_path):  # noqa: F811
+    base.release([("A", approve(base))], "หัวหน้า")
+    gateway = conversation(base, SqliteSessions(Database(tmp_path / "s.db"), CLOCK))
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        replies = list(pool.map(lambda _: gateway.chat("u", QUESTION), range(80)))
+    assert {r["kind"] for r in replies} == {"answer"}
 
 
 def test_changing_the_model_mid_dialogue_loses_nothing(base):  # noqa: F811
