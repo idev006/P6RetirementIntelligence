@@ -59,7 +59,7 @@ def main() -> int:
     import soundfile
     from pythaitts import TTS, preprocess_text
     from pythaitts.pretrained.makham import MakHamTTS
-    from speech_text import Unspeakable, chunks, negation_kept, speech_text
+    from speech_text import Unspeakable, negation_kept, speech_parts, speech_text
 
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
@@ -70,7 +70,6 @@ def main() -> int:
     for name, text in spoken.items():
         if not negation_kept(text, checker._text_to_phonemes(text)):
             raise Unspeakable(f"{name}: a negation would be pronounced wrongly")
-    pause = numpy.zeros(int(RATE * 0.25), dtype="float32")
     results = {"read_as": spoken, "library_would_read": {k: preprocess_text(v) for k, v in SENTENCES.items()},
                "voices": {}}
     engines: dict[str, object] = {}
@@ -83,8 +82,9 @@ def main() -> int:
             wav, m4a = OUT / f"{voice}-{name}.wav", OUT / f"{voice}-{name}.m4a"
             started = time.perf_counter()
             pieces = []
-            for part in chunks(spoken[name]):
-                pieces += [engine.tts(part, return_type="waveform", **options), pause]
+            for part, pause in speech_parts(text):
+                pieces += [engine.tts(part, return_type="waveform", **options),
+                           numpy.zeros(int(RATE * pause), dtype="float32")]
             soundfile.write(wav, numpy.concatenate(pieces[:-1]), RATE)
             seconds = time.perf_counter() - started
             audio, rate = soundfile.read(wav)

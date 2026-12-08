@@ -2,7 +2,8 @@
 
 import pytest
 
-from speech_text import Unspeakable, chunks, negation_kept, number_words, speech_text
+from speech_text import (Unspeakable, chunks, negation_kept, number_words, speech_parts,
+                         speech_text)
 
 
 @pytest.mark.parametrize(("number", "words"), [
@@ -50,3 +51,10 @@ def test_long_text_is_split_at_pauses_without_losing_anything():
 def test_a_negation_read_with_another_tone_is_detected():
     assert negation_kept("ได้หรือ ไม่", "daːj↘ rɯː↗ maj↘")
     assert not negation_kept("ได้หรือไม่", "daːj↘ rɯː↗.maj↓")
+
+
+def test_letter_names_are_synthesised_one_at_a_time():
+    assert [p for p, _ in speech_parts("ท่านเป็นสมาชิก กบข. หรือไม่")] == [
+        "ท่านเป็นสมาชิก", "กอ", "บอ", "ขอ", "หรือ ไม่"]
+    assert [pause for _, pause in speech_parts("สมาชิก กบข. ขอ")] == [0.1, 0.06, 0.06, 0.1, 0.25]
+    assert speech_parts("ขอ ข้อมูล") == [("ขอ ข้อมูล", 0.25)]  # the word "ขอ" is not a letter name

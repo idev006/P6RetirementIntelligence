@@ -28,6 +28,11 @@ READINGS = json.loads(
 CHUNK_CHARACTERS = 220
 
 
+# A voice runs letter names together ("กอบอขอ"), so each one is synthesised on its own.
+_LETTER = "\u2063"  # invisible mark around a letter name
+LETTER_PAUSE, EDGE_PAUSE, PHRASE_PAUSE = 0.06, 0.1, 0.25
+
+
 class Unspeakable(ValueError):
     pass
 
@@ -56,7 +61,7 @@ def _one_by_one(text: str) -> str:
 
 def letter_names(abbreviation: str) -> str:
     """The name of each consonant is the consonant followed by อ."""
-    return " ".join(c + "อ" for c in abbreviation if "ก" <= c <= "ฮ")
+    return " ".join(f"{_LETTER}{c}อ{_LETTER}" for c in abbreviation if "ก" <= c <= "ฮ")
 
 
 def _abbreviations(text: str) -> str:
@@ -80,6 +85,27 @@ def _decimal(match: re.Match) -> str:
 
 
 def speech_text(written: str) -> str:
+    """The words to be said."""
+    return _prepare(written).replace(_LETTER, "")
+
+
+def speech_parts(written: str) -> list[tuple[str, float]]:
+    """What to synthesise one piece at a time, each with the pause that follows it."""
+    pieces = re.split(f"{_LETTER}([^{_LETTER} ]+){_LETTER}", _prepare(written))
+    parts: list[tuple[str, float]] = []
+    for number, piece in enumerate(pieces):
+        if number % 2:  # a letter name
+            parts.append((piece, LETTER_PAUSE))
+        elif piece.strip():
+            if parts and parts[-1][1] == LETTER_PAUSE:
+                parts[-1] = (parts[-1][0], EDGE_PAUSE)
+            texts = chunks(piece)
+            after = EDGE_PAUSE if number + 1 < len(pieces) else PHRASE_PAUSE
+            parts += [(t, PHRASE_PAUSE) for t in texts[:-1]] + [(texts[-1], after)]
+    return parts
+
+
+def _prepare(written: str) -> str:
     text = written.translate(_THAI_TO_ARABIC)
     text = re.sub(r"ภ\.\s*(?=\d)", "ตำรวจภูธรภาค ", text)
     text = _abbreviations(text)
