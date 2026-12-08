@@ -3,21 +3,26 @@
 import json
 from datetime import date
 
+from p6ri.adapters.config_store import InMemoryConfigStore
 from p6ri.adapters.line_api import LineConfig
 from p6ri.adapters.memory import FixedClock
 from p6ri.adapters.sqlite_store import Database, SqliteQuestions
 from p6ri.composition import build_gateway, build_line_bot
+from p6ri.domain.theme import SYSTEM_ADMIN
 from p6ri.gateway.line import signature_of
 
 TESTER = "U" + "1" * 32
 QUESTION = "การจองห้องประชุมตัวอย่างทำอย่างไร"
 
 
-def system(tmp_path):
+def system(tmp_path, ask_first=True):
+    store = InMemoryConfigStore()
+    build_gateway(config_store=store).execute(
+        "config.set", {"privacy.consent_flow": str(ask_first).lower()}, role=SYSTEM_ADMIN)
     clock = FixedClock(date(2026, 12, 8))
     log = SqliteQuestions(Database(tmp_path / "q.db"), clock)
     sent = []
-    bot = build_line_bot(tmp_path, build_gateway(clock=clock, questions=log),
+    bot = build_line_bot(tmp_path, build_gateway(clock=clock, questions=log, config_store=store),
                          LineConfig("s", "t", (TESTER,)), lambda token, m: sent.append(m),
                          identities=log)
 
@@ -68,3 +73,15 @@ def test_a_person_can_be_erased(tmp_path):
     say("ยินยอม")
     say(QUESTION)
     assert log.forget_person(TESTER) == 2 and ids(log) == []
+
+
+def test_during_development_every_turn_is_kept_with_the_user_and_nothing_is_asked(tmp_path):
+    say, log = system(tmp_path, ask_first=False)
+    first = say(QUESTION)
+    assert "ยินยอม" not in first and "บันทึกข้อความ" not in first
+    say("ปิดเสียง")
+    say("เลขบัตร 1 1111 11111 11 1")
+    rows = log.history()
+    assert [r[1] for r in rows] == [TESTER] * 3
+    assert rows[0][3] == QUESTION and "[DEMO-001 v1]" in rows[0][4] and rows[0][0][:4].isdigit()
+    assert rows[2][3] == "[ข้อความมีเลขประจำตัวหรือเบอร์โทร]" and not any("1111" in r[3] + r[4] for r in rows)

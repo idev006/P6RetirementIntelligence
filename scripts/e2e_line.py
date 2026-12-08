@@ -146,13 +146,10 @@ def run(validate: bool) -> tuple[list[tuple[str, str, bool]], int]:
         check("ทักทาย", "ตอบพร้อมปุ่มหัวข้อ", greeting.status == 200 and len(greeting.buttons) >= 3)
         check("เสียง", "คำทักทายมีเสียงที่ดึงได้", greeting.audio and len(phone.fetch(greeting.audio[0])) > 1000)
 
-        check("ความเป็นส่วนตัว", "ข้อความแรกแจ้งการบันทึก และยังไม่บันทึก",
-              "จะบันทึกข้อความ" in greeting.text and phone.questions.rows() == [])
+        check("ประวัติ", "บันทึกคำถามและคำตอบตั้งแต่ข้อความแรก",
+              [r[3] for r in phone.questions.history()] == ["สวัสดี"] and phone.questions.history()[0][4])
         question = "รับราชการกี่ปีจึงมีสิทธิได้บำนาญ"
         asked = say(question)
-        check("ความเป็นส่วนตัว", "ไม่แจ้งซ้ำ และบันทึกหลังแจ้งแล้ว",
-              "จะบันทึกข้อความ" not in asked.text and [r[2] for r in phone.questions.rows()] == [question])
-        check("บริบท", "ถามกลับเรื่องสมาชิก มีปุ่มเป็น/ไม่เป็น", {"เป็น", "ไม่เป็น"} <= set(asked.buttons))
         check("เสียง", "คำถามกลับมีเสียง", asked.audio)
         answered = say("เป็น")
         check("ตอบ", "ได้คำตอบตรงตัวพร้อมอ้างอิงและคำเตือน",

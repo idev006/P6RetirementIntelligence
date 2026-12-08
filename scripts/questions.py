@@ -1,6 +1,6 @@
-"""Questions users asked, for the people who improve the FAQ. Data stays on this machine.
+"""Conversation history, for analysis and for improving the FAQ. Data stays on this machine.
 
-  questions.py            summary and a CSV (data/state/QUESTIONS.csv, ignored by Git)
+  questions.py            summary and a CSV (data/state/HISTORY.csv, ignored by Git)
   questions.py erase      remove every stored question
   questions.py forget ID  a person asks to be erased (their LINE user id)
 """
@@ -30,17 +30,17 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["forget"] and len(argv) == 2:
         print(f"removed {log.forget_person(argv[1])} messages and the identity")
         return 0
-    rows = log.rows_with_identity()
-    target = ROOT / DATABASE_FILE.parent / "QUESTIONS.csv"
+    rows = log.history()
+    target = ROOT / DATABASE_FILE.parent / "HISTORY.csv"
     with target.open("w", encoding="utf-8-sig", newline="") as stream:
         writer = csv.writer(stream)
-        writer.writerow(["วันที่", "บทสนทนา", "ข้อความที่พิมพ์", "ผลของระบบ", "FAQ ที่ตอบ",
-                         "LINE user ID (เฉพาะผู้ยินยอม)"])
+        writer.writerow(["เวลา", "LINE user ID", "บทสนทนา", "ผู้ใช้พิมพ์", "ระบบตอบ", "ผลของระบบ", "FAQ"])
         for row in rows:  # a cell that a spreadsheet would run as a formula is kept as text
             writer.writerow([("'" + v) if v[:1] in "=+-@" else v for v in row])
-    codes = collections.Counter(row[3] for row in rows)
-    print(f"{len(rows)} messages", dict(codes.most_common()))
-    missed = [row[2] for row in rows if not row[4] and row[3].startswith("no_match")]
+    codes = collections.Counter(row[5] for row in rows)
+    print(f"{len(rows)} turns, {len({r[1] for r in rows if r[1]})} identified users",
+          dict(codes.most_common()))
+    missed = [row[3] for row in rows if not row[6] and row[5].startswith("no_match")]
     for text, times in collections.Counter(missed).most_common(15):
         print(f"  ไม่มีคำตอบ {times}x: {text}")
     print(target)

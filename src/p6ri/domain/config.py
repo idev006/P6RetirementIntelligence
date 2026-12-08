@@ -77,14 +77,16 @@ SCHEMA = {s.key: s for s in (
             DEFAULT_VOICE, _voice),
     Setting("communication.contact", "CFG-02", "ข้อความติดต่อเจ้าหน้าที่",
             "กรุณาติดต่อเจ้าหน้าที่ของหน่วยงานต้นสังกัด (ยังไม่ได้กำหนดช่องทางที่รับรอง)", _text(300)),
-    Setting("questions.keep", "CFG-07", "บันทึกคำถามของผู้ใช้เพื่อปรับปรุงระบบ", True, _flag),
+    Setting("privacy.consent_flow", "CFG-07",
+            "แจ้งและขอความยินยอมก่อนเก็บ (ปิดช่วงพัฒนา เปิดก่อนให้ผู้ใช้จริง)", False, _flag),
+    Setting("questions.keep", "CFG-07", "บันทึกประวัติการสนทนาเพื่อวิเคราะห์และปรับปรุงระบบ", True, _flag),
     Setting("questions.notice", "CFG-07", "คำแจ้งการบันทึก ({days} = จำนวนวันเก็บ)",
             "แจ้งเพื่อทราบ: ระบบจะบันทึกข้อความที่สนทนา เพื่อใช้ปรับปรุงและพัฒนาระบบ "
             "เก็บไว้ไม่เกิน {days} วัน กรุณาอย่าพิมพ์ชื่อ เลขประจำตัว หรือข้อมูลส่วนตัว "
             "ถ้ายินยอมให้เก็บบัญชี LINE (user ID) ของท่านคู่กับข้อความ พิมพ์ ยินยอม "
             "ถ้าไม่ยินยอมก็ใช้งานได้ตามปกติ โดยไม่ผูกกับตัวตน และถอนได้โดยพิมพ์ ถอนความยินยอม",
             _text(500)),
-    Setting("questions.retention_days", "CFG-07", "วันเก็บคำถาม", 90, _number(1, 365, int)),
+    Setting("questions.retention_days", "CFG-07", "วันเก็บประวัติ", 365, _number(1, 365, int)),
     Setting("context.retention_days", "CFG-07", "วันเก็บบทสนทนา", 30, _number(1, 30, int)),
     Setting("retrieval.min_score", "CFG-08", "คะแนนค้นขั้นต่ำ", 0.30, _number(0.2, 0.9)),
     Setting("retrieval.margin", "CFG-08", "ระยะห่างที่ถือว่ากำกวม", 0.05, _number(0.02, 0.3)),

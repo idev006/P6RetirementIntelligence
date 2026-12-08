@@ -108,25 +108,30 @@ class ConversationEngine:
         # one user must not both read the same state. The LINE server already has one worker.
         with self._turn:
             reply = self._handle(command)
+            word = particle(command.config.get("voice.name", DEFAULT_VOICE))
+            reply = replace(reply, text=reply.text.replace(PARTICLE, word))
+            if self._questions and not command.config.get("privacy.consent_flow", False):
+                # development: every reply, also early ones, says who it belongs to
+                reply = replace(reply, data={**reply.data, "identified": "1", "consent": "yes"})
             self._note(command, reply)
-        word = particle(command.config.get("voice.name", DEFAULT_VOICE))
-        return replace(reply, text=reply.text.replace(PARTICLE, word))
+        return reply
 
     def _note(self, command: Command, reply: Reply) -> None:
-        """Keep the question for the people who write FAQ. Never who asked it, never a message
-        that carried personal numbers; the conversation key changes every day."""
+        """Keep the turn (what was typed and what the system said) for analysis."""
         text = command.payload.get("q", "").strip()
         if (not self._questions or not command.config.get("questions.keep", True) or not text
-                or reply.code in ("personal_data", "invalid_question")
-                or "notice" in reply.data):  # typed before the user was told: not kept
+                or "notice" in reply.data):  # with consent on: typed before the user was told
             return
+        if reply.code == "personal_data":
+            text = "[ข้อความมีเลขประจำตัวหรือเบอร์โทร]"
         user = command.payload.get("user", "")
         conversation = self._conversations.setdefault(user, secrets.token_hex(4))
         agreed = reply.data.get("identified") == "1"
         self._questions.record(
             conversation, _DIGITS.sub("[ตัวเลข]", text),
             reply.code, ",".join(a.faq_id for a in reply.answers),
-            command.config.get("questions.retention_days", 90), user if agreed else "")
+            command.config.get("questions.retention_days", 365), user if agreed else "",
+            "\n".join([reply.text, *(f"[{a.faq_id} v{a.version}]" for a in reply.answers)]).strip())
 
     def _handle(self, command: Command) -> Reply:
         self._config = command.config
@@ -151,6 +156,9 @@ class ConversationEngine:
                 self._sessions.save(user, Session(consent=session.consent, updated=today))
             return replace(say(Kind.INFO, "reset"), choices=self._topic_buttons())
 
+        ask_first = command.config.get("privacy.consent_flow", False)
+        if self._questions and not ask_first:
+            session = replace(session, noticed=True)  # nothing to announce or ask
         notice = {}
         if self._questions and command.config.get("questions.keep", True) and not session.noticed:
             days = command.config.get("questions.retention_days", 90)
@@ -158,7 +166,7 @@ class ConversationEngine:
             session = replace(session, noticed=True)
             self._conversations.pop(user, None)
         word = plain_reply(question)
-        if self._questions and word in _AGREE | _DISAGREE:
+        if self._questions and ask_first and word in _AGREE | _DISAGREE:
             agreed = word in _AGREE
             self._sessions.save(user, replace(session, consent="yes" if agreed else "no",
                                               updated=today))

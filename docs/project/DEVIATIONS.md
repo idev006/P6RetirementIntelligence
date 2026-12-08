@@ -37,7 +37,10 @@
 Local AI (classifier/embedding), Cloudflare D1/R2, Knowledge Studio, Resource Control Center,
 configuration UI, backup/restore ฯลฯ ตาม Kanban
 
-## D-13 บันทึกคำถามของผู้ใช้ (Owner สั่ง 2026-12-08)
+## D-13 บันทึกประวัติการสนทนา (Owner สั่ง 2026-12-08)
+**ช่วงพัฒนา (มติล่าสุด):** ปิดคำแจ้งและการขอความยินยอม (`privacy.consent_flow=false`) เก็บคำถาม คำตอบ และ
+LINE user ID ทุกข้อความ 365 วัน ดูด้วย `scripts/questions.py` (ได้ `HISTORY.csv`)
+**ก่อนเปิดให้ผู้ใช้จริง:** ตั้ง `privacy.consent_flow=true` ซึ่งจะใช้ขั้นตอนข้างล่างนี้
 เดิมระบบลบข้อความผู้ใช้หลังตอบ และบันทึกเฉพาะรหัสเหตุการณ์ที่ตอบไม่ได้
 ใหม่: เก็บข้อความที่พิมพ์ ผลของระบบ และ FAQ ที่ตอบ ใน `p6ri.db` ตาราง `questions`
 - บอทแจ้งการบันทึกในข้อความแรกของบทสนทนา (แก้คำได้ที่ `questions.notice`) และ**ไม่บันทึกข้อความแรกนั้น**

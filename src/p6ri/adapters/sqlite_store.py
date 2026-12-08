@@ -14,7 +14,7 @@ import uuid
 from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import asdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from p6ri.application.ports import Clock
@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS gaps(id INTEGER PRIMARY KEY, day TEXT NOT NULL, code 
   topic TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS questions(id INTEGER PRIMARY KEY, day TEXT NOT NULL,
   conversation TEXT NOT NULL, text TEXT NOT NULL, code TEXT NOT NULL, faq_ids TEXT NOT NULL,
-  user_key TEXT NOT NULL DEFAULT '');
+  user_key TEXT NOT NULL DEFAULT '', at TEXT NOT NULL DEFAULT '', reply TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS identities(user_key TEXT PRIMARY KEY, line_user_id TEXT NOT NULL,
   consented_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS budget(id TEXT PRIMARY KEY, month TEXT NOT NULL, usd REAL NOT NULL,
@@ -81,8 +81,9 @@ class Database(Transactions):
                 if statement.strip():
                     connection.execute(statement)
             columns = [row[1] for row in connection.execute("PRAGMA table_info(questions)")]
-            if "user_key" not in columns:  # databases made before consent existed
-                connection.execute("ALTER TABLE questions ADD COLUMN user_key TEXT NOT NULL DEFAULT ''")
+            for name in ("user_key", "at", "reply"):  # columns added after the first release
+                if name not in columns:
+                    connection.execute(f"ALTER TABLE questions ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
             connection.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
 
 
@@ -194,21 +195,22 @@ class SqliteGaps:
 
 
 class SqliteQuestions:
-    """What users asked, to improve the FAQ. Stays in this database; old rows are removed."""
+    """Conversation history, for analysis. Stays in this database; old rows are removed."""
 
     def __init__(self, database: Database, clock: Clock) -> None:
         self._db = database
         self._clock = clock
 
     def record(self, conversation: str, text: str, code: str, faq_ids: str, keep_days: int,
-               user_key: str = "") -> None:
+               user_key: str = "", reply: str = "") -> None:
         today = self._clock.today()
         with self._db.transaction() as c:
             c.execute("DELETE FROM questions WHERE day < ?",
                       ((today - timedelta(days=keep_days)).isoformat(),))
-            c.execute("INSERT INTO questions(day,conversation,text,code,faq_ids,user_key) "
-                      "VALUES(?,?,?,?,?,?)",
-                      (today.isoformat(), conversation, text, code, faq_ids, user_key))
+            c.execute("INSERT INTO questions(day,conversation,text,code,faq_ids,user_key,at,reply) "
+                      "VALUES(?,?,?,?,?,?,?,?)",
+                      (today.isoformat(), conversation, text, code, faq_ids, user_key,
+                       datetime.now().isoformat(timespec="seconds"), reply))
 
     def rows(self) -> list[tuple[str, str, str, str, str]]:
         with self._db.transaction() as c:
@@ -222,6 +224,15 @@ class SqliteQuestions:
                 "SELECT q.day,q.conversation,q.text,q.code,q.faq_ids,COALESCE(i.line_user_id,'') "
                 "FROM questions q LEFT JOIN identities i ON i.user_key=q.user_key AND q.user_key<>'' "
                 "ORDER BY q.id").fetchall()
+
+    def history(self) -> list[tuple[str, str, str, str, str, str, str]]:
+        """(time, LINE user id, conversation, message, reply, outcome, FAQ ids) in order."""
+        with self._db.transaction() as c:
+            return c.execute(
+                "SELECT CASE WHEN q.at='' THEN q.day ELSE q.at END, COALESCE(i.line_user_id,''), "
+                "q.conversation, q.text, q.reply, q.code, q.faq_ids FROM questions q "
+                "LEFT JOIN identities i ON i.user_key=q.user_key AND q.user_key<>'' ORDER BY q.id"
+            ).fetchall()
 
     def consent(self, user_key: str, line_user_id: str) -> None:
         with self._db.transaction() as c:

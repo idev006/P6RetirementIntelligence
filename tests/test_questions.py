@@ -11,6 +11,9 @@ from p6ri.presentation import view
 
 
 def system(tmp_path, day=date(2026, 12, 8), store=None):
+    store = store or InMemoryConfigStore()
+    build_gateway(config_store=store).execute("config.set", {"privacy.consent_flow": "true"},
+                                              role=SYSTEM_ADMIN)
     log = SqliteQuestions(Database(tmp_path / "q.db"), FixedClock(day))
     return build_gateway(clock=FixedClock(day), questions=log, config_store=store), log
 
@@ -31,7 +34,7 @@ def test_personal_numbers_are_never_stored(tmp_path):
     gateway.chat("u", "เลขบัตรผม 1 1111 11111 11 1")
     gateway.chat("u", "ตำแหน่งเลขที่ 12345 ถามเรื่องจองห้อง")
     texts = [row[2] for row in log.rows()]
-    assert texts == ["ตำแหน่งเลขที่ [ตัวเลข] ถามเรื่องจองห้อง"]
+    assert texts == ["[ข้อความมีเลขประจำตัวหรือเบอร์โทร]", "ตำแหน่งเลขที่ [ตัวเลข] ถามเรื่องจองห้อง"]
 
 
 def test_old_questions_are_removed_and_recording_can_be_off(tmp_path):
@@ -39,7 +42,7 @@ def test_old_questions_are_removed_and_recording_can_be_off(tmp_path):
     gateway, log = system(tmp_path, store=store)
     gateway.chat("u", "สวัสดี")
     gateway.chat("u", "คำถามเก่า")
-    later, log = system(tmp_path, date(2027, 6, 1), store)
+    later, log = system(tmp_path, date(2028, 6, 1), store)
     later.chat("u", "สวัสดี")
     later.chat("u", "คำถามใหม่")
     assert [row[2] for row in log.rows()] == ["คำถามใหม่"]
@@ -51,7 +54,7 @@ def test_old_questions_are_removed_and_recording_can_be_off(tmp_path):
 def test_user_is_told_once_per_conversation_and_that_message_is_not_kept(tmp_path):
     gateway, log = system(tmp_path)
     first = gateway.chat("u", "การจองห้องประชุมตัวอย่างทำอย่างไร")
-    assert "บันทึก" in first["data"]["notice"] and "90" in first["data"]["notice"] and log.rows() == []
+    assert "บันทึก" in first["data"]["notice"] and "365" in first["data"]["notice"] and log.rows() == []
     assert view.components(first)[0].text == first["data"]["notice"]
     assert "notice" not in gateway.chat("u", "สวัสดี")["data"] and len(log.rows()) == 1
     gateway.chat("u", "เริ่มใหม่")
