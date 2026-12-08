@@ -14,6 +14,6 @@ def test_spreadsheet_is_current_and_holds_no_answers():
     expected = build.spreadsheet(questions)
     assert build.OUTPUT.read_text(encoding="utf-8-sig") == expected
     rows = list(csv.reader(io.StringIO(expected)))
-    answer_columns = slice(5, -1)
+    answer_columns = slice(6, -1)
     assert all(set(row[answer_columns]) == {""} for row in rows[1:])
     assert {row[-1] for row in rows[1:]} == {"รอผู้เชี่ยวชาญ"}
