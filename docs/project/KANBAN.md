@@ -7,7 +7,7 @@
 | Milestone | เป้าวันที่ (เสนอ) | Done |
 |---|---|---|
 | M0 G0 Baseline | 2026-12-18 | 5/8 |
-| M1 G1 Research | 2027-01-29 | 3/7 |
+| M1 G1 Research | 2027-01-29 | 4/8 |
 | M2 G2 Feasibility | 2027-03-31 | 4/10 |
 | M3 G3 MVP | 2027-06-30 | 1/7 |
 | M4 G4 Quality | 2027-08-13 | 0/7 |
@@ -23,13 +23,13 @@
 
 | ID | งาน | MS | P | ผู้ทำ | รอการ์ด |
 |---|---|---|---|---|---|
-| K-013 | ยืนยัน 4 หมวดนำร่องและรวบรวม PDF ต้นฉบับ | M1 | P1 | expert | K-012 |
+| K-013 | ยืนยันหมวดและคำถาม และรวบรวม PDF ต้นฉบับ | M1 | P1 | expert | K-012 |
 | K-019 | ผู้เชี่ยวชาญตรวจ FAQ ทดลอง 21 ข้อและข้อสงสัยด้านเนื้อหา | M2 | P1 | expert | K-012, K-017 |
 | K-023 | ทดสอบ LINE sandbox จริงและ auth ไป OCI | M2 | P1 | claude | K-021, K-022 |
 | K-025 | ตัดสินใจ runtime จากผล POC | M2 | P1 | owner | K-022 |
 | K-030 | OpenRouter baseline และ canonical schema | M3 | P1 | claude | K-015, K-020 |
 | K-034 | Budget ledger และ privacy redaction | M3 | P1 | claude | K-030 |
-| K-036 | เขียนและรับรอง FAQ นำร่อง 30–50 ข้อ แล้วขยายถึง 150 | M3 | P1 | expert | K-013 |
+| K-036 | เขียนและรับรอง FAQ: นำร่อง 30–50 ข้อ, ความสำคัญ 1 (122 ข้อ), แล้วขยายถึง ≥300 | M3 | P1 | expert | K-013 |
 | K-032 | Local inference บน OCI ARM64 | M3 | P2 | claude | K-015 |
 | K-033 | Hybrid benchmark เทียบ baseline | M3 | P2 | claude | K-030, K-032 |
 | K-035 | ความถูกต้องของหลักฐานจาก PDF | M3 | P2 | claude | K-024 |
@@ -72,7 +72,7 @@
 | K-007 | CI บน GitHub Actions (test + secret scan) — ติด: เขียน workflow แล้ว รอ push รอบแรกจึงรันได้ | M0 | P1 | claude | K-006 |
 | K-022 | Cloudflare Python Workers/D1/R2 บน sandbox — ติด: วัดรอบแรกแล้ว รออนุมัติสร้าง D1 เพื่อวัดภาระใกล้จริง | M2 | P1 | claude | K-006, K-014 |
 
-## Done (13)
+## Done (14)
 
 | ID | งาน | MS | P | ผู้ทำ | รอการ์ด |
 |---|---|---|---|---|---|
@@ -84,6 +84,7 @@
 | K-010 | วิจัย quota, ราคา, license, region จากเอกสารทางการ | M1 | P1 | claude | - |
 | K-014 | บัญชี sandbox Cloudflare และสิทธิ Wrangler | M1 | P1 | owner | K-010 |
 | K-016 | ดาวน์โหลดเอกสารสาธารณะตั้งต้นและตรวจคุณภาพข้อความ (ยังไม่ผ่านผู้เชี่ยวชาญ) | M1 | P1 | claude | - |
+| K-027 | ร่างรายการคำถาม ≥300 ข้อ 20 หมวด (D-12, ไม่มีคำตอบ) | M1 | P1 | claude | - |
 | K-017 | POC ถาม-ตอบ รอบ 1: query pipeline แบบเทียบตัวอักษรและวัดผล (ยังไม่ผ่านเกณฑ์) | M2 | P1 | claude | - |
 | K-020 | Response gate แบบ deterministic (mock) | M2 | P1 | claude | K-006 |
 | K-021 | LINE webhook: ลายเซ็น, dedupe, redelivery (mock) | M2 | P1 | claude | K-006 |
