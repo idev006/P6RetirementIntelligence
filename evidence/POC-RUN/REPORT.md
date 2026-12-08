@@ -1,9 +1,9 @@
 # ผลรัน POC ในเครื่อง
 
-- เวลา: 2026-12-08T09:27:36+00:00 · commit `b80105f`
+- เวลา: 2026-12-08T09:46:49+00:00 · commit `26e0b43`
 - สภาพแวดล้อม: Windows 11, Python 3.12.10
 - คำสั่ง: `.venv/Scripts/python.exe scripts/run_poc.py` · ค่าใช้จ่าย 0 (ไม่เรียก API)
-- เทสต์ทั้งหมด: 419/419 ผ่าน
+- เทสต์ทั้งหมด: 430/430 ผ่าน
 - รายการตรวจ: PASS 45, FAIL 0, BLOCKED 16, NOT_RUN 9
 - PASS หมายถึงผ่านเฉพาะขอบเขตของการตรวจนั้น ข้อมูลในเทสต์เป็นข้อมูลสมมติ
 - สถานะใน `ssot/poc.yaml` ยังไม่เปลี่ยน
@@ -111,7 +111,7 @@
 | การตรวจ | ผล | หลักฐาน/เหตุผล |
 |---|---|---|
 | auth, isolation, secret scan, recovery | PASS | 7/7 กรณี |
-| 10,000 requests from 8 senders, one engine turn at a time, no AI | PASS | ผิดพลาด 0/10000, 83 คำขอ/วินาที, p50 97 ms, p95 122 ms, สูงสุด 180 ms |
+| 10,000 requests from 8 senders, one engine turn at a time, no AI | PASS | ผิดพลาด 0/10000, 81 คำขอ/วินาที, p50 98 ms, p95 120 ms, สูงสุด 297 ms |
 | simultaneous messages of one user | PASS | 1/1 กรณี |
 | 100k volume, OCI loss, D1 quota, security test | BLOCKED | ต้องมีทรัพยากรจริงและการอนุมัติ |
 
@@ -132,7 +132,7 @@
 | PT-06 preserve conversation state | PASS | 1/1 กรณี |
 | PT-07 switch DB backend | BLOCKED | ยังไม่อนุมัติสร้าง D1 |
 | PT-08 40 UC on alternate runtime | NOT_RUN | ยังไม่ได้รันบน Workers |
-| PT-09 rebuild from Git (tests on a fresh clone) | PASS | 419 passed in 14.61s |
+| PT-09 rebuild from Git (tests on a fresh clone) | PASS | 430 passed in 16.40s |
 | PT-10 failed migration rolls back | PASS | 1/1 กรณี |
 
 ### P15 Orchestrator
