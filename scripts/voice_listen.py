@@ -1,22 +1,27 @@
 """Machine listening: transcribe the trial audio and compare it with what was asked for.
 
 Run after voice_trial.py:  .venv-voice/Scripts/python.exe scripts/voice_listen.py
-The recogniser makes its own mistakes and hides tone errors, so a difference is a place
-for a person to listen, and no difference is not proof that the audio is right.
+Uses PyThaiASR (Typhoon ASR edge, offline). The recogniser makes its own mistakes and
+hides tone errors, so a difference is a place for a person to listen, and no difference
+is not proof that the audio is right.
 """
 
 from __future__ import annotations
 
 import difflib
 import json
+import os
 import re
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 from speech_text import Unspeakable, speech_text
-from voice_trial import OUT, SENTENCES, VOICES  # also sets the cache location
+from voice_trial import HOME, OUT, SENTENCES, VOICES  # also sets the offline settings
 
-MODEL = "Systran/faster-whisper-small"
+os.environ.setdefault("PYTHAIASR_DATA_DIR", str(HOME / "asr"))
+MODEL = "typhoon_asr_edge"
 
 
 def comparable(text: str) -> str:
@@ -45,33 +50,23 @@ def error_rate(expected: str, heard: str) -> float:
     return previous[-1] / max(1, len(expected))
 
 
-def decode(path):
-    """16 kHz mono samples via ffmpeg (the installed av release breaks the built-in reader)."""
-    import numpy
+def transcribe(audio: Path) -> str:
+    from pythaiasr import asr
 
-    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(path), "-f", "f32le", "-ac", "1",
-                          "-ar", "16000", "-"], capture_output=True, check=True).stdout
-    return numpy.frombuffer(raw, dtype=numpy.float32)
+    with tempfile.TemporaryDirectory() as folder:
+        wav = Path(folder) / "a.wav"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(audio), "-ac", "1", "-ar", "16000",
+                        str(wav)], check=True)
+        return str(asr(str(wav), model=MODEL)).strip()
 
 
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
-    from faster_whisper import WhisperModel
-
-    model = WhisperModel(MODEL, device="cpu", compute_type="int8")
-    # Left to itself the model writes "สองแสน" as "200"; forbid digits so it writes what it hears.
-    tokens = range(max(model.hf_tokenizer.get_vocab().values()) + 1)
-    digits = [i for i in tokens if any(c.isdigit() for c in model.hf_tokenizer.decode([i]))]
     results: dict = {"model": MODEL, "voices": {}}
     for voice in VOICES:
         rows = []
         for name, written in SENTENCES.items():
-            segments, _ = model.transcribe(decode(OUT / f"{voice}-{name}.m4a"), language="th",
-                                           beam_size=5, condition_on_previous_text=False,
-                                           suppress_tokens=[-1, *digits],
-                                           temperature=0.0,  # no retries,
-                                           max_new_tokens=300)  # and no endless repetition
-            heard = "".join(s.text for s in segments).strip()
+            heard = transcribe(OUT / f"{voice}-{name}.m4a")
             expected, got = comparable(speech_text(written)), comparable(heard)
             rows.append({"name": name, "heard": heard, "error_rate": error_rate(expected, got),
                          "negations": [expected.count("ไม่"), got.count("ไม่")],
@@ -86,7 +81,7 @@ def main() -> int:
         print(f"== {name}")
         for voice, rows in results["voices"].items():
             row = next(r for r in rows if r["name"] == name)
-            print(f"  {voice} {row['error_rate']:.0%}: {row['heard'][:230]}")
+            print(f"  {voice} {row['error_rate']:.0%}: {row['heard'][:330]}")
     return 0
 
 
