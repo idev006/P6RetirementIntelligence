@@ -1,0 +1,18 @@
+{
+  "at": "2026-12-08T11:02:42+00:00",
+  "cap_usd": 0.01,
+  "note": "",
+  "models": [
+    "deepseek/deepseek-v4.1-flash",
+    "qwen/qwen3.8-flash"
+  ],
+  "calls": 20,
+  "failures": [],
+  "tokens_in": 3460,
+  "tokens_out": 185,
+  "reported_per_call_usd": 0.00052541,
+  "ledger_grew_usd": 0.00052541,
+  "provider_grew_usd": 0.0005254,
+  "difference_usd": -1e-08,
+  "waited_seconds": 120
+}

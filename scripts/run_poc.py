@@ -281,19 +281,15 @@ def check_cross_host() -> tuple[str, str]:
 
 
 def check_billing() -> tuple[str, str]:
-    from p6ri.adapters.openrouter import billed_this_month, load_api_key
-    from p6ri.adapters.sqlite_store import Database
-    from p6ri.composition import BangkokClock, budget_ledger
-
-    try:
-        billed = billed_this_month(load_api_key(ROOT))
-    except Exception as error:
-        return NOT_RUN, f"อ่านยอดจากผู้ให้บริการไม่ได้ ({type(error).__name__})"
-    ours = budget_ledger(Database(ROOT / "data" / "state" / "p6ri.db"), BangkokClock()).used()
-    note = (f"ผู้ให้บริการ {billed:.4f} USD, บัญชีเรา {ours:.4f} USD, ต่าง {billed - ours:.4f} "
-            "(บัญชีเริ่มนับหลังใช้ไปแล้วราว 0.027 ดู evidence/POC-QA/COMPLIANCE_D01_D04.md; "
-            "ยังไม่ได้เทียบส่วนที่เพิ่มก่อนและหลังเรียกใช้จริง)")
-    return (PASS if billed - ours <= 0.001 else FAIL), note
+    """Reads the recorded run of reconcile_ai.py; the suite itself never spends money."""
+    record = ROOT / "evidence" / "POC-COST" / "RECONCILIATION.json"
+    if not record.is_file():
+        return NOT_RUN, "ยังไม่ได้รัน scripts/reconcile_ai.py (ใช้เงินจริง ต้องได้รับอนุมัติ)"
+    r = json.loads(record.read_text(encoding="utf-8"))
+    same = r["calls"] > 0 and abs(r["difference_usd"]) <= max(0.00002, r["ledger_grew_usd"] * 0.02)
+    return (PASS if same else FAIL), (
+        f"วัดเมื่อ {r['at'][:10]}: เรียกจริง {r['calls']} ครั้ง บัญชีเราเพิ่ม {r['ledger_grew_usd']:.6f} "
+        f"ผู้ให้บริการเพิ่ม {r['provider_grew_usd']:.6f} USD (ยอดผู้ให้บริการช้าราว {r['waited_seconds']} วินาที)")
 
 
 REAL = {"exact_text": check_exact_text, "sha256": check_sha256, "clone": check_clone,
