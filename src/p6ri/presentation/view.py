@@ -69,7 +69,7 @@ def components(result: dict) -> list[Component]:
         if answer["references"]:
             shown.append(References(tuple(answer["references"])))
     if result.get("choices") and any(a["text"] for a in result["answers"]):
-        names = "\n".join(f"• {c['value']}" for c in result["choices"])
+        names = "\n".join(f"{i}) {c['value']}" for i, c in enumerate(result["choices"], 1))
         shown.append(Related(f"คำถามที่เกี่ยวข้อง\n{names}"))
     if result.get("choices"):
         shown.append(Choices(tuple((c["label"], c["value"]) for c in result["choices"])))

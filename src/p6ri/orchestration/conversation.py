@@ -134,7 +134,8 @@ class ConversationEngine:
         """What the user can tap next, matching what _pending understands when typed."""
         if len(reply.answers) == 1 and reply.answers[0].text:  # suggest what to ask next
             others = (self._entries.get(f) for f in self._related(reply.answers[0].faq_id))
-            return tuple(Choice(e.question, e.question) for e in others if e)
+            found = [e for e in others if e]  # the text lists them under the same numbers
+            return tuple(Choice(f"ถามต่อข้อ {i}", e.question) for i, e in enumerate(found, 1))
         if reply.code == "missing:gpf_member":
             return Choice("เป็น", "เป็น"), Choice("ไม่เป็น", "ไม่เป็น")
         if reply.kind is not Kind.CLARIFY or not reply.candidates:
