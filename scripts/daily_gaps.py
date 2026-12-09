@@ -18,9 +18,10 @@ Output (ignored by Git): data/daily/<date>/REPORT.md and unmet.json; data/ai_dra
 from __future__ import annotations
 
 import json
+import os
 import sys
 from collections import Counter
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,9 +29,9 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 
 import ai_answers  # noqa: E402
 from p6ri.adapters.knowledge_db import KnowledgeBase  # noqa: E402
-from p6ri.adapters.sqlite_store import Database, SqliteQuestions  # noqa: E402
+from p6ri.adapters.sqlite_store import Database, SqliteJobRuns, SqliteQuestions  # noqa: E402
 from p6ri.application.engines.insight import InsightEngine  # noqa: E402
-from p6ri.composition import DATABASE_FILE, KNOWLEDGE_FILE, BangkokClock  # noqa: E402
+from p6ri.composition import BANGKOK, DATABASE_FILE, KNOWLEDGE_FILE, BangkokClock  # noqa: E402
 from p6ri.domain.messages import Command  # noqa: E402
 
 
@@ -67,7 +68,22 @@ def report(day: str, unmet: dict, open_counts: Counter, prepared: int, skipped: 
     return "\n".join(lines) + "\n"
 
 
+def record_end(ok: bool, summary: str) -> None:
+    """When the system started this round (P6RI_DAILY_ROUND), say how it ended in the record of rounds."""
+    if os.environ.get("P6RI_DAILY_ROUND"):
+        SqliteJobRuns(Database(ROOT / DATABASE_FILE)).finish_latest(
+            "daily", ok, summary, datetime.now(BANGKOK).replace(microsecond=0, tzinfo=None).isoformat())
+
+
 def main(argv: list[str]) -> int:
+    try:
+        return run(argv)
+    except Exception as error:
+        record_end(False, f"ไม่สำเร็จ: {type(error).__name__}: {str(error)[:150]}")
+        raise
+
+
+def run(argv: list[str]) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     value = lambda name, default: argv[argv.index(name) + 1] if name in argv[:-1] else default  # noqa: E731
     days, limit = int(value("--days", "1")), int(value("--limit", "40"))
@@ -82,7 +98,10 @@ def main(argv: list[str]) -> int:
     batches = sorted(folder.glob("batch-*.json"))
     prepared = sum(len(json.loads(p.read_text(encoding="utf-8"))) for p in batches)
     (out / "REPORT.md").write_text(report(day, unmet, open_by_category(base), prepared, []), encoding="utf-8")
-    print(f"unmet: no_faq {unmet['no_faq']['total']}, unsure {unmet['unsure']['total']} | batches: {len(batches)} ({prepared} questions) in {folder} | report {out / 'REPORT.md'}")
+    summary = (f"คำถามที่ตอบไม่ได้ {unmet['no_faq']['total']} ครั้ง ต้องถามกลับ {unmet['unsure']['total']} ครั้ง · "
+               f"เตรียมให้ AI ร่าง {prepared} ข้อ ({len(batches)} ชุด)")
+    print(f"{summary} | รายงาน {out / 'REPORT.md'}")
+    record_end(True, summary)
     return 0
 
 

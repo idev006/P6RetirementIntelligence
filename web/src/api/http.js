@@ -42,6 +42,8 @@ export function createHttpApi(base = '') {
     faq: (id = '') => request(`/api/faq?${new URLSearchParams({ id })}`),
     documents: () => request('/api/documents'),
     addDocument: ({ title, issuer = '', text }) => post('/api/documents/add', { title, issuer, text }),
+    daily: () => request('/api/daily'),
+    dailyRun: () => post('/api/daily_run'),
     queue: ({ page = 1, size = 25 } = {}) => request(`/api/queue?${new URLSearchParams({ page, size })}`),
     resolve: (finding, resolution) => post('/api/resolve', { finding, resolution }),
     save: (form) => post('/api/save', form),

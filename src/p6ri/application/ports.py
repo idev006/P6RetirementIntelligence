@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date
 from typing import Protocol
 
@@ -59,6 +59,21 @@ class QuestionInsight(Protocol):
 class DocumentFiles(Protocol):
     def save(self, document_id: str, text: str) -> str:
         """Keep the text of a document; returns the key to register it with."""
+
+
+class JobRuns(Protocol):
+    """The record of rounds of a scheduled job (one row per start)."""
+
+    def start(self, job: str, trigger: str, by: str, at: str) -> int | None: ...  # None: one is already running
+    def finish(self, run_id: int, ok: bool, summary: str, at: str) -> None: ...
+    def recent(self, job: str, count: int) -> list[dict]: ...
+    def last_started_day(self, job: str) -> str: ...
+
+
+class JobRunner(Protocol):
+    """Starts the work of a round and returns at once; `done(ok, summary)` is called when it ends."""
+
+    def start(self, days: int, limit: int, done: Callable[[bool, str], None]) -> None: ...
 
 
 class FaqEditor(Protocol):

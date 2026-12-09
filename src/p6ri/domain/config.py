@@ -9,6 +9,7 @@ from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 
 from p6ri.domain.ai_policy import HARD_CAP_USD
+from p6ri.domain.daily import parse_time
 from p6ri.domain.theme import customise
 
 from p6ri.domain.voices import DEFAULT_VOICE, VOICES
@@ -99,6 +100,10 @@ SCHEMA = {s.key: s for s in (
             ["deepseek/deepseek-v4.1-flash", "qwen/qwen3.8-flash"], _models),
     Setting("ai.monthly_budget_usd", "CFG-11", "งบ AI ต่อเดือน (USD)", 9.0,
             _number(0, HARD_CAP_USD)),
+    Setting("daily.enabled", "CFG-12", "ตั้งเวลารอบประจำวัน (รวมคำถามที่ตอบไม่ได้ เตรียมชุดให้ AI ร่าง)", False, _flag),
+    Setting("daily.time", "CFG-12", "เวลาเริ่มรอบประจำวัน (HH:MM เวลาไทย)", "06:00", parse_time),
+    Setting("daily.limit", "CFG-12", "จำนวนคำถามที่เตรียมให้ AI ร่างต่อรอบ", 40, _number(1, 200, int)),
+    Setting("daily.days", "CFG-12", "รวมคำถามที่ตอบไม่ได้ย้อนหลังกี่วัน", 1, _number(1, 14, int)),
 )}
 DEFAULTS = {key: s.default for key, s in SCHEMA.items()}
 

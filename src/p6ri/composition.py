@@ -36,12 +36,13 @@ from p6ri.adapters.resource_collectors import (AiSpend, Backups, Host, NotConnec
 from p6ri.adapters.settings import load_settings
 from p6ri.adapters.staff_store import SqliteStaff
 from p6ri.adapters.sqlite_store import (Database, SqliteBudgetLedger, SqliteGaps, SqliteGuests,
-                                        SqliteInbox,
+                                        SqliteInbox, SqliteJobRuns,
                                         SqliteOutbox, SqliteQuestions,
                                         SqliteSessions)
 from p6ri.application.config_service import ConfigService
 from p6ri.application.engines.answer import AnswerEngine
 from p6ri.application.engines.config import ConfigEngine
+from p6ri.application.engines.daily import DailyEngine
 from p6ri.application.engines.theme import ThemeEngine
 from p6ri.application.engines.voice import VoiceEngine
 from p6ri.application.engines.calculator import CalculatorEngine
@@ -59,6 +60,7 @@ from p6ri.domain.theme import SYSTEM_ADMIN
 from p6ri.domain.voices import CLOUD_VOICES, is_cloud
 from p6ri.gateway.api import Gateway
 from p6ri.gateway.line import LineWebhook
+from p6ri.infrastructure.job_runner import DailyScript
 from p6ri.infrastructure.webhook_server import PATH, create_server
 from p6ri.intelligence.consensus import ConsensusChooser
 from p6ri.orchestration.ask import AskPipeline
@@ -111,7 +113,7 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
                   config_store: ConfigStore | None = None,
                   sessions: SessionStore | None = None,
                   chooser_for=None, audio=None, questions=None, resources=(),
-                  editor=None, staff=None, insight=None, documents=None) -> Gateway:
+                  editor=None, staff=None, insight=None, documents=None, daily=None) -> Gateway:
     """faqs must also provide entries() and topics() (the search catalog)."""
     repository = faqs or demo_repository()
     clock = clock or BangkokClock()
@@ -132,7 +134,29 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
         engines.append(StaffEngine(staff))
     if editor and insight:
         engines.append(InsightEngine(insight, editor))
+    if daily:  # (JobRuns, JobRunner): the daily round, set and started by the system administrator
+        engines.append(DailyEngine(*daily))
     return Gateway(CoreEngine(engines, settings.snapshot))
+
+
+def daily_round(root: Path, database: Database):
+    """The record of rounds and the thing that runs one."""
+    return SqliteJobRuns(database), DailyScript(root)
+
+
+def keep_daily_timer(gateway: Gateway, every: float = 30.0) -> threading.Event:
+    """Ask every half minute whether a round is due; the engine decides (setting, time, once a day)."""
+    stop = threading.Event()
+
+    def loop() -> None:
+        while not stop.wait(every):
+            try:
+                gateway.execute("daily.tick", {}, role=SYSTEM_ADMIN)
+            except Exception:  # the timer must never take the bot down
+                logging.getLogger(__name__).exception("daily timer")
+
+    threading.Thread(target=loop, daemon=True, name="daily-timer").start()
+    return stop
 
 
 def build_chooser(models: str, api_key: str, ledger: BudgetLedger,
@@ -269,7 +293,8 @@ def serve_line(args: list[str]) -> None:
         config_store=SqliteConfigStore(database), sessions=SqliteSessions(database, clock),
         gaps=SqliteGaps(database, clock),
         chooser_for=configured_choosers(root, budget_ledger(database, clock)), audio=audio,
-        questions=questions)
+        questions=questions, daily=daily_round(root, database))
+    keep_daily_timer(gateway)
     bot = build_line_bot(root, gateway, database=database, audio_url=url, identities=questions)
     server = create_server(bot.receive, bot.process, audio=audio.read if audio else None)
     if speech:
@@ -294,7 +319,8 @@ def serve_studio(args: list[str]) -> None:
     gateway = build_gateway(KnowledgeRepository(base, True), preview=True, config_store=store,
                             editor=base, staff=SqliteStaff(database),
                             insight=SqliteQuestions(database, BangkokClock()),
-                            documents=DocumentFiles(Path.cwd() / "data" / "documents"))
+                            documents=DocumentFiles(Path.cwd() / "data" / "documents"),
+                            daily=daily_round(Path.cwd(), database))
     try:
         server = studio.create_server(gateway, settings["studio.port"], static=dist,
                                       title=settings["studio.title"])
@@ -317,10 +343,11 @@ def main(argv: list[str] | None = None) -> None:
     if args[:1] == ["--admin"]:
         database = Database(Path.cwd() / DATABASE_FILE)
         gateway = build_gateway(config_store=SqliteConfigStore(database),
-                                resources=resource_collectors(Path.cwd(), database))
+                                resources=resource_collectors(Path.cwd(), database),
+                                daily=daily_round(Path.cwd(), database))
         print("P6-RI admin shell: config.list | config.preview k=v | config.set k=v | "
               "config.profile name=standard | config.rollback | theme.publish name=navy | "
-              "resource.show [group=RES-03]")
+              "resource.show [group=RES-03] | daily.status | daily.run | config.set daily.time=06:00 daily.enabled=true")
         shell.run(gateway, sys.stdin, sys.stdout, role=SYSTEM_ADMIN)
         return
     if args[:1] == ["--studio"]:

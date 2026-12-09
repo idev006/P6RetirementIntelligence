@@ -48,6 +48,9 @@ CREATE TABLE IF NOT EXISTS staff(key TEXT PRIMARY KEY, name TEXT NOT NULL, role 
 CREATE TABLE IF NOT EXISTS guests(user_key TEXT PRIMARY KEY, added REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS budget(id TEXT PRIMARY KEY, month TEXT NOT NULL, usd REAL NOT NULL,
   settled INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS job_runs(id INTEGER PRIMARY KEY, job TEXT NOT NULL, trigger TEXT NOT NULL,
+  by TEXT NOT NULL, started TEXT NOT NULL, finished TEXT NOT NULL DEFAULT '', status TEXT NOT NULL,
+  summary TEXT NOT NULL DEFAULT '');
 """
 
 
@@ -144,6 +147,49 @@ class SqliteOutbox:
     def status(self, event_id: str) -> str:
         with self._db.transaction() as c:
             row = c.execute("SELECT status FROM outbox WHERE event_id=?", (event_id,)).fetchone()
+        return row[0] if row else ""
+
+
+class SqliteJobRuns:
+    """One row per start of a scheduled job, with how it ended. Times are ISO strings in Thai time."""
+
+    def __init__(self, database: Database, stale_minutes: int = 30) -> None:
+        self._db = database
+        self._stale = timedelta(minutes=stale_minutes)
+
+    def start(self, job: str, trigger: str, by: str, at: str) -> int | None:
+        now = datetime.fromisoformat(at)
+        with self._db.transaction() as c:
+            for run_id, started in c.execute("SELECT id,started FROM job_runs WHERE job=? AND status='running'", (job,)).fetchall():
+                if now - datetime.fromisoformat(started) <= self._stale:
+                    return None  # one is running
+                c.execute("UPDATE job_runs SET status='failed', finished=?, summary='ไม่มีผลกลับมาเกินเวลา ถือว่าสะดุด' WHERE id=?",
+                          (at, run_id))
+            return c.execute("INSERT INTO job_runs(job,trigger,by,started,status) VALUES(?,?,?,?,'running')",
+                             (job, trigger, by, at)).lastrowid
+
+    def finish(self, run_id: int, ok: bool, summary: str, at: str) -> None:
+        with self._db.transaction() as c:
+            c.execute("UPDATE job_runs SET status=?, finished=?, summary=? WHERE id=? AND status='running'",
+                      ("ok" if ok else "failed", at, summary[:500], run_id))
+
+    def finish_latest(self, job: str, ok: bool, summary: str, at: str) -> None:
+        """For the job itself to say how it ended, even when the process that started it is gone."""
+        with self._db.transaction() as c:
+            c.execute("UPDATE job_runs SET status=?, finished=?, summary=? WHERE id=("
+                      "SELECT id FROM job_runs WHERE job=? AND status='running' ORDER BY id DESC LIMIT 1)",
+                      ("ok" if ok else "failed", at, summary[:500], job))
+
+    def recent(self, job: str, count: int) -> list[dict]:
+        with self._db.transaction() as c:
+            rows = c.execute("SELECT id,trigger,by,started,finished,status,summary FROM job_runs WHERE job=? "
+                             "ORDER BY id DESC LIMIT ?", (job, count)).fetchall()
+        keys = ("id", "trigger", "by", "started", "finished", "status", "summary")
+        return [dict(zip(keys, r)) for r in rows]
+
+    def last_started_day(self, job: str) -> str:
+        with self._db.transaction() as c:
+            row = c.execute("SELECT substr(started,1,10) FROM job_runs WHERE job=? ORDER BY id DESC LIMIT 1", (job,)).fetchone()
         return row[0] if row else ""
 
 

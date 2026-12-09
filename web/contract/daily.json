@@ -1,0 +1,15 @@
+{
+  "kind": "info",
+  "text": "",
+  "code": "ok",
+  "data": {
+    "enabled": true, "time": "06:00", "limit": 40, "days": 1,
+    "next": "พรุ่งนี้ 06:00 (2026-12-11)", "running": false,
+    "runs": [
+      { "id": 2, "trigger": "schedule", "by": "ตัวตั้งเวลา", "started": "2026-12-10T06:00:01", "finished": "2026-12-10T06:00:40",
+        "status": "ok", "summary": "unmet: no_faq 4, unsure 11 | batches: 2 (40 questions)" },
+      { "id": 1, "trigger": "manual", "by": "หัวหน้า", "started": "2026-12-09T17:30:00", "finished": "2026-12-09T17:30:30",
+        "status": "failed", "summary": "ไม่สำเร็จ: ตัวอย่าง" }
+    ]
+  }
+}

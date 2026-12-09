@@ -10,7 +10,7 @@ import pytest
 
 from p6ri.adapters.document_files import DocumentFiles
 from p6ri.adapters.knowledge_db import KnowledgeRepository
-from p6ri.adapters.sqlite_store import Database, SqliteQuestions
+from p6ri.adapters.sqlite_store import Database, SqliteJobRuns, SqliteQuestions
 from p6ri.adapters.staff_store import SqliteStaff
 from p6ri.composition import build_gateway
 from p6ri.presentation import studio
@@ -71,7 +71,8 @@ def desk(base, tmp_path):  # noqa: F811
     questions = SqliteQuestions(state, Today())
     questions.record("c1", "ขอยืมเก้าอี้ได้กี่วัน", "no_match", "", 365, "u1", "reply")
     gateway = build_gateway(KnowledgeRepository(base, True), preview=True, editor=base, staff=staff,
-                            insight=questions, documents=DocumentFiles(tmp_path / "documents"))
+                            insight=questions, documents=DocumentFiles(tmp_path / "documents"),
+                            daily=(SqliteJobRuns(state), type("Now", (), {"start": lambda self, days, limit, done: done(True, "เตรียม 0 ข้อ")})()))
     httpd = studio.create_server(gateway, 0, static=DIST, title="ทดสอบ")
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     root = f"http://127.0.0.1:{httpd.server_port}"
@@ -120,6 +121,8 @@ def test_the_samples_the_app_is_built_on_have_the_shape_of_the_real_api(desk):
     assert keys(users["data"]["users"][0]) == keys(sample("users")["data"]["users"][0])
     queue = head.api("/api/queue")[1]  # no AI draft yet: the shape of the page is checked, and of a row below
     assert keys(sample("queue")) <= keys(queue) and keys(queue["data"]) == keys(sample("queue")["data"]) and queue["data"]["rows"] == []
+    daily = head.api("/api/daily")[1]
+    assert keys(sample("daily")) <= keys(daily) and keys(daily["data"]) == keys(sample("daily")["data"])
 
 
 def keys(value):
@@ -132,7 +135,7 @@ def test_nothing_is_open_without_signing_in_and_the_meta_says_what_to_show(desk)
     before = base.counts()
     meta = anyone.api("/api/meta")[1]
     assert meta["user"] is None and meta["csrf"] == "" and "categories" not in meta
-    for path in ("/api/list", "/api/faq?id=x", "/api/documents", "/api/users", "/api/unmet", "/api/queue"):
+    for path in ("/api/list", "/api/faq?id=x", "/api/documents", "/api/users", "/api/unmet", "/api/queue", "/api/daily"):
         assert anyone.api(path)[0] == 401
     assert anyone.api("/api/save", {"question": "x"})[0] == 401
     assert anyone.login("หัวหน้า", "ผิดผิดผิดผิด")["code"] == "bad_login"
@@ -232,3 +235,11 @@ def test_a_document_is_added_through_the_app_even_when_large_but_not_by_a_strang
     assert writer.api("/api/certify", {"id": reply["data"]["id"]})[1]["code"] == "forbidden"
     assert head.api("/api/certify", {"id": reply["data"]["id"]})[1]["code"] == "ok"
     assert writer.api("/api/documents/add", {"title": "x", "text": "สั้น"})[1]["kind"] == "error"
+
+
+def test_the_head_runs_the_daily_round_from_the_screen_and_the_others_cannot(desk):
+    _, head, _ = desk
+    assert head.api("/api/daily_run", {})[1]["code"] == "ok"
+    runs = head.api("/api/daily")[1]["data"]["runs"]
+    assert runs[0]["by"] == "หัวหน้า" and runs[0]["trigger"] == "manual" and runs[0]["summary"] == "เตรียม 0 ข้อ"
+    assert head.api("/api/daily_run", {})[1]["code"] == "ok"  # the first is finished, so another may start

@@ -19,6 +19,7 @@ async function leave() {
       <RouterLink to="/">{{ text.list }}</RouterLink>
       <RouterLink to="/new">{{ text.add }}</RouterLink>
       <RouterLink v-if="session.can('approve')" to="/queue">{{ text.queue }}</RouterLink>
+      <RouterLink v-if="session.can('daily_run')" to="/daily">{{ text.daily }}</RouterLink>
       <RouterLink to="/unmet">{{ text.unmet }}</RouterLink>
       <RouterLink to="/documents">{{ text.documents }}</RouterLink>
       <RouterLink v-if="session.can('users')" to="/users">{{ text.accounts }}</RouterLink>

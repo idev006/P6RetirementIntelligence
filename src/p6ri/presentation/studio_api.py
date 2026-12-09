@@ -101,6 +101,8 @@ class StudioApi:
             return self._json(self._call("studio.get", role, id=query.get("id", "")))
         if path == "/api/documents":
             return self._json(self._call("studio.documents", role))
+        if path == "/api/daily":
+            return self._json(self._call("daily.status", role))
         if path == "/api/queue":
             return self._json(self._call("studio.queue", role, page=query.get("page", ""), size=query.get("size", "")))
         if path == "/api/unmet":
@@ -150,6 +152,8 @@ class StudioApi:
         if action == "documents/add":
             return self._json(self._call("studio.document_add", role, by=name, title=str(body.get("title", "")),
                                          issuer=str(body.get("issuer", "")), text=str(body.get("text", ""))))
+        if action == "daily_run":
+            return self._json(self._call("daily.run", role, by=name))
         if action == "resolve":
             return self._json(self._call("studio.resolve", role, by=name, finding=str(body.get("finding", "")),
                                          resolution=str(body.get("resolution", ""))))

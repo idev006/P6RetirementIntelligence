@@ -5,6 +5,7 @@ import documents from '../../contract/documents.json'
 import users from '../../contract/users.json'
 import unmet from '../../contract/unmet.json'
 import queue from '../../contract/queue.json'
+import daily from '../../contract/daily.json'
 
 // A stand-in for the Python API, built from the shared contract samples.
 // It lets the screen run and be tested with no backend. It mirrors only the few rules a screen
@@ -44,6 +45,7 @@ export function createStubApi({ setup = false } = {}) {
     rows: copy(list.data.rows),
     items: { 'C99-001': copy(faq.data.item), ...aiDrafts() },
     viewed: new Set(),
+    daily: copy(daily.data),
     documents: copy(documents.data.documents),
     stages: copy(meta.stages),
   }
@@ -139,6 +141,15 @@ export function createStubApi({ setup = false } = {}) {
       }
       if (!id) return ok('', { item: {}, ...extra })
       return find(id) ? ok('', { item: copy(find(id)), ...extra }) : no('ไม่พบข้อนี้', 'unknown', extra)
+    },
+    async daily() { return state.user ? ok('', copy(state.daily)) : no('กรุณาเข้าสู่ระบบ', 'auth') },
+    async dailyRun() {
+      const denied = guard('daily_run')
+      if (denied) return denied
+      if (state.daily.running) return no('มีรอบที่กำลังทำงานอยู่ รอให้จบก่อน', 'running')
+      state.daily.runs.unshift({ id: state.daily.runs.length + 1, trigger: 'manual', by: state.user.name, started: 'now',
+                                 finished: 'now', status: 'ok', summary: 'เตรียม 40 ข้อ' })
+      return ok('เริ่มรอบประจำวันแล้ว ดูผลที่ตารางด้านล่างอีกครู่', { id: state.daily.runs[0].id })
     },
     async queue({ page = 1, size = 25 } = {}) {
       if (!state.user) return no('กรุณาเข้าสู่ระบบ', 'auth')

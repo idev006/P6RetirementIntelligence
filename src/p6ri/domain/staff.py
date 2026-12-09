@@ -11,7 +11,7 @@ RANK = {role: n for n, role in enumerate(ROLES, 1)}
 NEEDS = {  # action -> the lowest role allowed. Anything not listed is open to every signed-in person.
     "save": "writer", "document_add": "writer",
     "approve": "reviewer", "return": "reviewer", "remove": "reviewer", "restore": "reviewer",
-    "open_evidence": "reviewer", "resolve": "reviewer",
+    "open_evidence": "reviewer", "resolve": "reviewer", "daily_run": "head",
     "publish": "head", "certify": "head", "users": "head",
 }
 MIN_PASSWORD = 8

@@ -467,3 +467,23 @@ describe('the review queue of AI drafts (D-19)', () => {
     expect(wrapper.text()).not.toContain('พิจารณาแล้วโดย')
   })
 })
+
+describe('the daily round of unanswered questions', () => {
+  it('the head sees the schedule and the last rounds and can run it now; others see no link', async () => {
+    const { wrapper, router } = await openScreen('/daily', HEAD)
+    expect(wrapper.text()).toContain('ผู้ดูแลระบบเป็นผู้ตั้งเวลา')
+    expect(wrapper.text()).toContain('เปิด เริ่มทุกวันเวลา 06:00 น.')
+    expect(wrapper.findAll('tbody tr')).toHaveLength(2)
+    await press(wrapper, 'รันตอนนี้').trigger('click')
+    await settle()
+    expect(wrapper.text()).toContain('เริ่มรอบประจำวันแล้ว')
+    expect(wrapper.findAll('tbody tr')).toHaveLength(3)
+    expect(router.currentRoute.value.path).toBe('/daily')
+    expect((await openScreen('/', REVIEWER)).wrapper.find('a[href="#/daily"]').exists()).toBe(false)
+    expect((await openScreen('/', HEAD)).wrapper.find('a[href="#/daily"]').exists()).toBe(true)
+  })
+  it('a reviewer who opens the address is sent away', async () => {
+    const { router } = await openScreen('/daily', REVIEWER)
+    expect(router.currentRoute.value.path).toBe('/')
+  })
+})

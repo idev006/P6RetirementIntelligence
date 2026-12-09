@@ -20,6 +20,7 @@
     "restore": "reviewer",
     "open_evidence": "reviewer",
     "resolve": "reviewer",
+    "daily_run": "head",
     "publish": "head",
     "certify": "head",
     "users": "head"
