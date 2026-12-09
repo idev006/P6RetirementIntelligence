@@ -1,6 +1,8 @@
 """Lexical retrieval baseline: character n-gram TF-IDF cosine over question variants.
 
 Similarity is a candidate signal only. It is not proof of the user's intent.
+An inverted index (n-gram -> the variants holding it) is used so that only variants sharing
+something with the question are touched; the scores are those of comparing with every variant.
 """
 
 from __future__ import annotations
@@ -31,7 +33,11 @@ class RetrievalEngine:
         total = len(documents)
         self._idf = {g: math.log((1 + total) / (1 + n)) + 1 for g, n in frequency.items()}
         self._unseen_idf = math.log(1 + total) + 1
-        self._documents = [(entry, self._vector(grams)) for entry, grams in documents]
+        self._entries = [entry for entry, _ in documents]
+        self._index: dict[str, list[tuple[int, float]]] = {}
+        for number, (_, grams) in enumerate(documents):
+            for gram, weight in self._vector(grams).items():
+                self._index.setdefault(gram, []).append((number, weight))
 
     def _vector(self, grams: Counter) -> dict[str, float]:
         weights = {g: (1 + math.log(n)) * self._idf.get(g, self._unseen_idf)
@@ -41,9 +47,13 @@ class RetrievalEngine:
 
     def handle(self, command: Command) -> Reply:
         query = self._vector(_ngrams(normalize(command.payload.get("q", ""))))
+        scores: dict[int, float] = {}
+        for gram, weight in query.items():
+            for number, other in self._index.get(gram, ()):
+                scores[number] = scores.get(number, 0) + weight * other
         best: dict[str, Candidate] = {}
-        for entry, vector in self._documents:
-            score = round(sum(w * vector.get(g, 0.0) for g, w in query.items()), 4)
+        for number, total in scores.items():
+            entry, score = self._entries[number], round(total, 4)
             if score > 0 and (entry.faq_id not in best or score > best[entry.faq_id].score):
                 best[entry.faq_id] = Candidate(entry.faq_id, entry.question, score)
         ranked = sorted(best.values(), key=lambda c: (-c.score, c.faq_id))[: self._limit]
