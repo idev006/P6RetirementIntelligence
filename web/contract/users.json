@@ -1,0 +1,12 @@
+{
+  "kind": "info",
+  "text": "",
+  "code": "ok",
+  "data": {
+    "users": [
+      { "name": "หัวหน้า", "role": "head", "active": true },
+      { "name": "ผู้ตรวจ", "role": "reviewer", "active": true }
+    ],
+    "roles": { "writer": "เจ้าหน้าที่", "reviewer": "ผู้ตรวจ", "head": "หัวหน้าผู้ตรวจ" }
+  }
+}

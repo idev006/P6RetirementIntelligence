@@ -4,12 +4,14 @@ import { METHODS } from '../src/api/index.js'
 import { createStubApi } from '../src/api/stub.js'
 import { useFaqs } from '../src/stores/faqs.js'
 import { useNotice } from '../src/stores/notice.js'
-import { openScreen, settle } from './helpers.js'
+import { HEAD, REVIEWER, WRITER, openScreen, settle } from './helpers.js'
 
 beforeEach(() => {
   window.confirm = vi.fn(() => true)
   location.hash = ''
 })
+
+const press = (wrapper, label) => wrapper.findAll('button').find((b) => b.text() === label)
 
 describe('the two API clients are interchangeable', () => {
   it('have the same methods', () => {
@@ -22,6 +24,81 @@ describe('the two API clients are interchangeable', () => {
     const reply = await createHttpApi().list()
     expect(reply.kind).toBe('error')
     expect(reply.text).toContain('เชื่อมต่อ')
+  })
+  it('the real client sends the marker and the token, and tells the screen when sign-in is lost', async () => {
+    let seen
+    globalThis.fetch = vi.fn((url, options) => {
+      seen = options.headers
+      return Promise.resolve({ status: url.includes('meta') ? 200 : 401, json: () => Promise.resolve({ csrf: 'abc', kind: 'error' }) })
+    })
+    const api = createHttpApi()
+    const lost = vi.fn()
+    api.onAuthLost(lost)
+    await api.meta()
+    await api.list()
+    expect(seen['X-Studio']).toBe('1')
+    expect(seen['X-Token']).toBe('abc')
+    expect(lost).toHaveBeenCalledOnce()
+  })
+})
+
+describe('signing in', () => {
+  it('sends a person who is not signed in to the sign-in page, and in after the right password', async () => {
+    const { wrapper, router } = await openScreen('/', '')
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(wrapper.text()).not.toContain('+ เพิ่มคำถาม')
+    await wrapper.find('#name').setValue(WRITER)
+    await wrapper.find('#password').setValue('ผิด')
+    await wrapper.find('form').trigger('submit')
+    await settle()
+    expect(wrapper.text()).toContain('ชื่อหรือรหัสผ่านไม่ถูกต้อง')
+    await wrapper.find('#password').setValue('password-1')
+    await wrapper.find('form').trigger('submit')
+    await settle()
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(wrapper.text()).toContain(WRITER)
+  })
+
+  it('the very first visit creates the head account (two matching passwords)', async () => {
+    const { wrapper, router } = await openScreen('/', '', { setup: true })
+    expect(wrapper.text()).toContain('ตั้งค่าครั้งแรก')
+    await wrapper.find('#name').setValue('สมหญิง')
+    await wrapper.find('#password').setValue('password-long-1')
+    await wrapper.find('#again').setValue('password-long-2')
+    await wrapper.find('form').trigger('submit')
+    await settle()
+    expect(wrapper.text()).toContain('ไม่ตรงกัน')
+    await wrapper.find('#again').setValue('password-long-1')
+    await wrapper.find('form').trigger('submit')
+    await settle()
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(wrapper.text()).toContain('หัวหน้าผู้ตรวจ')
+  })
+
+  it('signing out returns to the sign-in page', async () => {
+    const { wrapper, router } = await openScreen('/')
+    await press(wrapper, 'ออกจากระบบ').trigger('click')
+    await settle()
+    expect(router.currentRoute.value.name).toBe('login')
+  })
+})
+
+describe('what each role sees', () => {
+  it('a writer has no approve, publish or accounts; the account page is closed to them', async () => {
+    const { wrapper, router } = await openScreen('/faq/C99-001', WRITER)
+    expect(wrapper.text()).not.toContain('อนุมัติ (ผู้ตรวจ)')
+    expect(wrapper.text()).not.toContain('เลิกใช้ข้อนี้')
+    expect(wrapper.find('a[href="#/users"]').exists()).toBe(false)
+    await router.push('/users')
+    expect(router.currentRoute.value.path).toBe('/')
+  })
+
+  it('a reviewer can approve but not publish; only the head sees accounts', async () => {
+    const { wrapper } = await openScreen('/faq/C99-001', REVIEWER)
+    expect(wrapper.text()).toContain('อนุมัติ (ผู้ตรวจ)')
+    expect(wrapper.find('a[href="#/users"]').exists()).toBe(false)
+    const head = await openScreen('/', HEAD)
+    expect(head.wrapper.find('a[href="#/users"]').exists()).toBe(true)
   })
 })
 
@@ -43,7 +120,7 @@ describe('the list', () => {
 
 describe('adding and editing', () => {
   it('a new question is saved and the page moves to it', async () => {
-    const { wrapper, router } = await openScreen('/new')
+    const { wrapper, router } = await openScreen('/new', WRITER)
     await wrapper.find('#category').setValue('C99')
     await wrapper.find('#question').setValue('คำถามใหม่ในการทดสอบ')
     await wrapper.find('#answer').setValue('คำตอบใหม่')
@@ -83,27 +160,22 @@ describe('adding and editing', () => {
 })
 
 describe('review and publishing', () => {
-  async function savedBy(name) {
-    const screen = await openScreen('/faq/C99-001', name)
-    await screen.wrapper.find('#answer').setValue('ยืมได้ครั้งละ 7 วัน (ตรวจแล้ว)')
-    await screen.wrapper.find('form').trigger('submit')
+  it('the writer cannot approve their own work, another person can, and publishing waits for the head and the document', async () => {
+    const { wrapper, api, pinia } = await openScreen('/faq/C99-001', HEAD)
+    await wrapper.find('#answer').setValue('ยืมได้ครั้งละ 7 วัน (ตรวจแล้ว)')
+    await wrapper.find('form').trigger('submit')
     await settle()
-    return screen
-  }
-  const press = (wrapper, label) => wrapper.findAll('button').find((b) => b.text() === label)
-
-  it('the writer cannot approve their own work, another person can, and publishing waits for the document', async () => {
-    const { wrapper, api, pinia } = await savedBy('ก')
     await press(wrapper, 'อนุมัติ (ผู้ตรวจ)').trigger('click')
     await settle()
     expect(wrapper.text()).toContain('คนละคน')
 
-    await api.who('ข')
+    await api.logout(); await api.login(REVIEWER, 'password-1')
     await press(wrapper, 'อนุมัติ (ผู้ตรวจ)').trigger('click')
     await settle()
     expect(useFaqs(pinia).item.stage).toBe('reviewed')
+    expect(await api.act('publish', { id: 'C99-001', version: 2 })).toMatchObject({ code: 'forbidden' })
 
-    await api.act('certify', { id: 'd1' }) // evidence document is already certified in the sample
+    await api.logout(); await api.login(HEAD, 'password-1')
     await api.act('certify', { id: 'd2' })
     await press(wrapper, 'เผยแพร่ให้ผู้ใช้').trigger('click')
     await settle()
@@ -112,34 +184,58 @@ describe('review and publishing', () => {
   })
 
   it('a retired FAQ can be brought back', async () => {
-    const { wrapper, pinia } = await savedBy('ก')
+    const { wrapper, pinia } = await openScreen('/faq/C99-001', HEAD)
     await press(wrapper, 'เลิกใช้ข้อนี้').trigger('click')
     await settle()
     expect(useFaqs(pinia).item.stage).toBe('held')
     await press(wrapper, 'นำกลับมาใช้').trigger('click')
     await settle()
-    expect(useFaqs(pinia).item.stage).toBe('expert_draft')
+    expect(useFaqs(pinia).item.stage).toBe('test_draft')
   })
 })
 
 describe('documents', () => {
-  it('lists documents and certifies one', async () => {
+  it('lists documents and the head certifies one; a reviewer sees no certify button', async () => {
     const { wrapper } = await openScreen('/documents')
     expect(wrapper.findAll('tbody tr')).toHaveLength(2)
-    await wrapper.findAll('button').find((b) => b.text() === 'รับรอง').trigger('click')
+    await press(wrapper, 'รับรอง').trigger('click')
     await settle()
     expect(wrapper.text()).not.toContain('ยังไม่ได้รับรอง')
+    const reviewer = await openScreen('/documents', REVIEWER)
+    expect(press(reviewer.wrapper, 'รับรอง')).toBeUndefined()
   })
 })
 
-describe('who is using it', () => {
-  it('asks for a name first and remembers it', async () => {
-    const { wrapper, router } = await openScreen('/', '')
-    expect(router.currentRoute.value.name).toBe('who')
-    await wrapper.find('input').setValue('สมชาย')
+describe('accounts (head)', () => {
+  it('adds an account, changes a role, and the last head cannot be closed', async () => {
+    const { wrapper } = await openScreen('/users')
+    expect(wrapper.findAll('tbody tr')).toHaveLength(3)
+    await wrapper.find('input[aria-label=ชื่อ]').setValue('มือใหม่')
+    await wrapper.find('input[type=password][aria-label=รหัสผ่าน]').setValue('password-new-1')
+    await wrapper.findAll('form').at(0).trigger('submit')
+    await settle()
+    expect(wrapper.findAll('tbody tr')).toHaveLength(4)
+    await wrapper.findAll('tbody tr').at(3).find('select').setValue('reviewer')
+    await settle()
+    expect(wrapper.text()).toContain('เปลี่ยนบทบาทแล้ว')
+    await press(wrapper, 'ปิดบัญชี').trigger('click') // the first row is the only head
+    await settle()
+    expect(wrapper.text()).toContain('อย่างน้อย 1 คน')
+  })
+})
+
+describe('own password', () => {
+  it('needs the old one and two matching new ones', async () => {
+    const { wrapper, router } = await openScreen('/password', WRITER)
+    await wrapper.find('#old').setValue('ผิด')
+    await wrapper.find('#next').setValue('password-new-1')
+    await wrapper.find('#again').setValue('password-new-1')
+    await wrapper.find('form').trigger('submit')
+    await settle()
+    expect(wrapper.text()).toContain('รหัสผ่านเดิมไม่ถูกต้อง')
+    await wrapper.find('#old').setValue('password-1')
     await wrapper.find('form').trigger('submit')
     await settle()
     expect(router.currentRoute.value.path).toBe('/')
-    expect(wrapper.text()).toContain('สมชาย')
   })
 })

@@ -1,22 +1,25 @@
-"""The data side of the staff screen: JSON for the Vue app and the app's own static files.
+"""The data side of the staff screen: sign-in, JSON for the Vue app, and the app's static files.
 
-Still a shell: every rule lives in the studio engine. This module only moves plain data and
-checks that the caller is this browser (token) on this computer (the handler checks the host).
+Still a shell. Rules, roles and passwords are the engines'; this module keeps who is signed in
+(a random cookie the browser cannot read, held in memory) and moves plain data.
 """
 
 from __future__ import annotations
 
 import json
 import secrets
+import time
+from collections.abc import Callable
 from pathlib import Path
-from urllib.parse import quote
 
 from p6ri.gateway.api import Gateway
 
 SIMILAR = 0.6  # a question this close to an existing one is shown before it is saved twice
+SESSION_SECONDS = 8 * 3600  # signed in this long after the last use
 FIELDS = ("id", "version", "category", "question", "phrasings", "answer", "key", "spoken",
           "audience", "effective", "priority")
 ACTIONS = ("approve", "return", "publish", "remove", "restore", "certify")
+USER_ACTIONS = ("add", "role", "reset", "enable", "disable")
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2",
@@ -28,22 +31,45 @@ Response = tuple[int, str, bytes, dict[str, str]]
 
 
 class StudioApi:
-    def __init__(self, gateway: Gateway, role: str, token: str, static: Path | None = None,
-                 title: str = "") -> None:
-        self._gateway, self._role, self._token = gateway, role, token
+    def __init__(self, gateway: Gateway, static: Path | None = None, title: str = "",
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        self._gateway = gateway
         self._static = static.resolve() if static else None
         self._title = title
+        self._clock = clock
+        self._sessions: dict[str, dict] = {}
 
-    def _call(self, command: str, **payload) -> dict:
-        return self._gateway.execute(command, payload, role=self._role)
+    def _call(self, command: str, auth: str = "", /, **payload) -> dict:
+        """auth is the signed-in role; payload may itself carry a field named role."""
+        return self._gateway.execute(command, payload, role=auth)
 
     @staticmethod
     def _json(data: dict, status: int = 200, headers: dict | None = None) -> Response:
         return status, "application/json; charset=utf-8", json.dumps(data, ensure_ascii=False).encode(), \
             headers or {}
 
-    def _refuse(self, text: str, status: int = 400) -> Response:
-        return self._json({"kind": "error", "text": text, "code": "refused", "data": {}}, status)
+    def _refuse(self, text: str, status: int = 400, code: str = "refused") -> Response:
+        return self._json({"kind": "error", "text": text, "code": code, "data": {}}, status)
+
+    # ----- who is signed in -----
+
+    def _who(self, sid: str) -> dict | None:
+        """The session with the person's current role, or None (and forgotten) if it is over."""
+        session = self._sessions.get(sid)
+        if not session:
+            return None
+        found = self._call("staff.who", name=session["name"]) if session["expires"] > self._clock() else None
+        if not found or found["kind"] == "error":
+            self._sessions.pop(sid, None)  # signed out, timed out, or the account was closed
+            return None
+        session["expires"] = self._clock() + SESSION_SECONDS
+        return {**session, "name": found["data"]["name"], "role": found["data"]["role"]}
+
+    def _start(self, name: str, role: str) -> Response:
+        sid, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(16)
+        self._sessions[sid] = {"name": name, "csrf": csrf, "expires": self._clock() + SESSION_SECONDS}
+        return self._json({"kind": "info", "text": "", "code": "ok", "data": {"name": name, "role": role}},
+                          headers={"Set-Cookie": f"sid={sid}; Path=/; HttpOnly; SameSite=Strict"})
 
     # ----- static files -----
 
@@ -60,38 +86,67 @@ class StudioApi:
 
     # ----- data -----
 
-    def get(self, path: str, query: dict[str, str], who: str) -> Response:
+    def get(self, path: str, query: dict[str, str], sid: str) -> Response:
+        user = self._who(sid)
         if path == "/api/meta":
-            form = self._call("studio.get")["data"]
-            return self._json({"token": self._token, "who": who, "title": self._title,
-                               "categories": form["categories"], "audiences": form["audiences"],
-                               "stages": self._call("studio.list")["data"]["stages"]})
+            return self._json(self._meta(user))
+        if not user:
+            return self._refuse("กรุณาเข้าสู่ระบบ", 401, "auth")
+        role = user["role"]
         if path == "/api/list":
-            return self._json(self._call("studio.list", q=query.get("q", ""), stage=query.get("stage", "")))
+            return self._json(self._call("studio.list", role, q=query.get("q", ""), stage=query.get("stage", "")))
         if path == "/api/faq":
-            return self._json(self._call("studio.get", id=query.get("id", "")))
+            return self._json(self._call("studio.get", role, id=query.get("id", "")))
         if path == "/api/documents":
-            return self._json(self._call("studio.documents"))
+            return self._json(self._call("studio.documents", role))
+        if path == "/api/users":
+            return self._json(self._call("staff.list", role))
         return self._refuse("ไม่พบ", 404)
 
-    def post(self, path: str, body: dict, who: str, token: str) -> Response:
-        if not secrets.compare_digest(token, self._token):
-            return self._refuse("หน้านี้เก่าแล้ว กรุณาโหลดหน้าใหม่", 403)
+    def _meta(self, user: dict | None) -> dict:
+        status = self._call("staff.status")["data"]
+        meta = {"title": self._title, "setup": bool(status["setup"]), "roles": status["roles"],
+                "permissions": status["needs"], "user": None, "csrf": ""}
+        if user:
+            form = self._call("studio.get", user["role"])["data"]
+            meta |= {"user": {"name": user["name"], "role": user["role"]}, "csrf": user["csrf"],
+                     "categories": form["categories"], "audiences": form["audiences"],
+                     "stages": self._call("studio.list", user["role"])["data"]["stages"]}
+        return meta
+
+    def post(self, path: str, body: dict, sid: str, csrf: str, marker: str) -> Response:
+        if marker != "1":  # a page on another site cannot add this header without our consent
+            return self._refuse("ไม่อนุญาต", 403)
         action = path.removeprefix("/api/")
-        if action == "who":
-            name = str(body.get("name", "")).strip()[:60]
-            if not name:
-                return self._refuse("กรุณาใส่ชื่อ")
-            return self._json({"kind": "info", "text": "", "code": "ok", "data": {"who": name}},
-                              headers={"Set-Cookie": f"who={quote(name)}; Path=/; Max-Age=31536000; SameSite=Strict"})
+        text = {k: str(body.get(k, "")) for k in ("name", "password", "old", "new", "role")}
+        if action in ("login", "setup"):
+            reply = self._call(f"staff.{action}", name=text["name"], password=text["password"])
+            if reply["kind"] == "error":
+                return self._json(reply)
+            return self._start(reply["data"]["name"], reply["data"]["role"])
+        user = self._who(sid)
+        if not user:
+            return self._refuse("กรุณาเข้าสู่ระบบ", 401, "auth")
+        if not secrets.compare_digest(csrf, user["csrf"]):
+            return self._refuse("หน้านี้เก่าแล้ว กรุณาโหลดหน้าใหม่", 403)
+        role, name = user["role"], user["name"]
+        if action == "logout":
+            self._sessions.pop(sid, None)
+            return self._json({"kind": "info", "text": "", "code": "ok", "data": {}},
+                              headers={"Set-Cookie": "sid=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"})
+        if action == "password":
+            return self._json(self._call("staff.password", role, name=name, old=text["old"], new=text["new"]))
+        if action.startswith("users/") and action.removeprefix("users/") in USER_ACTIONS:
+            fields = {k: v for k, v in text.items() if k in ("name", "role", "password") and v}
+            return self._json(self._call(f"staff.{action.removeprefix('users/')}", role, **fields))
         if action == "save":
-            return self._save(body, who)
+            return self._save(body, user)
         if action in ACTIONS:
-            return self._json(self._call(f"studio.{action}", id=str(body.get("id", "")),
-                                         version=str(body.get("version", "")), by=who))
+            return self._json(self._call(f"studio.{action}", role, id=str(body.get("id", "")),
+                                         version=str(body.get("version", "")), by=name))
         return self._refuse("ไม่พบ", 404)
 
-    def _save(self, body: dict, who: str) -> Response:
+    def _save(self, body: dict, user: dict) -> Response:
         payload = {k: str(body.get(k, "")) for k in FIELDS}
         if not payload["id"] and not body.get("confirm") and payload["question"].strip():
             found = self._call("retrieval.search", q=payload["question"])["candidates"]
@@ -101,4 +156,5 @@ class StudioApi:
                                    "text": "มีคำถามคล้ายกันอยู่แล้ว ตรวจก่อนว่าซ้ำหรือไม่"})
         evidence = [{k: str(row.get(k, "")) for k in ("document", "locator", "quote")}
                     for row in body.get("evidence", []) if isinstance(row, dict)]
-        return self._json(self._call("studio.save", by=who, evidence=json.dumps(evidence), **payload))
+        return self._json(self._call("studio.save", user["role"], by=user["name"],
+                                     evidence=json.dumps(evidence), **payload))

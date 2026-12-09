@@ -1,33 +1,43 @@
 import { text } from '../text.js'
 
 // The real client: talks to the Python studio API on the same address. Same methods as stub.js.
+// A request the server refuses because the person is no longer signed in calls the handler.
 export function createHttpApi(base = '') {
-  let token = ''
+  let csrf = ''
+  let authLost = () => {}
 
   async function request(path, options = {}) {
     try {
       const response = await fetch(base + path, {
         ...options,
-        headers: { 'Content-Type': 'application/json', 'X-Token': token },
+        headers: { 'Content-Type': 'application/json', 'X-Studio': '1', 'X-Token': csrf },
         credentials: 'same-origin',
       })
-      return await response.json()
+      const reply = await response.json()
+      if (response.status === 401 && path !== '/api/login') authLost()
+      return reply
     } catch {
       return { kind: 'error', text: text.offline, code: 'offline', data: {} }
     }
   }
-  const post = (path, body) => request(path, { method: 'POST', body: JSON.stringify(body) })
+  const post = (path, body = {}) => request(path, { method: 'POST', body: JSON.stringify(body) })
 
   return {
     async meta() {
       const meta = await request('/api/meta')
-      token = meta.token || ''
+      csrf = meta.csrf || ''
       return meta
     },
+    onAuthLost(handler) { authLost = handler },
+    login: (name, password) => post('/api/login', { name, password }),
+    setup: (name, password) => post('/api/setup', { name, password }),
+    logout: () => post('/api/logout'),
+    password: (old, next) => post('/api/password', { old, new: next }),
+    users: () => request('/api/users'),
+    userAction: (action, fields) => post(`/api/users/${action}`, fields),
     list: ({ q = '', stage = '' } = {}) => request(`/api/list?${new URLSearchParams({ q, stage })}`),
     faq: (id = '') => request(`/api/faq?${new URLSearchParams({ id })}`),
     documents: () => request('/api/documents'),
-    who: (name) => post('/api/who', { name }),
     save: (form) => post('/api/save', form),
     act: (action, { id, version }) => post(`/api/${action}`, { id, version }),
   }

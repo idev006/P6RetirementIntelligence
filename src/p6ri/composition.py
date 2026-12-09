@@ -28,6 +28,7 @@ from p6ri.adapters.poc_file import PocFileRepository
 from p6ri.adapters.resource_collectors import (AiSpend, Backups, Host, NotConnected, Stores,
                                                VoiceModels)
 from p6ri.adapters.settings import load_settings
+from p6ri.adapters.staff_store import SqliteStaff
 from p6ri.adapters.sqlite_store import (Database, SqliteBudgetLedger, SqliteGaps, SqliteGuests,
                                         SqliteInbox,
                                         SqliteOutbox, SqliteQuestions,
@@ -40,7 +41,8 @@ from p6ri.application.engines.voice import VoiceEngine
 from p6ri.application.engines.calculator import CalculatorEngine
 from p6ri.application.engines.resources import ResourceEngine
 from p6ri.application.engines.retrieval import RetrievalEngine
-from p6ri.application.engines.studio import EDITOR, StudioEngine
+from p6ri.application.engines.staff import StaffEngine
+from p6ri.application.engines.studio import StudioEngine
 from p6ri.application.ports import (BudgetLedger, Chooser, Clock, FaqRepository, GapLog,
                                     ConfigStore, SessionStore)
 from p6ri.domain.ai_policy import parse_ai_policy
@@ -101,7 +103,7 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
                   config_store: ConfigStore | None = None,
                   sessions: SessionStore | None = None,
                   chooser_for=None, audio=None, questions=None, resources=(),
-                  editor=None) -> Gateway:
+                  editor=None, staff=None) -> Gateway:
     """faqs must also provide entries() and topics() (the search catalog)."""
     repository = faqs or demo_repository()
     clock = clock or BangkokClock()
@@ -118,6 +120,8 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
                ResourceEngine(resources)]
     if editor:
         engines.append(StudioEngine(editor))
+    if staff:
+        engines.append(StaffEngine(staff))
     return Gateway(CoreEngine(engines, settings.snapshot))
 
 
@@ -258,15 +262,16 @@ def serve_studio(args: list[str]) -> None:
     """--studio [FILE.db] [--no-browser]: the staff's FAQ screen, on this computer only."""
     files = [a for a in args if a.endswith(".db")]
     path = Path(files[0]) if files else Path.cwd() / KNOWLEDGE_FILE
-    store = SqliteConfigStore(Database(Path.cwd() / DATABASE_FILE))
+    database = Database(Path.cwd() / DATABASE_FILE)
+    store = SqliteConfigStore(database)
     settings = ConfigService(store, ai_policy().models).snapshot()[1]
     dist = PROJECT_ROOT / "web" / "dist"
     url = f"http://127.0.0.1:{settings['studio.port']}/" + ("app/" if (dist / "index.html").is_file() else "")
     base = KnowledgeBase(path)
     gateway = build_gateway(KnowledgeRepository(base, True), preview=True, config_store=store,
-                            editor=base)
+                            editor=base, staff=SqliteStaff(database))
     try:
-        server = studio.create_server(gateway, EDITOR, settings["studio.port"], static=dist,
+        server = studio.create_server(gateway, settings["studio.port"], static=dist,
                                       title=settings["studio.title"])
     except OSError:  # already running: just open it
         webbrowser.open(url)

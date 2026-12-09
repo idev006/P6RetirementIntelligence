@@ -3,10 +3,12 @@ import { onMounted } from 'vue'
 import ConfirmButton from '../components/ConfirmButton.vue'
 import { useDocuments } from '../stores/documents.js'
 import { useNotice } from '../stores/notice.js'
+import { useSession } from '../stores/session.js'
 import { text } from '../text.js'
 
 const documents = useDocuments()
 const notice = useNotice()
+const session = useSession()
 
 async function certify(id) {
   notice.report(await documents.certify(id))
@@ -27,7 +29,7 @@ onMounted(async () => {
           <td>{{ d.title }}</td>
           <td class="text-sm">{{ text.documentStatus[d.status] || d.status }}</td>
           <td>
-            <ConfirmButton v-if="d.status !== 'current'" :ask="text.certifyAsk" @confirm="certify(d.id)">
+            <ConfirmButton v-if="d.status !== 'current' && session.can('certify')" :ask="text.certifyAsk" @confirm="certify(d.id)">
               {{ text.certify }}
             </ConfirmButton>
           </td>

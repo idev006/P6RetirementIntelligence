@@ -2,17 +2,25 @@ import meta from '../../contract/meta.json'
 import list from '../../contract/list.json'
 import faq from '../../contract/faq.json'
 import documents from '../../contract/documents.json'
+import users from '../../contract/users.json'
 
 // A stand-in for the Python API, built from the shared contract samples.
 // It lets the screen run and be tested with no backend. It mirrors only the few rules a screen
-// needs in order to behave; the real rules live in the Python engine and are tested there.
+// needs in order to behave; the real rules live in the Python engines and are tested there.
 const ok = (text = '', data = {}) => ({ kind: 'info', text, code: 'ok', data })
 const no = (text, code = 'refused', data = {}) => ({ kind: 'error', text, code, data })
 const copy = (value) => JSON.parse(JSON.stringify(value))
+const rank = Object.fromEntries(Object.keys(meta.roles).map((role, n) => [role, n + 1]))
 
-export function createStubApi() {
+export function createStubApi({ setup = false } = {}) {
   const state = {
-    who: '',
+    setup,
+    user: null,
+    staff: setup ? [] : [
+      { name: 'หัวหน้า', role: 'head', password: 'password-1', active: true },
+      { name: 'ผู้ตรวจ', role: 'reviewer', password: 'password-1', active: true },
+      { name: 'เจ้าหน้าที่', role: 'writer', password: 'password-1', active: true },
+    ],
     rows: copy(list.data.rows),
     items: { 'C99-001': copy(faq.data.item) },
     documents: copy(documents.data.documents),
@@ -23,15 +31,67 @@ export function createStubApi() {
   const counts = () =>
     state.rows.reduce((all, r) => ({ ...all, [r.stage]: (all[r.stage] || 0) + 1 }), {})
   const label = (stage) => state.stages[stage]
-
-  function setStage(id, stage) {
+  const can = (action) => !!state.user && rank[state.user.role] >= rank[meta.permissions[action] || 'writer']
+  const guard = (action) => {
+    if (!state.user) return no('กรุณาเข้าสู่ระบบ', 'auth')
+    if (!can(action)) return no(`ท่านไม่มีสิทธิ์ทำรายการนี้ (ต้องเป็น${meta.roles[meta.permissions[action]]}ขึ้นไป)`, 'forbidden')
+    return null
+  }
+  const setStage = (id, stage) => {
     row(id).stage = stage
     if (find(id)) { find(id).stage = stage; find(id).stage_label = label(stage) }
   }
+  const signIn = (account) => { state.user = { name: account.name, role: account.role }; return ok('', copy(state.user)) }
 
   return {
-    async meta() { return { ...copy(meta), who: state.who } },
+    async meta() {
+      const full = { ...copy(meta), setup: state.setup, user: state.user && copy(state.user) }
+      return state.user ? full : { title: full.title, setup: full.setup, user: null, csrf: '', roles: full.roles, permissions: full.permissions }
+    },
+    onAuthLost() {},
+    async login(name, password) {
+      const account = state.staff.find((s) => s.name.toLowerCase() === name.trim().toLowerCase())
+      if (!account || !account.active || account.password !== password) return no('ชื่อหรือรหัสผ่านไม่ถูกต้อง (หรือบัญชีถูกปิด)', 'bad_login')
+      return signIn(account)
+    },
+    async setup(name, password) {
+      if (!state.setup) return no('ตั้งค่าครั้งแรกไปแล้ว', 'already')
+      if (password.length < 8) return no('รหัสผ่านต้องยาวอย่างน้อย 8 ตัวอักษร')
+      const account = { name: name.trim(), role: 'head', password, active: true }
+      state.staff.push(account); state.setup = false
+      return signIn(account)
+    },
+    async logout() { state.user = null; return ok() },
+    async password(old, next) {
+      const me = state.staff.find((s) => s.name === state.user?.name)
+      if (!me || me.password !== old) return no('รหัสผ่านเดิมไม่ถูกต้อง')
+      if (next.length < 8) return no('รหัสผ่านต้องยาวอย่างน้อย 8 ตัวอักษร')
+      me.password = next
+      return ok('เปลี่ยนรหัสผ่านแล้ว')
+    },
+    async users() {
+      return guard('users') || ok('', { users: state.staff.map(({ name, role, active }) => ({ name, role, active })), roles: copy(meta.roles) })
+    },
+    async userAction(action, { name, role, password }) {
+      const denied = guard('users')
+      if (denied) return denied
+      if (action === 'add') {
+        if (state.staff.some((s) => s.name.toLowerCase() === name.toLowerCase())) return no('มีชื่อนี้อยู่แล้ว')
+        state.staff.push({ name, role, password, active: true })
+        return ok('เพิ่มบัญชีแล้ว')
+      }
+      const account = state.staff.find((s) => s.name === name)
+      if (!account) return no('ไม่พบชื่อนี้', 'unknown')
+      const heads = state.staff.filter((s) => s.role === 'head' && s.active)
+      const last = heads.length === 1 && heads[0] === account
+      if (action === 'role') { if (last && role !== 'head') return no('ต้องมีหัวหน้าผู้ตรวจอย่างน้อย 1 คน'); account.role = role; return ok('เปลี่ยนบทบาทแล้ว') }
+      if (action === 'reset') { account.password = password; return ok('ตั้งรหัสผ่านใหม่แล้ว') }
+      if (action === 'disable') { if (last) return no('ต้องมีหัวหน้าผู้ตรวจอย่างน้อย 1 คน'); account.active = false; return ok('ปิดบัญชีแล้ว') }
+      account.active = true
+      return ok('เปิดบัญชีแล้ว')
+    },
     async list({ q = '', stage = '' } = {}) {
+      if (!state.user) return no('กรุณาเข้าสู่ระบบ', 'auth')
       const words = q.toLowerCase().split(/\s+/).filter(Boolean)
       const rows = state.rows.filter((r) =>
         (!stage || r.stage === stage) &&
@@ -39,6 +99,7 @@ export function createStubApi() {
       return ok('', { rows: copy(rows), counts: counts(), stages: copy(state.stages) })
     },
     async faq(id = '') {
+      if (!state.user) return no('กรุณาเข้าสู่ระบบ', 'auth')
       const extra = {
         categories: copy(meta.categories), audiences: copy(meta.audiences),
         documents: state.documents.map((d) => d.title),
@@ -46,10 +107,10 @@ export function createStubApi() {
       if (!id) return ok('', { item: {}, ...extra })
       return find(id) ? ok('', { item: copy(find(id)), ...extra }) : no('ไม่พบข้อนี้', 'unknown', extra)
     },
-    async documents() { return ok('', { documents: copy(state.documents) }) },
-    async who(name) { state.who = name.trim(); return ok('', { who: state.who }) },
+    async documents() { return guard('documents') || ok('', { documents: copy(state.documents) }) },
     async save(form) {
-      if (!state.who) return no('กรุณาใส่ชื่อของท่านก่อน', 'no_name')
+      const denied = guard('save')
+      if (denied) return denied
       if (!form.question.trim()) return no('ยังไม่ได้บันทึก: ยังไม่ได้ใส่คำถาม')
       if (!form.id && !form.confirm) {
         const near = state.rows.find((r) => r.question === form.question.trim())
@@ -59,7 +120,7 @@ export function createStubApi() {
       const id = form.id || `${form.category}-${901 + state.rows.filter((r) => r.faq_id.startsWith(form.category)).length}`
       const version = (find(id)?.version || 0) + (form.answer ? 1 : 0)
       const item = {
-        ...(find(id) || {}), ...form, faq_id: id, version, author: state.who, reviewer: '', machine: false,
+        ...(find(id) || {}), ...form, faq_id: id, version, author: state.user.name, reviewer: '', machine: false,
         phrasings: form.phrasings.split('\n').filter(Boolean), stage: form.answer ? 'expert_draft' : 'question',
         stage_label: label(form.answer ? 'expert_draft' : 'question'), evidence: copy(form.evidence),
         category_code: form.category || find(id)?.category_code,
@@ -70,6 +131,8 @@ export function createStubApi() {
       return ok(form.answer ? 'บันทึกแล้ว รอผู้ตรวจ' : 'บันทึกคำถามแล้ว ยังไม่มีคำตอบ', { id })
     },
     async act(action, { id, version }) {
+      const denied = guard(action)
+      if (denied) return denied
       const item = find(id)
       if (action === 'certify') {
         state.documents.find((d) => d.id === id).status = 'current'
@@ -79,8 +142,8 @@ export function createStubApi() {
       if (String(version) !== String(item.version)) return no('มีคนแก้ข้อนี้ไปแล้ว กรุณาเปิดหน้าใหม่แล้วตรวจอีกครั้ง', 'stale')
       if (action === 'approve') {
         if (item.machine) return no('ข้อนี้เป็นร่างที่โปรแกรมคัดมา ต้องมีเจ้าหน้าที่ตรวจ แก้ และกด "บันทึก" ก่อน')
-        if (item.author === state.who) return no('ผู้อนุมัติต้องเป็นคนละคนกับผู้เขียน')
-        item.reviewer = state.who; setStage(id, 'reviewed')
+        if (item.author === state.user.name) return no('ผู้อนุมัติต้องเป็นคนละคนกับผู้เขียน')
+        item.reviewer = state.user.name; setStage(id, 'reviewed')
         return ok('อนุมัติแล้ว รอเผยแพร่')
       }
       if (action === 'return') { setStage(id, 'returned'); return ok('ส่งกลับให้ผู้เขียนแก้แล้ว') }

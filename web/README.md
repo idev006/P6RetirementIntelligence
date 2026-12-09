@@ -1,4 +1,4 @@
-# หน้าจัดการ FAQ (Vue shell)
+﻿# หน้าจัดการ FAQ (Vue shell)
 
 หน้าจอของ Knowledge Studio เป็นแค่ shell กติกาทั้งหมดอยู่ที่ `StudioEngine` ฝั่ง Python (`src/p6ri/application/engines/studio.py`)
 
@@ -26,4 +26,5 @@ Views (src/views)  →  Components (src/components)
 - ข้อความบนหน้าจอทั้งหมดอยู่ที่ `src/text.js` แหล่งเดียว
 - `contract/*.json` คือตัวอย่างคำตอบของ API เป็นแหล่งเดียวที่ stub ใช้ และ `tests/test_studio_api.py` ตรวจว่า API จริงรูปร่างตรงกัน
 - ค่าตั้งพอร์ตและชื่อหัวหน้ามาจากศูนย์ตั้งค่า (`studio.port`, `studio.title`)
-- ฟอนต์ Pattaya ฝังในระบบ (`@fontsource/pattaya`) ไม่เรียกเว็บภายนอก
+- ฟอนต์ Krub ฝังในระบบ (`@fontsource/krub`) ไม่เรียกเว็บภายนอก
+- สิทธิ์ของบทบาทอยู่ที่ `src/p6ri/domain/staff.py` ที่เดียว หน้าจอรับมาจาก `/api/meta` และใช้ซ่อนปุ่มเท่านั้น เซิร์ฟเวอร์เป็นผู้บังคับ

@@ -4,7 +4,7 @@ export default {
   content: ['./index.html', './src/**/*.{vue,js}'],
   theme: {
     extend: {
-      fontFamily: { sans: ['Pattaya', 'Leelawadee UI', 'Noto Sans Thai', 'sans-serif'] },
+      fontFamily: { sans: ['Krub', 'Leelawadee UI', 'Noto Sans Thai', 'sans-serif'] },
     },
   },
   plugins: [daisyui],

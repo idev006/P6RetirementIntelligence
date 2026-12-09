@@ -1,10 +1,12 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { useNotice } from './stores/notice.js'
 import { useSession } from './stores/session.js'
+import AccountView from './views/AccountView.vue'
 import DocumentsView from './views/DocumentsView.vue'
 import EditView from './views/EditView.vue'
 import ListView from './views/ListView.vue'
-import WhoView from './views/WhoView.vue'
+import LoginView from './views/LoginView.vue'
+import UsersView from './views/UsersView.vue'
 
 export function createAppRouter(pinia) {
   const router = createRouter({
@@ -14,13 +16,18 @@ export function createAppRouter(pinia) {
       { path: '/new', name: 'new', component: EditView },
       { path: '/faq/:id', name: 'edit', component: EditView, props: true },
       { path: '/documents', name: 'documents', component: DocumentsView },
-      { path: '/who', name: 'who', component: WhoView },
+      { path: '/users', name: 'users', component: UsersView, meta: { needs: 'users' } },
+      { path: '/password', name: 'password', component: AccountView },
+      { path: '/login', name: 'login', component: LoginView },
       { path: '/:rest(.*)*', redirect: '/' },
     ],
   })
   router.beforeEach((to) => {
     const session = useSession(pinia)
-    if (session.ready && !session.who && to.name !== 'who') return { name: 'who', query: { back: to.fullPath } }
+    if (!session.ready) return
+    if (!session.user) return to.name === 'login' ? undefined : { name: 'login', query: { back: to.fullPath } }
+    if (to.name === 'login') return '/'
+    if (to.meta.needs && !session.can(to.meta.needs)) return '/'
   })
   router.afterEach(() => useNotice(pinia).pageChanged())
   return router

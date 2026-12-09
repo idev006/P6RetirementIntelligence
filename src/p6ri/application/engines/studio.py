@@ -4,7 +4,8 @@ studio.list q= stage=      studio.get id=          studio.save id= question= ...
 studio.approve / studio.return / studio.publish    id= version= by=
 studio.remove / studio.restore id= by=             studio.documents / studio.certify id= by=
 
-Only the studio entry point holds the role. Messages are Thai because staff read them.
+The role is that of the signed-in person (domain/staff.py says what each may do); only the
+shell that signed them in may set it, and `by` is their name. Messages are Thai because staff read them.
 An answer is kept exactly as typed; nothing here writes or rewrites content.
 """
 
@@ -17,8 +18,8 @@ from p6ri.application.ports import FaqEditor
 from p6ri.domain.faq import Condition, Evidence, FaqVersion, SearchEntry
 from p6ri.domain.messages import Command, Kind, Reply
 from p6ri.domain.publication import MACHINE_AUTHOR, STAGES
+from p6ri.domain.staff import NEEDS, ROLES, allowed
 
-EDITOR = "knowledge_editor"
 KEY_LIMIT = 300
 AUDIENCES = {"": "ทุกคน", "yes": "สมาชิก กบข.", "no": "ไม่เป็นสมาชิก กบข."}
 _MEMBER = ("gpf_member", "ท่านเป็นสมาชิก กบข. หรือไม่ (เป็น / ไม่เป็น)")
@@ -51,9 +52,10 @@ class StudioEngine:
         self._editor = editor
 
     def handle(self, command: Command) -> Reply:
-        if command.role != EDITOR:
-            return _no("ไม่มีสิทธิ์จัดการเนื้อหา", "forbidden")
         action = command.name.split(".")[1]
+        if not allowed(command.role, action):
+            need = ROLES[NEEDS.get(action, "writer")]
+            return _no(f"ท่านไม่มีสิทธิ์ทำรายการนี้ (ต้องเป็น{need}ขึ้นไป)", "forbidden")
         p = {k: v.strip() for k, v in command.payload.items()}
         if action == "list":
             return self._list(p.get("q", ""), p.get("stage", ""))

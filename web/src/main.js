@@ -8,8 +8,12 @@ import './style.css'
 
 const app = createApp(App)
 const pinia = createPinia()
-app.provide('api', createApi())
+const api = createApi()
+app.provide('api', api)
 app.use(pinia)
-await useSession(pinia).load()
-app.use(createAppRouter(pinia))
+const session = useSession(pinia)
+await session.load()
+const router = createAppRouter(pinia)
+api.onAuthLost(() => { session.expire(); router.push('/login') }) // timed out or closed elsewhere
+app.use(router)
 app.mount('#app')

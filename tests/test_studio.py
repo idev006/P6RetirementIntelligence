@@ -1,17 +1,11 @@
-"""The staff's FAQ screen: the engine's rules and the web page. All content is made up."""
+"""The studio engine: its rules and who may do what. All content is made up."""
 
 import json
-import threading
-import urllib.error
-import urllib.parse
-import urllib.request
 
 import pytest
 
 from p6ri.adapters.knowledge_db import KnowledgeRepository
-from p6ri.application.engines.studio import EDITOR
 from p6ri.composition import build_gateway
-from p6ri.presentation import studio
 from test_knowledge_db import base  # noqa: F401
 
 ANSWER = "ยืมเก้าอี้ได้ครั้งละ 7 วัน และต้องคืนที่ห้องพัสดุสมมติ"
@@ -23,7 +17,7 @@ def desk(base):  # noqa: F811
     base.add_document("d1", "เอกสารสมมติ", "0" * 64, "none")
     gateway = build_gateway(KnowledgeRepository(base, True), preview=True, editor=base)
 
-    def call(name, role=EDITOR, **payload):
+    def call(name, role="head", **payload):
         return gateway.execute(name, {k: str(v) for k, v in payload.items()}, role=role)
 
     return base, gateway, call
@@ -36,9 +30,19 @@ def new_item(call, **over):
     return call("studio.save", **fields)
 
 
-def test_only_the_studio_may_manage_content(desk):
+def test_each_role_can_do_only_what_it_is_for(desk):
     _, _, call = desk
+    code = new_item(call, by="ก")["data"]["id"]
     assert call("studio.list", role="")["code"] == "forbidden"
+    assert call("studio.list", role="stranger")["code"] == "forbidden"
+    assert call("studio.list", role="writer")["code"] == "ok"
+    assert call("studio.save", role="writer", question="x", by="ก")["code"] != "forbidden"
+    for action in ("approve", "return", "remove", "restore"):
+        assert call(f"studio.{action}", role="writer", id=code, version=1, by="ข")["code"] == "forbidden"
+    for action in ("publish", "certify"):
+        assert call(f"studio.{action}", role="reviewer", id=code, version=1, by="ข")["code"] == "forbidden"
+    assert call("studio.approve", role="reviewer", id=code, version=1, by="ข")["code"] == "ok"
+    assert "ต้องเป็นหัวหน้าผู้ตรวจ" in call("studio.publish", role="reviewer", id=code, version=1, by="ข")["text"]
     assert "studio.list" not in build_gateway().execute("core.commands")["text"]
 
 
@@ -94,65 +98,3 @@ def test_a_program_draft_needs_a_person_before_approval(desk):
     base, _, call = desk
     code = new_item(call, by="AI-คัดตัวบท")["data"]["id"]
     assert "บันทึก" in call("studio.approve", id=code, version=1, by="ข")["text"]
-
-
-# ----- the web page -----
-
-@pytest.fixture
-def web(desk):
-    base, gateway, call = desk
-    server = studio.create_server(gateway, EDITOR, 0, token="t0k")
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    root = f"http://127.0.0.1:{server.server_port}"
-
-    class NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, *args):
-            return None
-
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
-
-    def fetch(path, form=None, headers=None):
-        request = urllib.request.Request(
-            root + path, urllib.parse.urlencode(form, doseq=True).encode() if form else None,
-            {"Cookie": "who=" + urllib.parse.quote("ก")} | (headers or {}))
-        try:
-            with opener.open(request, timeout=5) as response:
-                return response.status, response.read().decode(), response.headers
-        except urllib.error.HTTPError as error:
-            return error.code, error.read().decode(), error.headers
-
-    yield base, call, fetch
-    server.shutdown()
-    server.server_close()
-
-
-def test_pages_show_content_as_text_never_as_markup(web):
-    _, call, fetch = web
-    code = new_item(call, question="<script>alert(1)</script>", answer="</textarea><b>x</b>",
-                    evidence="[]")["data"]["id"]
-    for path in ("/", f"/faq?id={code}"):
-        status, body, _ = fetch(path)
-        assert status == 200 and "<script>alert(1)" not in body and "</textarea><b>" not in body
-    assert fetch("/new")[0] == fetch("/documents")[0] == 200
-    assert "ท่านชื่ออะไร" in fetch("/", headers={"Cookie": ""})[1]
-
-
-def test_other_sites_cannot_post_or_borrow_the_address(web):
-    base, _, fetch = web
-    before = base.counts()
-    status, _, headers = fetch("/save", {"question": "x", "token": "wrong"})
-    assert status == 303 and headers["Location"] == "/"
-    assert fetch("/", headers={"Host": "evil.example"})[0] == 403
-    assert base.counts() == before
-
-
-def test_saving_from_the_form_warns_of_a_similar_question_then_saves(web):
-    base, call, fetch = web
-    code = new_item(call)["data"]["id"]
-    category = code.rsplit("-", 1)[0]
-    form = {"token": "t0k", "category": category, "question": "ยืมเก้าอี้สมมติได้กี่วัน",
-            "answer": "อีกคำตอบ", "document": ["", ""], "locator": ["", ""], "quote": ["", ""]}
-    status, body, _ = fetch("/save", form)
-    assert status == 200 and "คล้ายกัน" in body and "อีกคำตอบ" in body
-    status, _, headers = fetch("/save", form | {"confirm": "1"})
-    assert status == 303 and headers["Location"].endswith("-902")
