@@ -5,9 +5,9 @@ from __future__ import annotations
 VOICES = {  # id: (label, gender)
     "th_f_1": ("หญิง 1 (VachanaTTS)", "female"),
     "th_m_1": ("ชาย 1 (VachanaTTS)", "male"),
-    "g_f_1": ("หญิง (Google Chirp 3 HD)", "female"),
+    "g_f_1": ("หญิงสาว (Google Chirp 3 HD)", "female"),
 }
-CLOUD_VOICES = {"g_f_1": "th-TH-Chirp3-HD-Aoede"}  # voices made by a cloud service ahead of time: id -> the service's voice name
+CLOUD_VOICES = {"g_f_1": "th-TH-Chirp3-HD-Leda"}  # Leda: chosen by the owner by ear from four young female voices  # voices made by a cloud service ahead of time: id -> the service's voice name
 
 
 def is_cloud(voice: str) -> bool:
