@@ -2,6 +2,8 @@
 
   expert_sheet.py export [--all]   write data/expert/faq_review_<time>.csv (--all adds questions
                                    that have no answer yet)
+  expert_sheet.py export --list FILE   only the codes listed, in that order, with a note of what
+                                   to check (lines "CODE | note"; # starts a comment)
   expert_sheet.py import [FILE]    take back FILE, or the newest sheet in data/expert
 
 Open and save the file as "CSV UTF-8" in Excel. Only rows whose status you change are read.
@@ -29,6 +31,16 @@ from p6ri.composition import KNOWLEDGE_FILE  # noqa: E402
 FOLDER = ROOT / "data" / "expert"
 HEADER = [*questions_list.HEADER, KEY_COLUMN]
 UNTOUCHED = ("", "รอตรวจ", "รอผู้เชี่ยวชาญ")
+NOTE_COLUMN = "ข้อควรตรวจ"  # for the reader; never imported
+# what a reviewer reads and writes comes first
+REVIEW_ORDER = ["รหัส", "คำถาม", NOTE_COLUMN, "คำตอบ (ผู้เชี่ยวชาญ)", KEY_COLUMN, "สถานะ", "ผู้เขียน", "ผู้ตรวจ",
+                "ชื่อเอกสารอ้างอิง", "หน้า/มาตรา", "ข้อความอ้างอิงตรงตัว", "ใช้กับใคร", "วันมีผล",
+                "ฉบับฟัง (ผู้เชี่ยวชาญ)", "คำพูดแบบอื่น (ร่าง)", "หมวด", "ความสำคัญ", "เอกสารที่อาจเกี่ยวข้อง"]
+# what the reviewer should know about a source, by words of its title
+SOURCE_NOTES = (("คู่มือปฏิบัติงาน งานสวัสดิการ", "จากคู่มือตำรวจปี 2557 ยอดและขั้นตอนอาจล้าสมัย"),
+                ("แก้ไขถึงฉบับที่ 28", "พ.ร.บ.2494 ฉบับรวมถึง 2554 ยืนยันว่ายังใช้อยู่"),
+                ("ถอดความ", "ข้อความถอดความ ยังไม่เทียบกับ PDF ต้นฉบับ"),
+                ("คู่มือสวัสดิการค่ารักษาพยาบาล", "จากคู่มือ 2567 บางอัตราอ้างหนังสือเก่า"))
 _FORMULA = re.compile(r"^[=+\-@]")  # Excel would read such a cell as a formula
 
 
@@ -73,9 +85,39 @@ def export_rows(base: KnowledgeBase, everything: bool) -> list[dict]:
     return rows
 
 
-def to_csv(rows: list[dict]) -> str:
+def wanted_list(text: str) -> dict[str, str]:
+    """code -> note, in the order written."""
+    found = {}
+    for line in text.splitlines():
+        if line.strip() and not line.startswith("#"):
+            code, _, note = line.partition("|")
+            found[code.strip()] = note.strip()
+    return found
+
+
+def review_rows(base: KnowledgeBase, wanted: dict[str, str]) -> tuple[list[dict], list[str]]:
+    """The listed FAQs in the listed order, each with what to check. Also returns unknown codes."""
+    by_code: dict[str, list[dict]] = {}
+    for row in export_rows(base, everything=True):
+        by_code.setdefault(row["รหัส"], []).append(row)
+    rows = []
+    for code, note in wanted.items():
+        group = by_code.get(code)
+        if not group:
+            continue
+        notes = [note] if note else []
+        titles = " ".join(r["ชื่อเอกสารอ้างอิง"] for r in group)
+        notes += [text for words, text in SOURCE_NOTES if words in titles]
+        if group[0][KEY_COLUMN]:
+            notes.append("ตรวจว่าประโยคที่ตอบไม่ตัดเงื่อนไขสำคัญ")
+        group[0][NOTE_COLUMN] = protect(" / ".join(notes))
+        rows += group
+    return rows, [code for code in wanted if code not in by_code]
+
+
+def to_csv(rows: list[dict], header: list[str] = HEADER) -> str:
     out = io.StringIO()
-    writer = csv.DictWriter(out, HEADER)
+    writer = csv.DictWriter(out, header, extrasaction="ignore", restval="")
     writer.writeheader()
     writer.writerows(rows)
     return out.getvalue()
@@ -163,10 +205,19 @@ def main(argv: list[str]) -> int:
     command = argv[0] if argv else ""
     base = KnowledgeBase(ROOT / KNOWLEDGE_FILE)
     if command == "export":
-        rows = export_rows(base, "--all" in argv)
+        listed = Path(argv[argv.index("--list") + 1]) if "--list" in argv[:-1] else None
+        header, unknown = HEADER, []
+        if listed:
+            rows, unknown = review_rows(base, wanted_list(listed.read_text(encoding="utf-8-sig")))
+            header = REVIEW_ORDER
+        else:
+            rows = export_rows(base, "--all" in argv)
         FOLDER.mkdir(parents=True, exist_ok=True)
-        target = FOLDER / f"faq_review_{datetime.now():%Y%m%d-%H%M}.csv"
-        target.write_text(to_csv(rows), encoding="utf-8-sig", newline="")
+        name = listed.stem if listed else "faq_review"
+        target = FOLDER / f"{name}_{datetime.now():%Y%m%d-%H%M}.csv"
+        target.write_text(to_csv(rows, header), encoding="utf-8-sig", newline="")
+        if unknown:
+            print("ไม่พบรหัส:", ", ".join(unknown))
         print(f"ส่งออก {len({r['รหัส'] for r in rows})} ข้อ ({len(rows)} แถว) ที่\n{target}")
         return 0
     if command == "import":

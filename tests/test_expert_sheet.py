@@ -50,3 +50,13 @@ def test_cells_a_spreadsheet_would_treat_as_formulas_are_protected(base):  # noq
     assert sheet.protect("- ข้อ") == " - ข้อ" and sheet.unprotect(" - ข้อ\r\nต่อ") == "- ข้อ\nต่อ"
     rows = list(csv.DictReader(io.StringIO(edited(base))))
     assert next(r for r in rows if r["รหัส"] == "A")["คำตอบ (ผู้เชี่ยวชาญ)"].startswith(" - ")
+
+
+def test_a_listed_pack_keeps_its_order_notes_and_still_imports(base):  # noqa: F811
+    wanted = sheet.wanted_list("# หัวข้อ\nZZZ |\nA | ระวังเรื่องนี้\n")
+    rows, unknown = sheet.review_rows(base, wanted)
+    assert unknown == ["ZZZ"] and rows[0]["รหัส"] == "A" and "ระวังเรื่องนี้" in rows[0]["ข้อควรตรวจ"]
+    rows[0].update({"คำตอบ (ผู้เชี่ยวชาญ)": ANSWER, "ผู้เขียน": "ก", "สถานะ": "ร่างแล้ว"})
+    text = sheet.to_csv(rows, sheet.REVIEW_ORDER)
+    assert text.splitlines()[0].startswith("รหัส,คำถาม,ข้อควรตรวจ")
+    assert sheet.take_back(base, text)[0]["draft"] == 1 and base.current("A", preview=True).answer == ANSWER
