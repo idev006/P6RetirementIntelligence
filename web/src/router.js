@@ -13,12 +13,12 @@ export function createAppRouter(pinia) {
   const router = createRouter({
     history: createWebHashHistory(),
     routes: [
-      { path: '/', name: 'list', component: ListView },
+      { path: '/', name: 'list', component: ListView, meta: { wide: true } },
       { path: '/new', name: 'new', component: EditView },
       { path: '/faq/:id', name: 'edit', component: EditView, props: true },
-      { path: '/documents', name: 'documents', component: DocumentsView },
+      { path: '/documents', name: 'documents', component: DocumentsView, meta: { wide: true } },
       { path: '/unmet', name: 'unmet', component: UnmetView },
-      { path: '/users', name: 'users', component: UsersView, meta: { needs: 'users' } },
+      { path: '/users', name: 'users', component: UsersView, meta: { needs: 'users', wide: true } },
       { path: '/password', name: 'password', component: AccountView },
       { path: '/login', name: 'login', component: LoginView },
       { path: '/:rest(.*)*', redirect: '/' },

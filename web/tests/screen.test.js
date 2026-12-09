@@ -1,4 +1,6 @@
+import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import Pagination from '../src/components/Pagination.vue'
 import { createHttpApi } from '../src/api/http.js'
 import { METHODS } from '../src/api/index.js'
 import { createStubApi } from '../src/api/stub.js'
@@ -321,12 +323,11 @@ describe('the list divided by kind of welfare', () => {
     const options = wrapper.findAll('#kind option').map((o) => o.text())
     expect(options[0]).toContain('ทุกประเภท (3)')
     expect(options).toContain('หมวดตัวอย่าง (2)')
-    expect(wrapper.findAll('section')).toHaveLength(2) // one heading block per kind
+    expect(wrapper.findAll('tbody tr')).toHaveLength(3)
     await wrapper.find('#kind').setValue('C98')
     await settle()
     expect(router.currentRoute.value.query.category).toBe('C98')
     expect(wrapper.findAll('tbody tr')).toHaveLength(1)
-    expect(wrapper.findAll('section')).toHaveLength(1)
     await wrapper.find('#kind').setValue('')
     await settle()
     expect(wrapper.findAll('tbody tr')).toHaveLength(3)
@@ -336,5 +337,63 @@ describe('the list divided by kind of welfare', () => {
     const { wrapper } = await openScreen('/?category=C99')
     expect(wrapper.findAll('tbody tr')).toHaveLength(2)
     expect(wrapper.find('#kind').element.value).toBe('C99')
+  })
+})
+
+describe('the table and its pages', () => {
+  it('scrolls sideways inside its own frame and has a column for each fact', async () => {
+    const { wrapper } = await openScreen('/')
+    const frame = wrapper.find('[role=region]')
+    expect(frame.classes()).toContain('overflow-x-auto')
+    const heads = wrapper.findAll('thead th').map((h) => h.text())
+    expect(heads).toEqual(['รหัส', 'คำถาม', 'ประเภทสวัสดิการ', 'สถานะ', 'เวอร์ชัน', 'บอทตอบ'])
+    expect(wrapper.find('table').classes()).toEqual(expect.arrayContaining(['w-max', 'min-w-full']))
+    const question = wrapper.findAll('tbody tr').at(0).findAll('td').at(1)
+    expect(question.classes().join(' ')).toContain('min-w-[20rem]') // the long column keeps a readable width
+  })
+
+  it('shows one page at a time, moves between pages, and keeps the page in the address', async () => {
+    const { wrapper, router } = await openScreen('/?size=2')
+    expect(wrapper.findAll('tbody tr')).toHaveLength(2)
+    expect(wrapper.text()).toContain('แสดง 1–2 จาก 3 รายการ')
+    await wrapper.find('button[aria-label="หน้าถัดไป"]').trigger('click')
+    await settle()
+    expect(router.currentRoute.value.query.page).toBe('2')
+    expect(wrapper.findAll('tbody tr')).toHaveLength(1)
+    expect(wrapper.text()).toContain('แสดง 3–3 จาก 3 รายการ')
+    expect(wrapper.find('button[aria-label="หน้าถัดไป"]').attributes('disabled')).toBeDefined()
+    await wrapper.find('#kind').setValue('C99') // a new choice starts again from page 1
+    await settle()
+    expect(router.currentRoute.value.query.page).toBeUndefined()
+    expect(wrapper.findAll('tbody tr')).toHaveLength(2)
+  })
+
+  it('opening an address on a page that no longer exists shows the last page, not an empty one', async () => {
+    const { wrapper } = await openScreen('/?size=2&page=9')
+    expect(wrapper.findAll('tbody tr')).toHaveLength(1)
+  })
+
+  it('page buttons never exceed seven and show where the gaps are', () => {
+    const at = (page) => mount(Pagination, { props: { total: 95, size: 10, page } })
+    const middle = at(5).findAll('.join-item').map((b) => b.text())
+    expect(middle).toEqual(['‹', '1', '…', '4', '5', '6', '…', '10', '›'])
+    const start = at(1)
+    expect(start.find('button[aria-label="หน้าก่อนหน้า"]').attributes('disabled')).toBeDefined()
+    expect(start.text()).toContain('แสดง 1–10 จาก 95 รายการ')
+    const emitted = at(5)
+    emitted.findAll('button').find((b) => b.text() === '6').trigger('click')
+    expect(emitted.emitted('update:page')[0]).toEqual([6])
+  })
+})
+
+describe('room for tables', () => {
+  it('a table page gets the wide frame', async () => {
+    const { wrapper } = await openScreen('/')
+    expect(wrapper.find('main').classes()).toContain('max-w-7xl')
+  })
+
+  it('a form page stays narrow enough to read', async () => {
+    const { wrapper } = await openScreen('/new')
+    expect(wrapper.find('main').classes()).toContain('max-w-4xl')
   })
 })
