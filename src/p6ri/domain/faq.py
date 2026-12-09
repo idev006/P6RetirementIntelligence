@@ -38,6 +38,7 @@ class FaqVersion:
     conditions: tuple[Condition, ...] = ()
     content_hash: str = ""  # recorded when the version was approved
     spoken: str = ""  # short version written by the expert for listening; optional
+    key: str = ""  # the sentences of the answer that reply to the question, verbatim; optional
 
 
 @dataclass(frozen=True)
@@ -72,6 +73,8 @@ def content_hash(faq: FaqVersion) -> str:
         parts += [c.field, str(len(c.allowed)), *c.allowed, c.question]
     if faq.spoken:  # added later: versions without one keep their hash
         parts += ["spoken", faq.spoken]
+    if faq.key:
+        parts += ["key", faq.key]
     # Length prefixes keep field boundaries unambiguous.
     data = "".join(f"{len(p)}:{p}" for p in parts)
     return hashlib.sha256(data.encode("utf-8")).hexdigest()

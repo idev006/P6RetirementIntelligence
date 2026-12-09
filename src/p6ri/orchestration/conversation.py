@@ -206,7 +206,9 @@ class ConversationEngine:
         if len(reply.answers) == 1 and reply.answers[0].text:  # suggest what to ask next
             others = (self._entries.get(f) for f in self._related(reply.answers[0].faq_id))
             found = [e for e in others if e]  # the text lists them under the same numbers
-            return tuple(Choice(f"ถามต่อข้อ {i}", e.question) for i, e in enumerate(found, 1))
+            more = ((Choice("ดูตัวบทเต็ม", "ดูตัวบทเต็ม"),)
+                    if reply.answers[0].key and not reply.data.get("full") else ())
+            return more + tuple(Choice(f"ถามต่อข้อ {i}", e.question) for i, e in enumerate(found, 1))
         if reply.code == "missing:gpf_member":
             return Choice("เป็น", "เป็น"), Choice("ไม่เป็น", "ไม่เป็น")
         if reply.kind is not Kind.CLARIFY or not reply.candidates:
@@ -318,6 +320,14 @@ class ConversationEngine:
             reply = replace(reply, code=code,
                             answers=tuple(replace(a, text="") for a in reply.answers))
         return Turn(reply, session)
+
+    def _act_full(self, reading: Reading, session: Session) -> Turn:
+        """The whole text of what was just answered, through the gate again."""
+        reply = self._previous(session)
+        if reply is None:
+            return Turn(say(Kind.CLARIFY, "no_context"), session)
+        return Turn(replace(reply, data={**reply.data, "full": "1"}) if reply.answers else reply,
+                    session)
 
     def _act_quote(self, reading: Reading, session: Session) -> Turn:
         return self._act_source(reading, session, "quote")

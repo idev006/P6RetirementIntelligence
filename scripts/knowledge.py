@@ -16,6 +16,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+from dataclasses import replace
 import sqlite3
 import sys
 from datetime import date
@@ -25,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 
 import build_question_list as questions_list  # noqa: E402
+from p6ri.domain.publication import MACHINE_AUTHOR  # noqa: E402
 from p6ri.adapters.knowledge_db import (KnowledgeBase, PublicationRefused,  # noqa: E402
                                        current_revision)
 from p6ri.adapters.poc_file import PocFileRepository  # noqa: E402
@@ -35,6 +37,40 @@ from p6ri.domain.publication import STAGES  # noqa: E402
 
 MEMBER = Condition("gpf_member", ("yes",), "ท่านเป็นสมาชิก กบข. หรือไม่ (เป็น / ไม่เป็น)")
 APPROVED, DRAFTS, REMOVED = "อนุมัติ", ("ร่างแล้ว", "ตรวจแล้ว"), "ตัดออก"
+
+
+KEY_LIMIT = 300  # characters: a direct answer fits one glance
+
+
+def key_of(answer: str, start: str, end: str) -> str:
+    """The answer's own words from `start` to `end`; ValueError when that is not certain."""
+    if answer.count(start) != 1:
+        raise ValueError(f"start found {answer.count(start)} times")
+    first = answer.index(start)
+    last = answer.find(end, first)
+    if last < 0:
+        raise ValueError("end not found after start")
+    key = answer[first:last + len(end)].strip()
+    if len(key) > KEY_LIMIT or len(key) >= 0.8 * len(answer):
+        raise ValueError(f"not much shorter than the answer ({len(key)} of {len(answer)})")
+    return key
+
+
+def add_keys(base: KnowledgeBase, places: list[dict]) -> tuple[int, list[str]]:
+    """Add each key as a new version of the same content; a person still has to review it."""
+    questions = {r["faq_id"]: r["question"] for r in base.listing()}
+    done, refused = 0, []
+    for place in places:
+        faq = base.current(place["faq_id"], preview=True)
+        try:
+            if faq is None:
+                raise ValueError("no answer to take it from")
+            key = key_of(faq.answer, place["start"], place["end"])
+            base.add_version(replace(faq, key=key), questions[faq.faq_id], MACHINE_AUTHOR)
+            done += 1
+        except ValueError as error:
+            refused.append(f"{place['faq_id']}: {error}")
+    return done, refused
 
 
 def seed(base: KnowledgeBase, root: Path = ROOT) -> None:
@@ -150,6 +186,10 @@ def main(argv: list[str]) -> int:
         for code, label in STAGES.items():
             print(f"{sum(r['stage'] == code for r in rows):4}  {label}")
         print(target)
+    elif command == "keys":  # keys FILE: [{"faq_id","start","end"}] places inside each answer
+        base.backup("before-key-sentences")
+        done, refused = add_keys(base, json.loads(Path(argv[1]).read_text(encoding="utf-8")))
+        print(f"key sentences added: {done}", *refused, sep="\n")
     elif command == "backup":
         print(base.backup("manual"))
     elif command not in ("upgrade", "status"):

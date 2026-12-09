@@ -36,6 +36,7 @@ class Answer:
     effective_from: str = ""  # empty when not recorded
     unverified: bool = False  # preview content: every shell must label it
     spoken: str = ""  # the expert's version for listening
+    key: str = ""  # verbatim part of text that answers directly; shown first
 
 
 @dataclass(frozen=True)

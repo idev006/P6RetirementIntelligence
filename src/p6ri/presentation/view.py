@@ -10,6 +10,8 @@ from dataclasses import dataclass
 
 UNVERIFIED = "** ข้อความทดสอบ ยังไม่รับรองโดยผู้เชี่ยวชาญ ห้ามใช้อ้างอิง **"
 UNVERIFIED_SPOKEN = "ข้อความทดสอบ ยังไม่รับรองโดยผู้เชี่ยวชาญ"
+KEY_LEAD = "คำตอบ (คัดบางส่วนจากตัวบท)"
+KEY_TAIL = "อ่านเงื่อนไขทั้งหมด: กด หรือพิมพ์ ดูตัวบทเต็ม"
 
 
 @dataclass(frozen=True)
@@ -31,7 +33,8 @@ class Related(Message):
 
 @dataclass(frozen=True)
 class Answer:
-    """Approved text, shown exactly and never shortened."""
+    """Approved text, shown exactly. Where the version names the sentences that answer, those
+    come first and the whole text is one tap away."""
 
     text: str
 
@@ -57,6 +60,11 @@ class Choices:
 Component = Warning | Message | Answer | References | Choices
 
 
+def shown_text(answer: dict, full: bool) -> str:
+    """The part of an answer this reply shows."""
+    return answer["text"] if full or not answer.get("key") or not answer["text"] else answer["key"]
+
+
 def components(result: dict) -> list[Component]:
     shown: list[Component] = []
     if any(a.get("unverified") for a in result["answers"]):
@@ -65,9 +73,14 @@ def components(result: dict) -> list[Component]:
         shown.append(Message(result["text"]))
     if result.get("data", {}).get("why"):
         shown.append(Message(result["data"]["why"]))
+    full = bool(result.get("data", {}).get("full"))
     for answer in result["answers"]:
         if answer["text"]:
-            shown.append(Answer(answer["text"]))
+            text = shown_text(answer, full)
+            if text != answer["text"]:
+                shown += [Message(KEY_LEAD), Answer(text), Message(KEY_TAIL)]
+            else:
+                shown.append(Answer(text))
         if answer["references"]:
             shown.append(References(tuple(answer["references"])))
     suggested = [c for c in result.get("choices", ()) if c["label"].startswith("ถามต่อ")]
@@ -118,7 +131,8 @@ def listening_text(result: dict) -> str:
     if len(answers) == 1 and answers[0].get("spoken") and answers[0]["text"]:
         return spoken_of(answers[0]["spoken"], bool(answers[0].get("unverified")))
     if is_test_draft(result):
-        return draft_reading(answers[0]["text"])
+        full = bool(result.get("data", {}).get("full"))
+        return draft_reading(shown_text(answers[0], full))
     return ""
 
 

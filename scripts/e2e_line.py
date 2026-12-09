@@ -115,7 +115,8 @@ def run(validate: bool) -> tuple[list[tuple[str, str, bool]], int]:
     repository = KnowledgeRepository(base, preview=True)
     catalog = AudioCatalog(ROOT / KNOWLEDGE_FILE, ROOT / AUDIO_FOLDER)
     client = LineClient(load_line_config(ROOT).access_token) if validate else None
-    answers = {e.question: repository.get_current(e.faq_id).answer for e in repository.entries()}
+    answers = {e.question: (lambda f: f.key or f.answer)(repository.get_current(e.faq_id))
+               for e in repository.entries()}  # what the first reply shows
     non_members = {e.question for e in repository.entries() if any(
         c.field == "gpf_member" and c.allowed == ("no",)
         for c in repository.get_current(e.faq_id).conditions)}
