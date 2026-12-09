@@ -27,13 +27,15 @@ sys.path.insert(0, str(ROOT / "src"))
 from p6ri.adapters.audio_catalog import AudioCatalog  # noqa: E402
 from p6ri.adapters.config_store import SqliteConfigStore  # noqa: E402
 from p6ri.adapters.knowledge_db import KnowledgeBase, KnowledgeRepository  # noqa: E402
+from p6ri.adapters.speech_common import QuotaReached, Usage  # noqa: E402
+from p6ri.adapters.speech_google import MONTHLY_LIMIT, GoogleSpeech, load_api_key  # noqa: E402
 from p6ri.adapters.speech_text import Unspeakable  # noqa: E402
 from p6ri.adapters.speech_vachana import VachanaSpeech  # noqa: E402
 from p6ri.adapters.sqlite_store import Database  # noqa: E402
 from p6ri.application.config_service import ConfigService  # noqa: E402
 from p6ri.composition import (AUDIO_FOLDER, DATABASE_FILE, KNOWLEDGE_FILE, ai_policy,  # noqa: E402
                               build_gateway)
-from p6ri.domain.voices import PARTICLE, VOICES, particle  # noqa: E402
+from p6ri.domain.voices import CLOUD_VOICES, PARTICLE, VOICES, is_cloud, particle  # noqa: E402
 from p6ri.orchestration.conversation import TEXT  # noqa: E402
 from p6ri.presentation.view import spoken_of  # noqa: E402
 
@@ -41,6 +43,14 @@ from p6ri.presentation.view import spoken_of  # noqa: E402
 def configured_voice() -> str:
     settings = ConfigService(SqliteConfigStore(Database(ROOT / DATABASE_FILE)), ai_policy().models)
     return settings.snapshot()[1]["voice.name"]
+
+
+def speech_for(voice: str):
+    """The engine that makes this voice. A cloud voice stops at its monthly limit (below the free allowance)."""
+    if is_cloud(voice):
+        usage = Usage(ROOT / "data" / "voice" / "google_usage.json", MONTHLY_LIMIT)
+        return GoogleSpeech(load_api_key(ROOT), CLOUD_VOICES[voice], usage)
+    return VachanaSpeech(voice, ROOT / "data" / "voice" / "vachana", ROOT / "data" / "voice" / "clips")
 
 
 def texts(base: KnowledgeBase, voice: str) -> list[str]:
@@ -67,8 +77,7 @@ def main(argv: list[str]) -> int:
     if voice not in VOICES:
         print(f"unknown voice {voice}; choose from {', '.join(VOICES)}")
         return 2
-    speech = VachanaSpeech(voice, ROOT / "data" / "voice" / "vachana",
-                           ROOT / "data" / "voice" / "clips")
+    speech = speech_for(voice)
     command = argv[0] if argv else ""
     by = argv[argv.index("--by") + 1] if "--by" in argv[:-1] else ""
     pending = catalog.pending(voice)
@@ -82,6 +91,9 @@ def main(argv: list[str]) -> int:
                     made += 1
             except Unspeakable as reason:
                 refused.append(f"{text[:60]!r}: {reason}")
+            except QuotaReached as reason:  # never goes past the free allowance
+                refused.append(f"stopped: {reason}")
+                break
         print(f"{voice}: made {made}, refused {len(refused)}, waiting for approval "
               f"{len(catalog.pending(voice))}")
         print(*refused, sep="\n")

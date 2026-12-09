@@ -15,6 +15,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from p6ri.domain.resources import CRITICAL, OK, WARN, Measure, judged, unknown
+from p6ri.domain.voices import is_cloud
 
 
 class Host:
@@ -139,11 +140,13 @@ class VoiceModels:
 
     def collect(self) -> list[Measure]:
         installed = sorted(p.stem for p in self._models.glob("*.onnx"))
-        ready = self._voice in installed
-        loaded = ("ไม่ทราบ (อยู่ในโปรเซสบอท)" if self._worker is None
+        cloud = is_cloud(self._voice)  # made ahead of time by a service: no model file here
+        ready = cloud or self._voice in installed
+        loaded = ("ไม่ใช้โมเดลในเครื่อง (เสียงจากบริการคลาวด์ สร้างล่วงหน้า)" if cloud
+                  else "ไม่ทราบ (อยู่ในโปรเซสบอท)" if self._worker is None
                   else "โหลดอยู่" if self._worker.loaded() else "ยังไม่โหลด")
         return [Measure("RES-06", "เสียงที่ตั้งไว้", self._voice, status=OK if ready else CRITICAL,
-                        note="ติดตั้งแล้ว" if ready else "ไม่พบไฟล์โมเดล"),
+                        note="เสียงจากบริการคลาวด์" if cloud else "ติดตั้งแล้ว" if ready else "ไม่พบไฟล์โมเดล"),
                 Measure("RES-06", "สถานะโมเดลเสียง", loaded)]
 
 
