@@ -30,6 +30,23 @@ def test_two_questions_alike_in_one_batch_do_not_become_two_items_and_a_dry_run_
     assert [d["action"] for d in done] == ["added", "merged"] and len(base.listing()) == before + 1
 
 
+def test_everything_skips_what_was_added_and_defaults_the_category_by_source(tmp_path):
+    import csv
+    head = ["ลำดับ", "รหัสในเว็บ", "คำถาม", "คำตอบ"]
+    for name, rows in {"faq-pension": [("1", "111111", "ก"), ("2", "222222", "ข")], "faq-egp": [("1", "333333", "ค")]}.items():
+        with open(tmp_path / f"{name}.csv", "w", encoding="utf-8-sig", newline="") as h:
+            w = csv.writer(h)
+            w.writerow(head)
+            w.writerows([(a, b, c, "x") for a, b, c in rows])
+    sel = tmp_path / "selected.csv"
+    with open(sel, "w", encoding="utf-8-sig", newline="") as h:
+        w = csv.writer(h)
+        w.writerow(["หมวดของเรา", "ระดับ", "แหล่ง", "รหัสในเว็บ"])
+        w.writerows([("C05", "สูง", "faq-pension", "111111"), ("C09", "กลาง", "faq-pension", "222222")])
+    got = {r["รหัสในเว็บ"]: r["หมวดของเรา"] for r in add.everything(tmp_path, sel)}
+    assert got == {"222222": "C09", "333333": "C21"}  # the added one is skipped; chosen category kept; default by source
+
+
 def test_an_unknown_category_is_skipped_and_a_rewritten_question_is_marked(base, monkeypatch):  # noqa: F811
     base.register(SearchEntry("C99-001", "คำถามเดิมของหมวดทดสอบ", ()), "หมวดทดสอบ", 1)
     monkeypatch.setitem(add.REWRITES, "900003", "คำถามทั่วไปที่ผู้เขียนปรับแล้ว")

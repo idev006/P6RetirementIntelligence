@@ -29,6 +29,9 @@ from p6ri.domain.faq import SearchEntry  # noqa: E402
 from p6ri.domain.insight import MATCH_AT, similarity  # noqa: E402
 
 REPORT = ROOT / "docs" / "knowledge" / "CGD_QUESTIONS_ADDED.md"
+# Where a question of each source goes when nobody chose a category for it; categories that do not exist yet are created.
+SOURCE_CATEGORY = {"faq-pension": "C01", "faq-welfare": "C06", "faq-tuition": "C07", "faq-rental": "C08", "faq-egp": "C21", "faq-general": "C21"}
+NEW_CATEGORIES = {"C21": "คำถามอื่นจากกรมบัญชีกลาง (e-GP และทั่วไป)"}
 # Questions that are a case with numbers or a typo, made general by a person. Key: the last six digits of the source id.
 REWRITES = {
     "544182": "ข้าราชการที่เป็นสมาชิก กบข. ลาออกก่อนครบ 25 ปีราชการ จะได้รับบำนาญหรือไม่",
@@ -42,7 +45,7 @@ def tidy(text: str) -> str:
 
 def add(rows: list[dict], base: KnowledgeBase, by: str, dry: bool = False) -> list[dict]:
     """rows: dicts with หมวดของเรา, แหล่ง, รหัสในเว็บ, คำถาม (ฉบับเต็ม). Returns what was done for each."""
-    names = dict(base.categories())
+    names = {**NEW_CATEGORIES, **dict(base.categories())}
     ours = known(base)
     done = []
     for r in rows:
@@ -51,7 +54,9 @@ def add(rows: list[dict], base: KnowledgeBase, by: str, dry: bool = False) -> li
         code = r["หมวดของเรา"]
         score, near = max(((similarity(text, asked), faq_id) for faq_id, asked in ours), default=(0.0, ""))
         note = {"source": r["แหล่ง"], "source_id": source_id, "text": text, "rewritten": source_id[-6:] in REWRITES, "score": round(score, 2)}
-        if score >= MATCH_AT and near:
+        if score >= 0.99 and near:
+            note |= {"action": "exists", "faq": near}
+        elif score >= MATCH_AT and near:
             note |= {"action": "merged", "faq": near}
             if not dry:
                 have = base.phrasings().get(near, [])
@@ -69,16 +74,33 @@ def add(rows: list[dict], base: KnowledgeBase, by: str, dry: bool = False) -> li
     return done
 
 
-def write_report(done: list[dict], level: str) -> None:
-    lines = [f"# คำถามจาก FAQ กรมบัญชีกลางที่เพิ่มเข้าแคตตาล็อก (ระดับ \"{level}\")", "",
+def everything(run: Path, selected: Path) -> list[dict]:
+    """Every question of the run's faq-*.csv files except those already added (level สูง of the selection).
+    A question picked in the selection keeps the category chosen there; the others take their source's default."""
+    with open(selected, encoding="utf-8-sig", newline="") as handle:
+        picked = {r["รหัสในเว็บ"]: r for r in csv.DictReader(handle)}
+    rows = []
+    for path in sorted(run.glob("faq-*.csv")):
+        with open(path, encoding="utf-8-sig", newline="") as handle:
+            for r in csv.DictReader(handle):
+                chosen = picked.get(r["รหัสในเว็บ"])
+                if chosen and chosen["ระดับ"] == "สูง":
+                    continue  # already added in the first round
+                rows.append({"หมวดของเรา": chosen["หมวดของเรา"] if chosen else SOURCE_CATEGORY[path.stem],
+                             "แหล่ง": path.stem, "รหัสในเว็บ": r["รหัสในเว็บ"], "คำถาม (ฉบับเต็ม)": r["คำถาม"]})
+    return rows
+
+
+def write_report(done: list[dict], level: str, report: Path = REPORT) -> None:
+    lines = [f"# คำถามจาก FAQ กรมบัญชีกลางที่เพิ่มเข้าแคตตาล็อก ({level})", "",
              "เพิ่มเฉพาะคำถาม ไม่มีคำตอบหรือหลักฐานจากแหล่งนั้นเข้ามา ข้อใหม่อยู่ในสถานะ \"คำถาม ยังไม่มีหลักฐาน\" ให้เจ้าหน้าที่เขียนคำตอบ",
              "คำถามที่มีข้อใกล้เคียงอยู่แล้วไม่ถูกเพิ่มซ้ำ แต่ถูกเพิ่มเป็น \"คำถามแบบอื่น\" ของข้อนั้น", "",
              "| ผล | รหัสของเรา | คำถาม | แหล่ง | รหัสในเว็บ | ความคล้ายกับข้อเดิม | หมายเหตุ |", "|---|---|---|---|---|---|---|"]
-    label = {"added": "เพิ่มเป็นข้อใหม่", "merged": "รวมเป็นคำถามแบบอื่น", "skipped": "ข้าม"}
+    label = {"added": "เพิ่มเป็นข้อใหม่", "merged": "รวมเป็นคำถามแบบอื่น", "skipped": "ข้าม", "exists": "มีอยู่แล้ว"}
     for d in done:
         extra = "ผู้เขียนปรับถ้อยคำให้เป็นคำถามทั่วไป" if d["rewritten"] else d.get("why", "")
         lines.append(f"| {label[d['action']]} | {d['faq']} | {d['text']} | {d['source']} | …{d['source_id'][-6:]} | {d['score']} | {extra} |")
-    REPORT.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    report.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
 def main(argv: list[str]) -> int:
@@ -90,8 +112,13 @@ def main(argv: list[str]) -> int:
     level = argv[argv.index("--level") + 1] if "--level" in argv else "สูง"
     by = argv[argv.index("--by") + 1] if "--by" in argv else "นำเข้าจากแหล่งภายนอก"
     dry = "--dry-run" in argv
-    with open(files[0], encoding="utf-8-sig", newline="") as handle:
-        rows = [r for r in csv.DictReader(handle) if r["ระดับ"] == level]
+    report, label = REPORT, f"ระดับ \"{level}\""
+    if "--everything" in argv:
+        rows = everything(Path(files[0]).parent, Path(files[0]))
+        report, label = REPORT.with_name("CGD_QUESTIONS_ADDED_REST.md"), "ที่เหลือทั้งหมด"
+    else:
+        with open(files[0], encoding="utf-8-sig", newline="") as handle:
+            rows = [r for r in csv.DictReader(handle) if r["ระดับ"] == level]
     base = KnowledgeBase(ROOT / KNOWLEDGE_FILE)
     if not dry:
         print("สำรองฐานความรู้:", base.backup("before-outside-questions"))
@@ -99,8 +126,8 @@ def main(argv: list[str]) -> int:
     for d in done:
         print(f"{d['action']:8} {d['faq']:12} {d['score']:>5}  {d['text'][:80]}")
     if not dry:
-        write_report(done, level)
-        print("รายงาน:", REPORT)
+        write_report(done, label, report)
+        print("รายงาน:", report)
     return 0
 
 
