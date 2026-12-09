@@ -99,6 +99,8 @@ class StudioApi:
             return self._json(self._call("studio.get", role, id=query.get("id", "")))
         if path == "/api/documents":
             return self._json(self._call("studio.documents", role))
+        if path == "/api/unmet":
+            return self._json(self._call("studio.unmet", role, days=query.get("days", ""), kind=query.get("kind", "")))
         if path == "/api/users":
             return self._json(self._call("staff.list", role))
         return self._refuse("ไม่พบ", 404)

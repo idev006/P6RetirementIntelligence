@@ -8,5 +8,5 @@ export function createApi() {
   return __STUB__ || asked ? createStubApi() : createHttpApi()
 }
 
-export const METHODS = ['meta', 'onAuthLost', 'login', 'setup', 'logout', 'password', 'users', 'userAction',
+export const METHODS = ['meta', 'onAuthLost', 'login', 'setup', 'logout', 'password', 'users', 'userAction', 'unmet',
   'list', 'faq', 'documents', 'save', 'act']

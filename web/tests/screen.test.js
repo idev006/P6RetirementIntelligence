@@ -239,3 +239,41 @@ describe('own password', () => {
     expect(router.currentRoute.value.path).toBe('/')
   })
 })
+
+describe('questions nobody answered', () => {
+  it('lists groups with how often they were asked, and the closest existing FAQ when there is one', async () => {
+    const { wrapper } = await openScreen('/unmet', WRITER)
+    const cards = wrapper.findAll('article')
+    expect(cards).toHaveLength(2)
+    expect(cards[0].text()).toContain('ถาม 4 ครั้ง')
+    expect(cards[0].text()).toContain('ยืมเก้าอี้สมมติได้กี่วัน')
+    expect(cards[1].text()).not.toContain('ใกล้กับข้อที่มีอยู่แล้ว')
+    expect(wrapper.find('a[href="#/unmet"]').exists()).toBe(true)
+  })
+
+  it('a question with no close FAQ opens a new one with the words of the user filled in', async () => {
+    const { wrapper, router } = await openScreen('/unmet', WRITER)
+    await press(wrapper, 'สร้าง FAQ จากคำถามนี้').trigger('click')
+    await settle()
+    expect(router.currentRoute.value.path).toBe('/new')
+    expect(wrapper.find('#question').element.value).toBe('ซื้อสลากกินแบ่งที่ไหน')
+    expect(wrapper.find('#answer').element.value).toBe('')
+  })
+
+  it('a question close to an existing FAQ adds its wording to that FAQ as other ways of asking', async () => {
+    const { wrapper, router } = await openScreen('/unmet', WRITER)
+    await press(wrapper, 'เปิดข้อนั้น แล้วเพิ่มเป็นคำถามแบบอื่น').trigger('click')
+    await settle()
+    expect(router.currentRoute.value.path).toBe('/faq/C99-001')
+    const lines = wrapper.find('#phrasings').element.value.split('\n')
+    expect(lines).toContain('ยืมเก้าอี้ได้นานเท่าไร')
+    expect(lines).toContain('ขอยืมเก้าอี้ได้กี่วัน')
+  })
+
+  it('the other kind and the window can be chosen', async () => {
+    const { wrapper } = await openScreen('/unmet', WRITER)
+    await wrapper.find('select[aria-label=ประเภท]').setValue('unsure')
+    await settle()
+    expect(wrapper.text()).toContain('ไม่มีคำถามในช่วงนี้')
+  })
+})

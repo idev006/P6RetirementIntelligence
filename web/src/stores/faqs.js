@@ -33,7 +33,7 @@ export const useFaqs = defineStore('faqs', () => {
 
   function remember() { saved = JSON.stringify(form.value) }
 
-  async function open(id = '') {
+  async function open(id = '', prefill = {}) {
     similar.value = []
     const reply = await api.faq(id)
     documents.value = reply.data.documents || []
@@ -47,6 +47,11 @@ export const useFaqs = defineStore('faqs', () => {
       evidence: it.evidence.length ? it.evidence.map((e) => ({ ...e })) : [blankEvidence()],
     } : emptyForm()
     remember()
+    // Words taken from a real user's question: staff see them in the form and decide whether to save.
+    if (prefill.question && !id) form.value.question = prefill.question
+    const have = new Set(form.value.phrasings.split('\n').filter(Boolean).concat(form.value.question))
+    const added = [...new Set(prefill.phrasings || [])].filter((p) => p && !have.has(p))
+    if (added.length) form.value.phrasings = [form.value.phrasings, ...added].filter(Boolean).join('\n')
     return reply
   }
 

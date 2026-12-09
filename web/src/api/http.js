@@ -34,6 +34,8 @@ export function createHttpApi(base = '') {
     logout: () => post('/api/logout'),
     password: (old, next) => post('/api/password', { old, new: next }),
     users: () => request('/api/users'),
+    unmet: ({ days = 30, kind = 'no_faq' } = {}) =>
+      request(`/api/unmet?${new URLSearchParams({ days, kind })}`),
     userAction: (action, fields) => post(`/api/users/${action}`, fields),
     list: ({ q = '', stage = '' } = {}) => request(`/api/list?${new URLSearchParams({ q, stage })}`),
     faq: (id = '') => request(`/api/faq?${new URLSearchParams({ id })}`),

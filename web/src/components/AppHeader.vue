@@ -18,6 +18,7 @@ async function leave() {
     <nav v-if="session.user" class="ml-6 flex flex-wrap gap-5">
       <RouterLink to="/">{{ text.list }}</RouterLink>
       <RouterLink to="/new">{{ text.add }}</RouterLink>
+      <RouterLink to="/unmet">{{ text.unmet }}</RouterLink>
       <RouterLink to="/documents">{{ text.documents }}</RouterLink>
       <RouterLink v-if="session.can('users')" to="/users">{{ text.accounts }}</RouterLink>
     </nav>

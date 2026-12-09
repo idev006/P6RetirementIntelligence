@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import ActionBar from '../components/ActionBar.vue'
 import EvidenceFields from '../components/EvidenceFields.vue'
 import SimilarWarning from '../components/SimilarWarning.vue'
@@ -15,6 +15,7 @@ const faqs = useFaqs()
 const notice = useNotice()
 const session = useSession()
 const router = useRouter()
+const route = useRoute()
 const confirmed = ref(false)
 const loaded = ref(false)
 
@@ -23,7 +24,8 @@ useLeaveGuard(() => faqs.dirty)
 async function load() {
   loaded.value = false
   confirmed.value = false
-  const reply = await faqs.open(props.id)
+  const phrasings = [route.query.p].flat().filter(Boolean)
+  const reply = await faqs.open(props.id, { question: String(route.query.q || ''), phrasings })
   if (reply.kind === 'error') {
     notice.flash(reply.text, true)
     return router.replace('/')

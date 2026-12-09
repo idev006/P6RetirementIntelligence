@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from p6ri.adapters.knowledge_db import KnowledgeRepository
-from p6ri.adapters.sqlite_store import Database
+from p6ri.adapters.sqlite_store import Database, SqliteQuestions
 from p6ri.adapters.staff_store import SqliteStaff
 from p6ri.composition import build_gateway
 from p6ri.presentation import studio
@@ -18,6 +18,12 @@ from test_knowledge_db import base  # noqa: F401
 CONTRACT = Path(__file__).resolve().parents[1] / "web" / "contract"
 DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
 PASSWORD = "รหัสผ่านทดสอบ-1"
+
+
+class Today:
+    def today(self):
+        from datetime import date
+        return date.today()
 
 
 def sample(name):
@@ -59,8 +65,12 @@ class Browser:
 @pytest.fixture
 def desk(base, tmp_path):  # noqa: F811
     base.add_document("d1", "เอกสารสมมติ", "0" * 64, "none")
-    staff = SqliteStaff(Database(tmp_path / "state.db"))
-    gateway = build_gateway(KnowledgeRepository(base, True), preview=True, editor=base, staff=staff)
+    state = Database(tmp_path / "state.db")
+    staff = SqliteStaff(state)
+    questions = SqliteQuestions(state, Today())
+    questions.record("c1", "ขอยืมเก้าอี้ได้กี่วัน", "no_match", "", 365, "u1", "reply")
+    gateway = build_gateway(KnowledgeRepository(base, True), preview=True, editor=base, staff=staff,
+                            insight=questions)
     httpd = studio.create_server(gateway, 0, static=DIST, title="ทดสอบ")
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     root = f"http://127.0.0.1:{httpd.server_port}"
@@ -99,6 +109,11 @@ def test_the_samples_the_app_is_built_on_have_the_shape_of_the_real_api(desk):
     documents = head.api("/api/documents")[1]
     assert keys(sample("documents")) <= keys(documents)
     assert keys(documents["data"]["documents"][0]) == keys(sample("documents")["data"]["documents"][0])
+    unmet = head.api("/api/unmet?days=30")[1]
+    assert keys(sample("unmet")) <= keys(unmet) and keys(unmet["data"]) == keys(sample("unmet")["data"])
+    group = unmet["data"]["groups"][0]
+    assert keys(group) == keys(sample("unmet")["data"]["groups"][0])
+    assert "u1" not in json.dumps(unmet)
     users = head.api("/api/users")[1]
     assert keys(sample("users")) <= keys(users) and keys(users["data"]) == keys(sample("users")["data"])
     assert keys(users["data"]["users"][0]) == keys(sample("users")["data"]["users"][0])
@@ -114,7 +129,7 @@ def test_nothing_is_open_without_signing_in_and_the_meta_says_what_to_show(desk)
     before = base.counts()
     meta = anyone.api("/api/meta")[1]
     assert meta["user"] is None and meta["csrf"] == "" and "categories" not in meta
-    for path in ("/api/list", "/api/faq?id=x", "/api/documents", "/api/users"):
+    for path in ("/api/list", "/api/faq?id=x", "/api/documents", "/api/users", "/api/unmet"):
         assert anyone.api(path)[0] == 401
     assert anyone.api("/api/save", {"question": "x"})[0] == 401
     assert anyone.login("หัวหน้า", "ผิดผิดผิดผิด")["code"] == "bad_login"

@@ -51,6 +51,11 @@ class StaffDirectory(Protocol):
     def set_password(self, name: str, password: str) -> None: ...
 
 
+class QuestionInsight(Protocol):
+    def unmet(self, codes: tuple[str, ...], days: int) -> list[tuple[str, str]]:
+        """(day, text) of questions that ended with one of these codes; never who asked."""
+
+
 class FaqEditor(Protocol):
     """What the studio engine needs from the knowledge store."""
 

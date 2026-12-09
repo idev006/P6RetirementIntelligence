@@ -3,6 +3,7 @@ import list from '../../contract/list.json'
 import faq from '../../contract/faq.json'
 import documents from '../../contract/documents.json'
 import users from '../../contract/users.json'
+import unmet from '../../contract/unmet.json'
 
 // A stand-in for the Python API, built from the shared contract samples.
 // It lets the screen run and be tested with no backend. It mirrors only the few rules a screen
@@ -89,6 +90,12 @@ export function createStubApi({ setup = false } = {}) {
       if (action === 'disable') { if (last) return no('ต้องมีหัวหน้าผู้ตรวจอย่างน้อย 1 คน'); account.active = false; return ok('ปิดบัญชีแล้ว') }
       account.active = true
       return ok('เปิดบัญชีแล้ว')
+    },
+    async unmet({ days = 30, kind = 'no_faq' } = {}) {
+      if (!state.user) return no('กรุณาเข้าสู่ระบบ', 'auth')
+      const data = copy(unmet.data)
+      if (kind === 'unsure') data.groups = []
+      return ok('', { ...data, days, kind, stages: copy(state.stages) })
     },
     async list({ q = '', stage = '' } = {}) {
       if (!state.user) return no('กรุณาเข้าสู่ระบบ', 'auth')

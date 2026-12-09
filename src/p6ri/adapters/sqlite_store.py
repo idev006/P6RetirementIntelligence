@@ -259,6 +259,14 @@ class SqliteQuestions:
             return c.execute("SELECT day,conversation,text,code,faq_ids FROM questions "
                              "ORDER BY id").fetchall()
 
+    def unmet(self, codes: tuple[str, ...], days: int) -> list[tuple[str, str]]:
+        """(day, text) of turns that ended with one of these codes. No user key, no identity."""
+        since = (self._clock.today() - timedelta(days=days)).isoformat()
+        marks = ",".join("?" * len(codes))
+        with self._db.transaction() as c:
+            return c.execute(f"SELECT day,text FROM questions WHERE day>=? AND code IN ({marks}) "
+                             "ORDER BY id", (since, *codes)).fetchall()
+
     def rows_with_identity(self) -> list[tuple[str, str, str, str, str, str]]:
         """As rows(), plus the LINE user id of users who consented (else empty)."""
         with self._db.transaction() as c:
