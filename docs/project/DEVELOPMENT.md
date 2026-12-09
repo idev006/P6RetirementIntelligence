@@ -66,3 +66,10 @@ $env:PYTHONPATH = "src"; .\.venv\Scripts\python.exe -m p6ri.composition --poc da
 
 domain, application, orchestration, gateway และ presentation ใช้ได้เฉพาะ standard library
 domain และ application ห้ามใช้โมดูล I/O ตัวตรวจเป็นแบบ static จึงจับ dynamic import ไม่ได้
+
+## เปิดบอท LINE ทดสอบบนเครื่องนี้
+- ดับเบิลคลิก `start_bot.cmd` = ปิดของเก่า เปิดอุโมงค์ เปิดบอท และตั้ง webhook ใหม่ (ใช้ซ้ำได้เมื่อบอทเงียบ)
+- `start_bot.cmd -Status` ตรวจว่าออนไลน์ไหม; `start_bot.cmd -Stop` ปิด
+- บอทและอุโมงค์อยู่ในหน้าต่างที่ย่อไว้ ปิดหน้าต่าง สั่ง Sleep หรือรีสตาร์ตเครื่อง = บอทหยุด ต้องเปิดใหม่
+- รหัสเชิญและรายชื่อคนที่เข้าแล้วอยู่ในฐานข้อมูล ไม่หายเมื่อเปิดใหม่
+
