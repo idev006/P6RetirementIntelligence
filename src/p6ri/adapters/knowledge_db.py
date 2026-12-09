@@ -196,6 +196,33 @@ class KnowledgeBase:
             faq_status.refresh(c, [faq.faq_id])
         return faq.version
 
+    # ----- read-only views for the checks of what an automatic job did -----
+
+    def audit_since(self, at: str) -> list[tuple[str, str, str, str, str]]:
+        """(at, actor, action, entity, entity id) of everything recorded from this ISO time on."""
+        with self._db.transaction() as c:
+            return c.execute("SELECT at,actor,action,entity,entity_id FROM audit_events WHERE at>=? ORDER BY id", (at,)).fetchall()
+
+    def versions_by(self, author: str) -> list[dict]:
+        """Every version written by this author, with its evidence and what people decided about it."""
+        with self._db.transaction() as c:
+            rows = c.execute("SELECT id,faq_id,version,answer_exact FROM faq_versions WHERE author=? ORDER BY id", (author,)).fetchall()
+            found = []
+            for row, faq_id, version, answer in rows:
+                evidence = c.execute("SELECT e.document,e.page_locator,e.quote_exact FROM faq_references r "
+                                     "JOIN evidence e ON e.id=r.evidence_id WHERE r.faq_version_id=? ORDER BY r.display_order",
+                                     (row,)).fetchall()
+                reviews = c.execute("SELECT reviewer,decision FROM reviews WHERE faq_version_id=?", (row,)).fetchall()
+                released = c.execute("SELECT 1 FROM release_items WHERE faq_version_id=?", (row,)).fetchone() is not None
+                found.append({"faq_id": faq_id, "version": version, "answer": answer, "evidence": evidence,
+                              "reviews": reviews, "released": released})
+        return found
+
+    def findings_count(self, faq_id: str, version: int) -> int:
+        """Observations on this version or a later one (a new version of the same FAQ carries the review forward)."""
+        with self._db.transaction() as c:
+            return c.execute("SELECT COUNT(*) FROM ai_findings WHERE faq_id=? AND version>=?", (faq_id, version)).fetchone()[0]
+
     def _row(self, c, faq_id: str, version: int):
         row = c.execute("SELECT id,author FROM faq_versions WHERE faq_id=? AND version=?",
                         (faq_id, version)).fetchone()
