@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 
 from p6ri.application.ports import (change_token, Clock, Engine, GapLog, QuestionLog, SearchCatalog,
                                     SessionStore)
-from p6ri.domain.dialogue import (BACK_TO_SELF, MAX_QUESTION, JOINERS, PERSONAL_AMOUNT, PERSONAL_DATA,
+from p6ri.domain.dialogue import (BACK_TO_SELF, MAX_QUESTION, SHORT_FOLLOW_UP, JOINERS, PERSONAL_AMOUNT, PERSONAL_DATA,
                                   TOPIC_LEAD, Reading, plain_reply, read)
 from p6ri.domain.faq import SearchEntry
 from p6ri.domain.messages import Candidate, Choice, Command, Kind, Reply
@@ -532,7 +532,9 @@ class ConversationEngine:
         reply = self._ask.handle(Command("ask", {"q": question, "on_topic": on_topic, **facts},
                                          config=self._config))
         if reply.code == "no_match":
-            if not reading.in_domain:
+            # "แล้วถ้ารออีก 4 เดือนล่ะ": a short message inside a conversation belongs to that conversation.
+            continues = len(reading.text) <= SHORT_FOLLOW_UP and bool(session.topic or session.last)
+            if not (reading.in_domain or continues):
                 return Turn(say(Kind.ABSTAIN, "out_of_scope"), session)
             return Turn(self._unanswered("no_match", session.topic), session)
         if reply.code == "calculator_not_approved":

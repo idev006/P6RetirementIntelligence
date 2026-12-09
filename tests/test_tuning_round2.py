@@ -2,6 +2,7 @@
 
 from p6ri.domain.dialogue import MAX_QUESTION, without_greeting
 from p6ri.composition import build_gateway
+from test_knowledge_db import base  # noqa: F401
 
 
 def test_a_long_story_up_to_the_limit_is_read_and_only_longer_is_refused():
@@ -20,3 +21,26 @@ def test_a_greeting_in_front_of_a_question_is_not_a_greeting():
     gateway = build_gateway()
     assert gateway.chat("g1", "สวัสดีครับ")["code"] == "greeting"
     assert gateway.chat("g2", "สวัสดีครับ ผมเกษียณมา 3 ปี อยากทราบเรื่อง ช.ค.บ. ว่าได้ทุกคนไหม")["code"] != "greeting"
+
+
+def test_in_scope_words_that_the_topic_list_does_not_know_are_not_refused_as_out_of_scope():
+    gateway = build_gateway()
+    for n, text in enumerate(("ได้เครื่องราชมาหลายปีแล้วแต่ยังไม่ได้ใบประกาศเลย ไปตามที่ไหน", "ผมอายุ 58 แล้วไม่เคยสมัครฌาปนกิจเลย สมัครทันไหม",
+                              "สามีเสีย มีหนี้สหกรณ์ตำรวจอยู่ ต้องใช้หนี้แทนไหม", "เดือนนี้บำนาญยังไม่เข้าเลย")):
+        assert gateway.chat(f"in{n}", text)["code"] != "out_of_scope", text
+
+
+def test_everyday_things_stay_out_of_scope_and_a_short_follow_up_belongs_to_its_conversation():
+    gateway = build_gateway()
+    for n, text in enumerate(("ขอสูตรแกงเขียวหวานไก่แบบโบราณหน่อยค่ะ", "วันนี้ทองคำแท่งบาทละเท่าไหร่", "เล่ามุกตลกให้ฟังหน่อย")):
+        assert gateway.chat(f"out{n}", text)["code"] == "out_of_scope", text
+    assert gateway.chat("fresh", "แล้วถ้ารออีก 4 เดือนล่ะ")["code"] == "out_of_scope"  # no conversation: nothing to continue
+
+
+def test_a_short_follow_up_after_an_answer_is_not_out_of_scope(base):  # noqa: F811
+    from test_load_core import gateway_for
+
+    gateway, _ = gateway_for(base)
+    assert gateway.chat("talk", "ยืมเก้าอี้สมมติได้กี่วัน")["answers"]
+    assert gateway.chat("talk", "แล้วถ้ารออีก 4 เดือนล่ะ")["code"] != "out_of_scope"
+    assert gateway.chat("other", "แล้วถ้ารออีก 4 เดือนล่ะ")["code"] == "out_of_scope"
