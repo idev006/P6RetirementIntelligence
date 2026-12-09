@@ -41,3 +41,10 @@ def test_only_a_much_shorter_verbatim_part_is_accepted():
         with pytest.raises(ValueError):
             key_of(ANSWER, start, end)
     assert content_hash(synthetic_faq("K", answer=ANSWER)) != content_hash(replace(synthetic_faq("K", answer=ANSWER), key="ก"))
+
+
+def test_a_cut_just_before_an_exception_is_refused():
+    answer = "ผู้ยืมได้รับของ เว้นแต่ของหมด " + "ข้อความอื่นสมมติ " * 20
+    with pytest.raises(ValueError, match="exception"):
+        key_of(answer, "ผู้ยืมได้", "รับของ")
+    assert key_of(answer, "ผู้ยืมได้", "เว้นแต่ของหมด").endswith("ของหมด")

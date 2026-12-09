@@ -18,6 +18,7 @@ import io
 import json
 from dataclasses import replace
 import sqlite3
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -40,6 +41,8 @@ APPROVED, DRAFTS, REMOVED = "อนุมัติ", ("ร่างแล้ว"
 
 
 KEY_LIMIT = 300  # characters: a direct answer fits one glance
+# Cutting just before one of these would drop the exception to what was just said.
+_EXCEPTION_NEXT = re.compile(r"\s*(?:เว้นแต่|ยกเว้น|แต่)")
 
 
 def key_of(answer: str, start: str, end: str) -> str:
@@ -53,6 +56,8 @@ def key_of(answer: str, start: str, end: str) -> str:
     key = answer[first:last + len(end)].strip()
     if len(key) > KEY_LIMIT or len(key) >= 0.8 * len(answer):
         raise ValueError(f"not much shorter than the answer ({len(key)} of {len(answer)})")
+    if _EXCEPTION_NEXT.match(answer, last + len(end)):
+        raise ValueError("an exception follows right after: it must be part of the key")
     return key
 
 
