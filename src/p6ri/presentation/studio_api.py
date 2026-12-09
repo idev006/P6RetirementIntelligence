@@ -94,7 +94,8 @@ class StudioApi:
             return self._refuse("กรุณาเข้าสู่ระบบ", 401, "auth")
         role = user["role"]
         if path == "/api/list":
-            return self._json(self._call("studio.list", role, q=query.get("q", ""), stage=query.get("stage", "")))
+            return self._json(self._call("studio.list", role, q=query.get("q", ""), stage=query.get("stage", ""),
+                                         category=query.get("category", "")))
         if path == "/api/faq":
             return self._json(self._call("studio.get", role, id=query.get("id", "")))
         if path == "/api/documents":

@@ -529,8 +529,8 @@ class KnowledgeBase:
                                             "faq_versions v ON v.id=i.faq_version_id")}
             held = {r[0] for r in c.execute("SELECT faq_id FROM holds WHERE lifted_at=''")}
             rows = []
-            for faq_id, category, priority, question, backlog in c.execute(
-                    "SELECT i.id,g.name,i.priority,i.question_draft,i.backlog_status FROM faq_items i "
+            for faq_id, category, priority, question, backlog, category_code in c.execute(
+                    "SELECT i.id,g.name,i.priority,i.question_draft,i.backlog_status,i.category_code FROM faq_items i "
                     "JOIN categories g ON g.code=i.category_code ORDER BY i.id").fetchall():
                 latest = c.execute("SELECT id,version,question,author FROM faq_versions WHERE faq_id=? "
                                    "ORDER BY version DESC LIMIT 1", (faq_id,)).fetchone()
@@ -541,7 +541,7 @@ class KnowledgeBase:
                              released=latest is not None and released.get(faq_id) == latest[0],
                              released_before=faq_id in ever and faq_id not in released,
                              held=faq_id in held, backlog_status=backlog)
-                rows.append({"faq_id": faq_id, "category": category, "priority": priority,
+                rows.append({"faq_id": faq_id, "category": category, "category_code": category_code, "priority": priority,
                              "question": latest[2] if latest else question,
                              "version": latest[1] if latest else 0, "stage": code,
                              "serving": faq_id in released and faq_id not in held})

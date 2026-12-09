@@ -110,7 +110,10 @@ describe('the list', () => {
     await wrapper.find('form').trigger('submit')
     await settle()
     expect(wrapper.findAll('tbody tr')).toHaveLength(1)
+    expect(wrapper.findAll('button').some((b) => b.text().startsWith('เผยแพร่แล้ว'))).toBe(false) // counts follow the search
     await wrapper.find('input[type=search]').setValue('')
+    await wrapper.find('form').trigger('submit')
+    await settle()
     const chip = wrapper.findAll('button').find((b) => b.text().startsWith('เผยแพร่แล้ว'))
     await chip.trigger('click')
     await settle()
@@ -309,5 +312,29 @@ describe('adding a legal document', () => {
     await settle()
     expect(wrapper.text()).toContain('มีเอกสารชื่อนี้อยู่แล้ว')
     expect(wrapper.findAll('tbody tr')).toHaveLength(2)
+  })
+})
+
+describe('the list divided by kind of welfare', () => {
+  it('offers each kind with its count, filters to one, and keeps the choice in the address', async () => {
+    const { wrapper, router } = await openScreen('/')
+    const options = wrapper.findAll('#kind option').map((o) => o.text())
+    expect(options[0]).toContain('ทุกประเภท (3)')
+    expect(options).toContain('หมวดตัวอย่าง (2)')
+    expect(wrapper.findAll('section')).toHaveLength(2) // one heading block per kind
+    await wrapper.find('#kind').setValue('C98')
+    await settle()
+    expect(router.currentRoute.value.query.category).toBe('C98')
+    expect(wrapper.findAll('tbody tr')).toHaveLength(1)
+    expect(wrapper.findAll('section')).toHaveLength(1)
+    await wrapper.find('#kind').setValue('')
+    await settle()
+    expect(wrapper.findAll('tbody tr')).toHaveLength(3)
+  })
+
+  it('opening the list at an address that names a kind shows that kind only', async () => {
+    const { wrapper } = await openScreen('/?category=C99')
+    expect(wrapper.findAll('tbody tr')).toHaveLength(2)
+    expect(wrapper.find('#kind').element.value).toBe('C99')
   })
 })

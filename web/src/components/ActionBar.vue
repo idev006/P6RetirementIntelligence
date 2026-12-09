@@ -10,7 +10,7 @@ defineEmits(['act'])
 const session = useSession()
 // Which buttons make sense at which stage, for the role of the person signed in.
 // The Python engine still decides what is allowed.
-const reviewable = computed(() => ['expert_draft', 'returned', 'test_draft'].includes(props.stage))
+const reviewable = computed(() => ['expert_draft', 'returned', 'test_draft', 'ai_draft'].includes(props.stage))
 const show = computed(() => ({
   restore: props.stage === 'held' && session.can('restore'),
   approve: reviewable.value && session.can('approve'),

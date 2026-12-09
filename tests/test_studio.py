@@ -6,6 +6,7 @@ import pytest
 
 from p6ri.adapters.knowledge_db import KnowledgeRepository
 from p6ri.composition import build_gateway
+from p6ri.domain.faq import SearchEntry
 from test_knowledge_db import base  # noqa: F401
 
 ANSWER = "ยืมเก้าอี้ได้ครั้งละ 7 วัน และต้องคืนที่ห้องพัสดุสมมติ"
@@ -98,3 +99,23 @@ def test_a_program_draft_needs_a_person_before_approval(desk):
     base, _, call = desk
     code = new_item(call, by="AI-คัดตัวบท")["data"]["id"]
     assert "บันทึก" in call("studio.approve", id=code, version=1, by="ข")["text"]
+
+
+def test_the_list_is_divided_by_kind_of_welfare_and_each_count_says_what_it_would_show(desk):
+    base, _, call = desk
+    base.register(SearchEntry("C88-001", "คำถามประเภทที่สองเรื่องรถยนต์ที่ยังไม่มีคำตอบ", ()), "ประเภทที่สอง", 2)
+    categories = [dict(call("studio.get")["data"]["categories"]).popitem()[0], "C88"]
+    first = new_item(call, category=categories[0], question="คำถามประเภทแรกเรื่องเก้าอี้")["data"]["id"]
+    second = "C88-001"
+    everything = call("studio.list")["data"]
+    assert {first, second} <= {r["faq_id"] for r in everything["rows"]}
+    assert everything["category_counts"][categories[0]] >= 1 and everything["category_counts"][categories[1]] >= 1
+    only_first = call("studio.list", category=categories[0])["data"]
+    assert {r["category_code"] for r in only_first["rows"]} == {categories[0]}
+    assert sum(only_first["counts"].values()) == len(only_first["rows"])  # stage chips follow the kind
+    assert only_first["category_counts"] == everything["category_counts"]  # the kinds still show their totals
+    narrowed = call("studio.list", category=categories[0], stage="question")["data"]
+    assert first not in {r["faq_id"] for r in narrowed["rows"]}
+    searched = call("studio.list", q="รถยนต์")["data"]
+    assert [r["faq_id"] for r in searched["rows"]] == [second]
+    assert list(searched["category_counts"]) == [categories[1]]

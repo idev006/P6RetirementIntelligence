@@ -1,6 +1,6 @@
 """Knowledge Studio (blueprint §7): staff create, find, edit and retire FAQs.
 
-studio.list q= stage=      studio.get id=          studio.save id= question= ... evidence=JSON
+studio.list q= stage= category=   studio.get id=          studio.save id= question= ... evidence=JSON
 studio.approve / studio.return / studio.publish    id= version= by=
 studio.remove / studio.restore id= by=             studio.documents / studio.certify id= by=
 studio.document_add title= issuer= text= by=       keeps the text of a new document (unreviewed)
@@ -19,7 +19,7 @@ from p6ri.application.ports import DocumentFiles, FaqEditor
 from p6ri.domain import documents as document_rules
 from p6ri.domain.faq import Condition, Evidence, FaqVersion, SearchEntry
 from p6ri.domain.messages import Command, Kind, Reply
-from p6ri.domain.publication import MACHINE_AUTHOR, STAGES
+from p6ri.domain.publication import AI_DRAFT_AUTHOR, MACHINE_AUTHORS, STAGES
 from p6ri.domain.staff import NEEDS, ROLES, allowed
 
 KEY_LIMIT = 300
@@ -61,7 +61,7 @@ class StudioEngine:
             return _no(f"ท่านไม่มีสิทธิ์ทำรายการนี้ (ต้องเป็น{need}ขึ้นไป)", "forbidden")
         p = {k: v.strip() for k, v in command.payload.items()}
         if action == "list":
-            return self._list(p.get("q", ""), p.get("stage", ""))
+            return self._list(p.get("q", ""), p.get("stage", ""), p.get("category", ""))
         if action == "get":
             return self._get(p.get("id", ""))
         if action == "documents":
@@ -96,18 +96,26 @@ class StudioEngine:
 
     # ----- reading -----
 
-    def _list(self, q: str, stage: str) -> Reply:
+    def _list(self, q: str, stage: str, category: str) -> Reply:
+        """The FAQs, by kind of welfare (category). Counts of stages follow the chosen kind;
+        counts of kinds follow the search and stage, so each choice says what it would show."""
         rows = self._editor.listing()
-        counts: dict[str, int] = {}
-        for row in rows:
-            counts[row["stage"]] = counts.get(row["stage"], 0) + 1
         words = q.casefold().split()
         phrasings = self._editor.phrasings() if words else {}
-        found = [r for r in rows
-                 if (not stage or r["stage"] == stage)
-                 and all(w in " ".join((r["faq_id"], r["question"], r["category"],
-                                        *phrasings.get(r["faq_id"], ()))).casefold() for w in words)]
-        return _ok(rows=found, counts=counts, stages=STAGES)
+        matching = [r for r in rows
+                    if all(w in " ".join((r["faq_id"], r["question"], r["category"],
+                                          *phrasings.get(r["faq_id"], ()))).casefold() for w in words)]
+        of_kind = [r for r in matching if not category or r["category_code"] == category]
+        stage_counts: dict[str, int] = {}
+        for row in of_kind:
+            stage_counts[row["stage"]] = stage_counts.get(row["stage"], 0) + 1
+        kind_counts: dict[str, int] = {}
+        for row in matching:
+            if not stage or row["stage"] == stage:
+                kind_counts[row["category_code"]] = kind_counts.get(row["category_code"], 0) + 1
+        found = [r for r in of_kind if not stage or r["stage"] == stage]
+        return _ok(rows=found, counts=stage_counts, stages=STAGES, categories=self._editor.categories(),
+                   category_counts=kind_counts)
 
     def _get(self, faq_id: str) -> Reply:
         extra = {"categories": self._editor.categories(), "audiences": AUDIENCES,
@@ -129,7 +137,8 @@ class StudioEngine:
             "effective": "" if not faq or faq.effective_from == date.min else faq.effective_from.isoformat(),
             "evidence": [{"document": e.document, "locator": e.locator, "quote": e.quote}
                          for e in faq.evidence] if faq else [],
-            "machine": bool(faq) and found["author"] in ("", MACHINE_AUTHOR),
+            "machine": bool(faq) and found["author"] in MACHINE_AUTHORS,
+            "ai_draft": bool(faq) and found["author"] == AI_DRAFT_AUTHOR,
         }
         return _ok(item=item, **extra)
 
@@ -214,7 +223,7 @@ class StudioEngine:
         return _ok("บันทึกแล้ว รอผู้ตรวจ" if answer else "บันทึกคำถามแล้ว ยังไม่มีคำตอบ", id=faq_id)
 
     def _review(self, faq: FaqVersion, author: str, by: str, action: str) -> Reply:
-        if author in ("", MACHINE_AUTHOR):
+        if author in MACHINE_AUTHORS:
             return _no("ข้อนี้เป็นร่างที่โปรแกรมคัดมา ต้องมีเจ้าหน้าที่ตรวจ แก้ และกด \"บันทึก\" ก่อน แล้วให้อีกคนอนุมัติ")
         if by.casefold() == author.casefold():
             return _no("ผู้อนุมัติต้องเป็นคนละคนกับผู้เขียน")

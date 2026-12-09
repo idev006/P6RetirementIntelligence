@@ -4,11 +4,56 @@
   "code": "ok",
   "data": {
     "rows": [
-      { "faq_id": "C99-001", "category": "หมวดตัวอย่าง", "priority": 1, "question": "ยืมเก้าอี้สมมติได้กี่วัน", "version": 1, "stage": "test_draft", "serving": false },
-      { "faq_id": "C99-002", "category": "หมวดตัวอย่าง", "priority": 2, "question": "ขอบัตรจอดรถสมมติที่ไหน", "version": 1, "stage": "published", "serving": true },
-      { "faq_id": "C98-001", "category": "หมวดอื่น", "priority": 2, "question": "คำถามที่ยังไม่มีคำตอบ", "version": 0, "stage": "question", "serving": false }
+      {
+        "faq_id": "C99-001",
+        "category": "หมวดตัวอย่าง",
+        "priority": 1,
+        "question": "ยืมเก้าอี้สมมติได้กี่วัน",
+        "version": 1,
+        "stage": "test_draft",
+        "serving": false,
+        "category_code": "C99"
+      },
+      {
+        "faq_id": "C99-002",
+        "category": "หมวดตัวอย่าง",
+        "priority": 2,
+        "question": "ขอบัตรจอดรถสมมติที่ไหน",
+        "version": 1,
+        "stage": "published",
+        "serving": true,
+        "category_code": "C99"
+      },
+      {
+        "faq_id": "C98-001",
+        "category": "หมวดอื่น",
+        "priority": 2,
+        "question": "คำถามที่ยังไม่มีคำตอบ",
+        "version": 0,
+        "stage": "question",
+        "serving": false,
+        "category_code": "C98"
+      }
     ],
-    "counts": { "test_draft": 1, "published": 1, "question": 1 },
-    "stages": {}
+    "counts": {
+      "test_draft": 1,
+      "published": 1,
+      "question": 1
+    },
+    "stages": {},
+    "categories": [
+      [
+        "C99",
+        "หมวดตัวอย่าง"
+      ],
+      [
+        "C98",
+        "หมวดอื่น"
+      ]
+    ],
+    "category_counts": {
+      "C99": 2,
+      "C98": 1
+    }
   }
 }

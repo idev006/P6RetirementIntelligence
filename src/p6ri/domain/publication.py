@@ -11,12 +11,15 @@ STATUSES = ("question", "draft", "poc_draft", "published", "withdrawn", "suspend
 
 # Authors that are programs: their drafts are test material until a person works on them.
 MACHINE_AUTHOR = "AI-คัดตัวบท"
+AI_DRAFT_AUTHOR = "AI-ร่างคำตอบ (Fable 5.2)"  # wrote the wording itself (D-18): a person must rewrite and save
+MACHINE_AUTHORS = ("", MACHINE_AUTHOR, AI_DRAFT_AUTHOR)
 
 STAGES = {  # code: what an owner reads
     "question": "1 คำถาม ยังไม่มีหลักฐาน",
     "no_source": "1 ไม่พบเอกสารต้นทาง ต้องขอเอกสาร",
     "damaged_source": "1 พบเอกสาร แต่ข้อความเสียหาย ต้องคัดจากหน้าจริง",
     "test_draft": "2 ร่างทดสอบจากตัวบท ยังไม่ตรวจ",
+    "ai_draft": "2 ร่างคำตอบโดย AI ยังไม่มีคนตรวจ",
     "returned": "3 ผู้ตรวจตีกลับ",
     "expert_draft": "3 ผู้เชี่ยวชาญร่างแล้ว รอตรวจ",
     "reviewed": "4 ตรวจผ่าน รอเผยแพร่",
@@ -41,7 +44,9 @@ def stage(*, has_version: bool, author: str = "", decision: str = "", released: 
         return "reviewed"
     if decision == "return":
         return "returned"
-    return "test_draft" if author in ("", MACHINE_AUTHOR) else "expert_draft"
+    if author == AI_DRAFT_AUTHOR:
+        return "ai_draft"
+    return "test_draft" if author in MACHINE_AUTHORS else "expert_draft"
 
 
 @dataclass(frozen=True)

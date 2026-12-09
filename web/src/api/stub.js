@@ -29,8 +29,6 @@ export function createStubApi({ setup = false } = {}) {
   }
   const find = (id) => state.items[id]
   const row = (id) => state.rows.find((r) => r.faq_id === id)
-  const counts = () =>
-    state.rows.reduce((all, r) => ({ ...all, [r.stage]: (all[r.stage] || 0) + 1 }), {})
   const label = (stage) => state.stages[stage]
   const can = (action) => !!state.user && rank[state.user.role] >= rank[meta.permissions[action] || 'writer']
   const guard = (action) => {
@@ -97,13 +95,17 @@ export function createStubApi({ setup = false } = {}) {
       if (kind === 'unsure') data.groups = []
       return ok('', { ...data, days, kind, stages: copy(state.stages) })
     },
-    async list({ q = '', stage = '' } = {}) {
+    async list({ q = '', stage = '', category = '' } = {}) {
       if (!state.user) return no('กรุณาเข้าสู่ระบบ', 'auth')
       const words = q.toLowerCase().split(/\s+/).filter(Boolean)
-      const rows = state.rows.filter((r) =>
-        (!stage || r.stage === stage) &&
+      const matching = state.rows.filter((r) =>
         words.every((w) => `${r.faq_id} ${r.question} ${r.category}`.toLowerCase().includes(w)))
-      return ok('', { rows: copy(rows), counts: counts(), stages: copy(state.stages) })
+      const ofKind = matching.filter((r) => !category || r.category_code === category)
+      const stageCounts = ofKind.reduce((all, r) => ({ ...all, [r.stage]: (all[r.stage] || 0) + 1 }), {})
+      const kindCounts = matching.filter((r) => !stage || r.stage === stage)
+        .reduce((all, r) => ({ ...all, [r.category_code]: (all[r.category_code] || 0) + 1 }), {})
+      return ok('', { rows: copy(ofKind.filter((r) => !stage || r.stage === stage)), counts: stageCounts,
+                      stages: copy(state.stages), categories: copy(meta.categories), category_counts: kindCounts })
     },
     async faq(id = '') {
       if (!state.user) return no('กรุณาเข้าสู่ระบบ', 'auth')

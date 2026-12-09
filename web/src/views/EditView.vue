@@ -72,7 +72,9 @@ async function act(action) {
           <template v-if="faqs.item.author && !faqs.item.machine"> · {{ text.by(faqs.item.author) }}</template>
           <template v-if="faqs.item.reviewer"> · {{ text.reviewedBy(faqs.item.reviewer) }}</template>
         </p>
-        <div v-if="faqs.item.machine" class="alert alert-warning my-3">{{ text.machineDraft }}</div>
+        <div v-if="faqs.item.machine" class="alert alert-warning my-3">
+          {{ faqs.item.ai_draft ? text.aiDraft : text.machineDraft }}
+        </div>
       </template>
 
       <SimilarWarning v-model="confirmed" :similar="faqs.similar" class="mt-4" />

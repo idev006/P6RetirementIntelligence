@@ -8,7 +8,7 @@
       "priority": 1, "stage": "test_draft", "stage_label": "2 ร่างทดสอบจากตัวบท ยังไม่ตรวจ", "serving": false,
       "released_before": false, "author": "AI-คัดตัวบท", "reviewer": "", "phrasings": ["ยืมเก้าอี้ได้นานเท่าไร"],
       "version": 1, "answer": "ยืมเก้าอี้ได้ครั้งละ 7 วัน และต้องคืนที่ห้องพัสดุสมมติ", "key": "ยืมเก้าอี้ได้ครั้งละ 7 วัน",
-      "spoken": "", "audience": "", "effective": "", "machine": true,
+      "spoken": "", "audience": "", "effective": "", "machine": true, "ai_draft": false,
       "evidence": [{ "document": "เอกสารสมมติ", "locator": "ข้อ 1", "quote": "ยืมได้ครั้งละ 7 วัน" }]
     },
     "categories": [["C99", "หมวดตัวอย่าง"], ["C98", "หมวดอื่น"]],
