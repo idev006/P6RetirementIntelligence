@@ -1,7 +1,10 @@
 """AI-drafted answers (D-18): prepare the material, check what comes back, take in only what passes.
 
-  ai_answers.py prepare DIR [--limit N] [--batches K]   questions without an answer + the paragraphs
-                                                       of the documents closest to each, for the drafter
+  ai_answers.py prepare DIR [--limit N] [--batches K] [--retry]
+                                                       questions without an answer + the paragraphs of the
+                                                       documents closest to each, for the drafter. Questions
+                                                       tried in an earlier round are skipped unless --retry
+                                                       (use it after new documents were added)
   ai_answers.py check DIR                              check DIR/result-*.json, change nothing
   ai_answers.py import DIR                             take in what passes as AI drafts (author tag)
 
@@ -110,12 +113,25 @@ def windows(text: str) -> list[tuple[int, int, str]]:
     return found
 
 
-def candidates(base: KnowledgeBase, limit: int) -> list[dict]:
+OUT_OF_SCOPE = ("C21-",)  # procurement (e-GP) and other questions that are not about retirement
+
+
+def tried_before(folder: Path) -> set[str]:
+    """Questions the drafter already looked at in an earlier round (answered or not), so that a round does not repeat them."""
+    done: set[str] = set()
+    for file in (ROOT / "data" / "ai_drafts").glob("*/result-*.json"):
+        if file.parent.resolve() != folder.resolve():
+            done |= {item.get("faq_id", "") for item in json.loads(file.read_text(encoding="utf-8"))}
+    return done
+
+
+def candidates(base: KnowledgeBase, limit: int, skip: set[str] = frozenset()) -> list[dict]:
     """Questions with no answer yet, the pilot pack's first, then the most important."""
     pilot = [line.split("|")[0].strip() for line in
              (ROOT / "docs/knowledge/pilot50.txt").read_text(encoding="utf-8").splitlines()
              if line.strip() and not line.startswith("#")]
-    open_items = {r["faq_id"]: r for r in base.listing() if r["stage"] == "question"}
+    open_items = {r["faq_id"]: r for r in base.listing()
+                  if r["stage"] == "question" and r["faq_id"] not in skip and not r["faq_id"].startswith(OUT_OF_SCOPE)}
     order = [c for c in pilot if c in open_items]
     order += sorted((c for c in open_items if c not in order), key=lambda c: (open_items[c]["priority"], c))
     phrasings = base.phrasings()
@@ -123,7 +139,7 @@ def candidates(base: KnowledgeBase, limit: int) -> list[dict]:
             for c in order[:limit]]
 
 
-def prepare(folder: Path, limit: int, batches: int) -> int:
+def prepare(folder: Path, limit: int, batches: int, retry: bool = False) -> int:
     base = KnowledgeBase(ROOT / KNOWLEDGE_FILE)
     titles = dict(base.documents())
     texts = {k: v for k, v in document_texts(ROOT / "data/documents").items() if k not in EXCLUDED and v}
@@ -135,7 +151,7 @@ def prepare(folder: Path, limit: int, batches: int) -> int:
             entries.append(SearchEntry(key, chunk, ()))
     engine = RetrievalEngine(type("Catalog", (), {"entries": lambda self: entries})(), limit=PARAGRAPHS_PER_QUESTION * 3)
     chosen, skipped = [], []
-    for item in candidates(base, limit):
+    for item in candidates(base, limit, set() if retry else tried_before(folder)):
         found = engine.handle(Command("retrieval.search", {"q": " ".join([item["question"], *item["phrasings"]])})).candidates
         if not found or found[0].score < MIN_SCORE:
             skipped.append(item["faq_id"])
@@ -206,7 +222,7 @@ def main(argv: list[str]) -> int:
     if command == "prepare" and rest:
         limit = int(rest[rest.index("--limit") + 1]) if "--limit" in rest else 30
         batches = int(rest[rest.index("--batches") + 1]) if "--batches" in rest else 3
-        return prepare(Path(rest[0]), limit, batches)
+        return prepare(Path(rest[0]), limit, batches, "--retry" in rest)
     if command in ("check", "import") and rest:
         return check(Path(rest[0]), command == "import")
     print(__doc__)

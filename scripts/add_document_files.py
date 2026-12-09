@@ -23,13 +23,17 @@ LABELS = {"faq-pension": "บำเหน็จบำนาญ", "faq-welfare": 
           "faq-rental": "ค่าเช่าบ้าน", "faq-egp": "จัดซื้อจัดจ้าง e-GP", "faq-general": "อื่นๆ"}
 
 
-def add(paths: list[Path], base: KnowledgeBase, files: DocumentFiles, issuer: str, prefix: str, by: str, dry: bool = False) -> list[tuple[str, str]]:
-    """Returns (result, title) for each file; result is added / duplicate / refused: why."""
+def add(paths: list[Path], base: KnowledgeBase, files: DocumentFiles, issuer: str, prefix: str, by: str, dry: bool = False,
+        labels: dict[str, str] | None = None) -> list[tuple[str, str]]:
+    """Returns (result, title) for each file; result is added / duplicate / refused: why.
+
+    The title is the prefix and the label of the file's name (labels, by default the CGD FAQ labels)."""
+    labels = LABELS if labels is None else labels
     out = []
     known = base.document_list()
     for path in paths:
         text = rules.clean(path.read_text(encoding="utf-8"))
-        title = f"{prefix} {LABELS.get(path.stem, path.stem)}".strip()
+        title = f"{prefix} {labels.get(path.stem, path.stem)}".strip()
         if problems := rules.problems(title, text):
             out.append(("refused: " + " / ".join(problems), title))
         elif any(d["title"].casefold() == title.casefold() or d["id"] == rules.document_id(text) for d in known):
