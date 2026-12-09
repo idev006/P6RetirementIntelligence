@@ -13,7 +13,10 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
+from pathlib import Path
+
 from p6ri.gateway.api import Gateway
+from p6ri.presentation.studio_api import StudioApi
 
 BODY_LIMIT = 200_000
 CSS = """
@@ -213,8 +216,10 @@ def who_page(token: str, back: str) -> str:
             f'aria-label="ชื่อ"><p><button class="primary">เริ่มใช้งาน</button></p></form>')
 
 
-def create_server(gateway: Gateway, role: str, port: int, token: str = "") -> ThreadingHTTPServer:
+def create_server(gateway: Gateway, role: str, port: int, token: str = "", static: Path | None = None,
+                  title: str = "") -> ThreadingHTTPServer:
     token = token or secrets.token_urlsafe(24)  # a page from elsewhere cannot post to us
+    api = StudioApi(gateway, role, token, static, title)
 
     def call(command: str, **payload) -> dict:
         return gateway.execute(command, payload, role=role)
@@ -244,6 +249,17 @@ def create_server(gateway: Gateway, role: str, port: int, token: str = "") -> Th
             self.end_headers()
             self.wfile.write(data)
 
+        def _raw(self, response: tuple) -> None:
+            status, kind, data, headers = response
+            self.send_response(status)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            for name, value in headers.items():
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(data)
+
         def _go(self, where: str, notice: str = "", failed: bool = False, name: str = "") -> None:
             self.send_response(303)
             self.send_header("Location", where)
@@ -265,6 +281,10 @@ def create_server(gateway: Gateway, role: str, port: int, token: str = "") -> Th
                 return self._send("forbidden", 403)
             url = urlsplit(self.path)
             query = {k: v[0] for k, v in parse_qs(url.query).items()}
+            if url.path.startswith("/api/"):
+                return self._raw(api.get(url.path, query, self._cookie("who")))
+            if url.path == "/app" or url.path.startswith("/app/"):
+                return self._raw(api.static(url.path))
             if url.path == "/who" or not self._cookie("who"):
                 back = "/" if url.path == "/who" else self.path
                 return self._show("ชื่อผู้ใช้งาน", who_page(token, back))
@@ -284,6 +304,14 @@ def create_server(gateway: Gateway, role: str, port: int, token: str = "") -> Th
             length = int(self.headers.get("Content-Length") or 0)
             if not self._local() or not 0 < length <= BODY_LIMIT:
                 return self._send("forbidden", 403)
+            if self.path.startswith("/api/"):
+                try:
+                    body = json.loads(self.rfile.read(length).decode("utf-8"))
+                    assert isinstance(body, dict)
+                except (ValueError, AssertionError):
+                    return self._raw((400, "text/plain; charset=utf-8", b"bad request", {}))
+                return self._raw(api.post(urlsplit(self.path).path, body, self._cookie("who"),
+                                          self.headers.get("X-Token", "")))
             form = parse_qs(self.rfile.read(length).decode("utf-8"), keep_blank_values=True)
             one = {k: v[0] for k, v in form.items()}
             if not secrets.compare_digest(one.get("token", ""), token):

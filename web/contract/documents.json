@@ -1,0 +1,11 @@
+{
+  "kind": "info",
+  "text": "",
+  "code": "ok",
+  "data": {
+    "documents": [
+      { "id": "d1", "title": "เอกสารสมมติ", "status": "current" },
+      { "id": "d2", "title": "เอกสารสมมติฉบับที่สอง", "status": "unreviewed" }
+    ]
+  }
+}

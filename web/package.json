@@ -1,0 +1,28 @@
+{
+  "name": "p6ri-studio",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Staff FAQ screen (shell over the studio API). Build output web/dist is committed so staff machines need no Node.",
+  "scripts": {
+    "dev": "vite",
+    "dev:stub": "vite --mode stub",
+    "build": "vite build",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@fontsource/pattaya": "^5.3.1",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "@vue/test-utils": "^2.6.0",
+    "autoprefixer": "^10.7.1",
+    "daisyui": "^4.12.24",
+    "jsdom": "^31.0.1",
+    "pinia": "^4.1.0",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^3.4.19",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2",
+    "vue": "^3.5.47",
+    "vue-router": "^4.6.5"
+  }
+}

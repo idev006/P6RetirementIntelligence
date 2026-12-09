@@ -254,18 +254,20 @@ def serve_line(args: list[str]) -> None:
     server.serve_forever()
 
 
-STUDIO_PORT = 8765
-
-
 def serve_studio(args: list[str]) -> None:
     """--studio [FILE.db] [--no-browser]: the staff's FAQ screen, on this computer only."""
     files = [a for a in args if a.endswith(".db")]
     path = Path(files[0]) if files else Path.cwd() / KNOWLEDGE_FILE
-    url = f"http://127.0.0.1:{STUDIO_PORT}/"
+    store = SqliteConfigStore(Database(Path.cwd() / DATABASE_FILE))
+    settings = ConfigService(store, ai_policy().models).snapshot()[1]
+    dist = PROJECT_ROOT / "web" / "dist"
+    url = f"http://127.0.0.1:{settings['studio.port']}/" + ("app/" if (dist / "index.html").is_file() else "")
     base = KnowledgeBase(path)
-    gateway = build_gateway(KnowledgeRepository(base, True), preview=True, editor=base)
+    gateway = build_gateway(KnowledgeRepository(base, True), preview=True, config_store=store,
+                            editor=base)
     try:
-        server = studio.create_server(gateway, EDITOR, STUDIO_PORT)
+        server = studio.create_server(gateway, EDITOR, settings["studio.port"], static=dist,
+                                      title=settings["studio.title"])
     except OSError:  # already running: just open it
         webbrowser.open(url)
         return

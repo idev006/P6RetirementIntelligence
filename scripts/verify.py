@@ -7,6 +7,7 @@ import datetime as dt
 import hashlib
 import os
 import platform
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -21,10 +22,26 @@ CHECKS = [
 ]
 
 
-def run(args: list[str]) -> tuple[int, str]:
+def run(args: list[str], cwd: Path = ROOT) -> tuple[int, str]:
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
-    done = subprocess.run(args, cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8")
+    done = subprocess.run(args, cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8")
     return done.returncode, (done.stdout + done.stderr).strip()
+
+
+def web_checks(lines: list[str]) -> int:
+    """The Vue screen: its tests and its build. Skipped, and said so, where Node is not set up."""
+    web, npm = ROOT / "web", shutil.which("npm")
+    if not (web / "node_modules").is_dir() or not npm:
+        lines.append("--- web: SKIPPED (needs Node and `npm install` in web/; staff machines do not)")
+        return 0
+    failed = 0
+    for step in (["test"], ["run", "build"]):
+        code, output = run([npm, *step], cwd=web)
+        failed += code != 0
+        lines += [f"--- npm {' '.join(step)}", "\n".join(output.splitlines()[-6:]), f"exit={code}"]
+    if run(["git", "status", "--porcelain", "web/dist"])[1]:
+        lines.append("note: web/dist differs from the last commit; commit the rebuilt files")
+    return failed
 
 
 def fingerprints() -> list[str]:
@@ -49,6 +66,7 @@ def main() -> int:
         code, output = run([sys.executable, *check])
         failed += code != 0
         lines += [f"--- python {' '.join(check)}", output, f"exit={code}"]
+    failed += web_checks(lines)
     lines.append("RESULT: " + ("FAIL" if failed else "OK"))
     print("\n".join(lines))
     if args.log:

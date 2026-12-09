@@ -1,0 +1,18 @@
+{
+  "kind": "info",
+  "text": "",
+  "code": "ok",
+  "data": {
+    "item": {
+      "faq_id": "C99-001", "question": "ยืมเก้าอี้สมมติได้กี่วัน", "category": "หมวดตัวอย่าง", "category_code": "C99",
+      "priority": 1, "stage": "test_draft", "stage_label": "2 ร่างทดสอบจากตัวบท ยังไม่ตรวจ", "serving": false,
+      "released_before": false, "author": "AI-คัดตัวบท", "reviewer": "", "phrasings": ["ยืมเก้าอี้ได้นานเท่าไร"],
+      "version": 1, "answer": "ยืมเก้าอี้ได้ครั้งละ 7 วัน และต้องคืนที่ห้องพัสดุสมมติ", "key": "ยืมเก้าอี้ได้ครั้งละ 7 วัน",
+      "spoken": "", "audience": "", "effective": "", "machine": true,
+      "evidence": [{ "document": "เอกสารสมมติ", "locator": "ข้อ 1", "quote": "ยืมได้ครั้งละ 7 วัน" }]
+    },
+    "categories": [["C99", "หมวดตัวอย่าง"], ["C98", "หมวดอื่น"]],
+    "audiences": { "": "ทุกคน", "yes": "สมาชิก กบข.", "no": "ไม่เป็นสมาชิก กบข." },
+    "documents": ["เอกสารสมมติ", "เอกสารสมมติฉบับที่สอง"]
+  }
+}

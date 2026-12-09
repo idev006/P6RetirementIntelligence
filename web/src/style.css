@@ -1,0 +1,9 @@
+@import '@fontsource/pattaya/thai-400.css';
+@import '@fontsource/pattaya/latin-400.css';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html { font-size: 18px; }
+body { @apply bg-base-200 text-neutral; }
+:focus-visible { outline: 3px solid #f0a500; outline-offset: 2px; }
