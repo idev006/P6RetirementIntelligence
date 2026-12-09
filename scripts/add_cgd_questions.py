@@ -77,7 +77,7 @@ def write_report(done: list[dict], level: str) -> None:
     label = {"added": "เพิ่มเป็นข้อใหม่", "merged": "รวมเป็นคำถามแบบอื่น", "skipped": "ข้าม"}
     for d in done:
         extra = "ผู้เขียนปรับถ้อยคำให้เป็นคำถามทั่วไป" if d["rewritten"] else d.get("why", "")
-        lines.append(f"| {label[d['action']]} | {d['faq']} | {d['text']} | {d['source']} | {d['source_id']} | {d['score']} | {extra} |")
+        lines.append(f"| {label[d['action']]} | {d['faq']} | {d['text']} | {d['source']} | …{d['source_id'][-6:]} | {d['score']} | {extra} |")
     REPORT.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
