@@ -12,6 +12,9 @@ from dataclasses import dataclass
 from p6ri.domain.faq import Topic
 from p6ri.domain.thai_text import normalize
 
+# The longest message taken as a question. Long enough for a worried person telling the whole story.
+MAX_QUESTION = 1000
+
 # Long digit runs: citizen id, bank account or phone numbers.
 PERSONAL_DATA = re.compile(r"(?:\d[ -]?){9,}\d")
 
@@ -133,8 +136,19 @@ def _first(rules: tuple, text: str, default: str = "") -> str:
     return next((name for name, pattern in rules if re.search(pattern, text)), default)
 
 
+_LEADING_GREETING = re.compile(
+    r"^(?:สวัสดี|หวัดดี|hello|hi)(?:\s*(?:ครับผม|ครับ|ค่ะ|คะ|นะคะ|นะครับ|ค้าบ))*[\s,!.]*", re.I)
+_MIN_AFTER_GREETING = 8  # what is left must be a real message, otherwise it was only a greeting
+
+
+def without_greeting(text: str) -> str:
+    """A question that opens with a greeting is read as the question, not as a greeting."""
+    rest = _LEADING_GREETING.sub("", text, count=1).strip()
+    return rest if len(rest) >= _MIN_AFTER_GREETING else text
+
+
 def read(message: str, topics: Sequence[Topic]) -> Reading:
-    text = normalize(message)
+    text = without_greeting(normalize(message))
     hypothetical = bool(_HYPOTHETICAL.match(text))
     text = _HYPOTHETICAL.sub("", text).strip()
     text = _POLITE.sub("", text).strip() or text

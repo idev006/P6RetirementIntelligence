@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 
 from p6ri.application.ports import (change_token, Clock, Engine, GapLog, QuestionLog, SearchCatalog,
                                     SessionStore)
-from p6ri.domain.dialogue import (BACK_TO_SELF, JOINERS, PERSONAL_AMOUNT, PERSONAL_DATA,
+from p6ri.domain.dialogue import (BACK_TO_SELF, MAX_QUESTION, JOINERS, PERSONAL_AMOUNT, PERSONAL_DATA,
                                   TOPIC_LEAD, Reading, plain_reply, read)
 from p6ri.domain.faq import SearchEntry
 from p6ri.domain.messages import Candidate, Choice, Command, Kind, Reply
@@ -170,7 +170,7 @@ class ConversationEngine:
         user = command.payload.get("user", "")
         question = command.payload.get("q", "").strip()
         self._identified = False
-        if not user or not question or len(question) > 300:
+        if not user or not question or len(question) > MAX_QUESTION:
             return replace(say(Kind.ABSTAIN, "invalid_question"), choices=self._topic_buttons())
 
         today = self._clock.today()
@@ -492,6 +492,13 @@ class ConversationEngine:
 
     def _for_subject(self, reading: Reading, topic: str, session: Session) -> Turn:
         if not topic:
+            # No pension topic is named: it may be about medical care or children's education, which
+            # have no topic menu. Ordinary search first; the menu is only for what search cannot place.
+            found = self._search(reading.text, reading, session)
+            if found.reply.answers:
+                if found.reply.code.startswith("missing:") and reading.subject == "third_party":
+                    return Turn(say(Kind.ABSTAIN, "no_match_for_subject"), session)
+                return found
             return Turn(self._menu("which_topic", "หมายถึงสิทธิเรื่องใด:"),
                         replace(session, want_aspect=reading.aspect or "eligibility",
                                 want_subject=reading.subject))

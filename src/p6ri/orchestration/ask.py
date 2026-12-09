@@ -10,11 +10,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from p6ri.application.ports import Chooser, Engine
-from p6ri.domain.dialogue import PERSONAL_AMOUNT, PERSONAL_DATA
+from p6ri.domain.dialogue import MAX_QUESTION, PERSONAL_AMOUNT, PERSONAL_DATA
 from p6ri.domain.messages import NONE, UNCLEAR, Candidate, Command, Kind, Reply
 from p6ri.domain.thai_text import normalize
 
-MAX_QUESTION = 300
 # "หรือไม่" is a yes/no question marker, not a negation.
 _NEGATION = re.compile(r"(?<!หรือ)ไม่(?!เกิน|ทราบ|รู้|แน่ใจ)|มิได้")
 
