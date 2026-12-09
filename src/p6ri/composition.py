@@ -17,6 +17,11 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from p6ri.adapters.audio_catalog import AudioCatalog
+from p6ri.adapters.speech_common import Usage
+from p6ri.adapters.speech_google import MONTHLY_LIMIT as GOOGLE_MONTHLY_LIMIT
+from p6ri.adapters.speech_google import GoogleSpeech
+from p6ri.adapters.speech_google import load_api_key as load_google_key
+from p6ri.adapters.speech_router import VoiceSpeech
 from p6ri.adapters.speech_worker import WorkerSpeech
 from p6ri.adapters.document_files import DocumentFiles
 from p6ri.adapters.config_store import InMemoryConfigStore, SqliteConfigStore
@@ -51,6 +56,7 @@ from p6ri.domain.ai_policy import parse_ai_policy
 from p6ri.domain.config import DEFAULTS
 from p6ri.domain.faq import Condition, SearchEntry
 from p6ri.domain.theme import SYSTEM_ADMIN
+from p6ri.domain.voices import CLOUD_VOICES, is_cloud
 from p6ri.gateway.api import Gateway
 from p6ri.gateway.line import LineWebhook
 from p6ri.infrastructure.webhook_server import PATH, create_server
@@ -208,19 +214,32 @@ def resource_collectors(root: Path, database: Database, worker=None) -> list:
             NotConnected("RES-07", "โควตา Cloudflare", "ยังไม่ได้เชื่อมต่อบัญชี")]
 
 
-def live_speech(root: Path) -> WorkerSpeech | None:
-    """The speech process of the voice environment, or None where it is not installed."""
+def cloud_speech(root: Path):
+    """The engine for a cloud voice, with a monthly character limit below the free allowance.
+
+    Built when first needed: without GOOGLE_TTS_API_KEY it raises, and the answer simply stays text."""
+    def build(voice: str) -> GoogleSpeech:
+        return GoogleSpeech(load_google_key(root), CLOUD_VOICES[voice],
+                            Usage(root / "data" / "voice" / "google_usage.json", GOOGLE_MONTHLY_LIMIT))
+    return build
+
+
+def live_speech(root: Path) -> VoiceSpeech:
+    """Speech made while answering: the voice environment's process (if installed) for local voices, Google for cloud ones."""
     python = next((p for p in (root / ".venv-voice" / "Scripts" / "python.exe",
                                root / ".venv-voice" / "bin" / "python") if p.is_file()), None)
-    if python is None:
-        return None
-    return WorkerSpeech([str(python), "-X", "utf8", str(root / "scripts" / "speech_worker.py"),
-                         str(root / "data" / "voice" / "vachana"),
-                         str(root / "data" / "voice" / "clips")])
+    local = None if python is None else WorkerSpeech(
+        [str(python), "-X", "utf8", str(root / "scripts" / "speech_worker.py"),
+         str(root / "data" / "voice" / "vachana"), str(root / "data" / "voice" / "clips")])
+    return VoiceSpeech(local, cloud_speech(root))
 
 
-def warm_up(speech: WorkerSpeech, voice: str) -> None:
+def warm_up(speech: VoiceSpeech, voice: str) -> None:
     """Load the voice model before the first question, so that it does not wait for it."""
+    if is_cloud(voice):
+        return  # nothing to load
+
+
     def run() -> None:
         with tempfile.TemporaryDirectory() as folder:
             try:
