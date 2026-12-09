@@ -20,8 +20,10 @@ PERSONAL_DATA = re.compile(r"(?:\d[ -]?){9,}\d")
 REDACTED = "0000000000"
 
 # A personal amount, not a question about the calculation method.
+# "How much" of money: a date, an age or a year asked the same way is not an amount.
+_HOW_MUCH = r"(?:(?<!วันที่)(?<!วัน)(?<!อายุ)(?<!ปี)(?<!ปีที่)เท่าไร|กี่บาท)"
 PERSONAL_AMOUNT = re.compile(
-    r"(?:ผม|ฉัน|หนู|ดิฉัน|กระผม).*(?:เท่าไร|กี่บาท)|(?:เท่าไร|กี่บาท).*(?:ผม|ฉัน)|คำนวณ.*ให้")
+    rf"(?:ผม|ฉัน|หนู|ดิฉัน|กระผม).*{_HOW_MUCH}|{_HOW_MUCH}.*(?:ผม|ฉัน)|คำนวณ.*ให้")
 
 JOINERS = re.compile(r"และ|แล้วก็|พร้อมทั้ง")  # more than one thing is being asked
 

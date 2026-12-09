@@ -502,7 +502,11 @@ class ConversationEngine:
 
     def _search(self, question: str, reading: Reading, session: Session) -> Turn:
         facts = {f"fact.{k}": v for k, v in session.facts.items()}
-        reply = self._ask.handle(Command("ask", {"q": question, **facts}, config=self._config))
+        # A follow-up names no topic of its own: the one being discussed counts.
+        topics = reading.topics or tuple(t for t in (session.topic,) if t)
+        on_topic = ",".join(e.faq_id for e in self._entries.values() if e.topic in topics)
+        reply = self._ask.handle(Command("ask", {"q": question, "on_topic": on_topic, **facts},
+                                         config=self._config))
         if reply.code == "no_match":
             if not reading.in_domain:
                 return Turn(say(Kind.ABSTAIN, "out_of_scope"), session)

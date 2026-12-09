@@ -26,6 +26,8 @@ class Policy:
     min_score: float = 0.30
     margin: float = 0.05
     max_options: int = 3
+    # Without an external verdict, only a match at least this similar is answered outright.
+    sure: float = 0.60
     # Below this similarity a question is not worth offering when nothing was chosen.
     min_offer: float = 0.20
     # Compound terms that name a different right than their shorter parts. A question
@@ -53,7 +55,8 @@ class AskPipeline:
     def _configured(self, config) -> tuple[Policy, Chooser | None]:
         policy = replace(self._policy,
                          min_score=config.get("retrieval.min_score", self._policy.min_score),
-                         margin=config.get("retrieval.margin", self._policy.margin))
+                         margin=config.get("retrieval.margin", self._policy.margin),
+                         sure=config.get("retrieval.sure_score", self._policy.sure))
         chooser = self._chooser
         if not chooser and self._chooser_for and config.get("ai.enabled"):
             chooser = self._chooser_for(tuple(config["ai.models"]))
@@ -123,6 +126,14 @@ class AskPipeline:
         if _NEGATION.search(text) and not _NEGATION.search(normalize(top.question)):
             return stop(Kind.CLARIFY, "negation",
                         f"คำถามมีคำปฏิเสธ ต้องการถามว่า \"{top.question}\" ใช่หรือไม่", [top])
+        # Similar letters are not the same meaning. With nobody to confirm a weak match, ask the
+        # user, unless they named the topic this FAQ is filed under.
+        same_topic = top.faq_id in command.payload.get("on_topic", "").split(",")
+        if not choice and top.score < policy.sure and not same_topic:
+            offered = strong[: policy.max_options]
+            options = "\n".join(f"{i}) {c.question}" for i, c in enumerate(offered, 1))
+            lead = "ต้องการถามข้อนี้ใช่หรือไม่" if len(offered) == 1 else "หมายถึงข้อใด (พิมพ์เลขข้อ)"
+            return stop(Kind.CLARIFY, "unsure", f"{lead}\n{options}", offered)
         trace.append("decide")
 
         facts = {k: v for k, v in command.payload.items() if k.startswith("fact.")}
