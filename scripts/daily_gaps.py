@@ -93,7 +93,8 @@ def run(argv: list[str]) -> int:
     base = KnowledgeBase(ROOT / KNOWLEDGE_FILE)
     unmet = collect_unmet(base, SqliteQuestions(Database(ROOT / DATABASE_FILE), BangkokClock()), days)
     (out / "unmet.json").write_text(json.dumps(unmet, ensure_ascii=False, indent=1), encoding="utf-8")
-    folder = ROOT / "data" / "ai_drafts" / f"daily-{day.replace('-', '')}"  # with the other rounds, so that tried_before sees its results
+    # With the other rounds, so that tried_before sees its results. The time is in the name: two rounds in a day do not share files.
+    folder = ROOT / "data" / "ai_drafts" / f"daily-{datetime.now(BANGKOK).strftime('%Y%m%d-%H%M')}"
     ai_answers.prepare(folder, limit, 2)  # batch-1.json, batch-2.json: questions not tried in an earlier round
     batches = sorted(folder.glob("batch-*.json"))
     prepared = sum(len(json.loads(p.read_text(encoding="utf-8"))) for p in batches)
