@@ -3,6 +3,8 @@ for the web; nothing here reaches the Internet."""
 
 import csv
 import hashlib
+import json
+from urllib.parse import parse_qs, urlsplit
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -34,6 +36,39 @@ class Site(BaseHTTPRequestHandler):
         path = self.path
         if path == "/robots.txt":
             return self.reply(200, b"User-agent: *\nDisallow: /secret\n", "text/plain")
+        parsed = urlsplit(path)
+        if parsed.path == "/hub_long.html":
+            return self.reply(200, ("<html><body><main><a href='/files/long.pdf'>บำเหน็จบำนาญ " + "ข้อความยาว " * 40 + "</a></main></body></html>").encode())
+        if parsed.path == "/empty.html":
+            return self.reply(200, PAGE.encode())
+        if parsed.path.startswith("/files/"):
+            return self.reply(200, b"%PDF-1.4 a file", "application/pdf")
+        if parsed.path == "/hub.html":
+            port = self.server.server_port
+            body = ("<html><body><nav><a href='/menu.html'>เมนู</a></nav><main>"
+                    "<a href='/files/a.pdf'>พระราชบัญญัติบำเหน็จบำนาญข้าราชการ</a>"
+                    "<a href='/files/a.pdf'>ซ้ำกัน</a>"
+                    "<a href='/files/b.pdf'>ระเบียบการงบประมาณ</a>"
+                    "<a href='/files/c.pdf'>กฎกระทรวงบำนาญพิเศษ</a>"
+                    "<a href='/files/d.xls'>ตารางบำนาญ</a>"
+                    "<a href=\"javascript:go('x')\">บำเหน็จ</a>"
+                    "<a href='http://other.invalid:1/x.pdf'>บำเหน็จจากเว็บอื่น</a>"
+                    "</main></body></html>")
+            return self.reply(200, body.encode())
+        if parsed.path == "/cs/internet/internet/P_FAQs_test.html":
+            number = int(parse_qs(parsed.query).get("page", ["1"])[0])
+            rows = {1: [(101, "คำถามหนึ่ง"), (102, "คำถามสอง")], 2: [(103, "คำถามสาม"), (104, "คำถามสี่ที่อ่านไม่ได้")]}.get(number, [])
+            cells = "".join(f"<tr><td>{i}</td><td><a href=\"javascript:popupAjaxDialog('News','{i}');\">{q}</a></td><td>10</td></tr>" for i, q in rows)
+            nav = "".join(f"<li><a href='javascript:changePage({n})'>{n}</a></li>" for n in (1, 2))
+            return self.reply(200, f"<html><body><form><table>{cells}</table><ul class='pagination'>{nav}</ul></form></body></html>".encode())
+        if parsed.path == "/cs/internet/internet/services/getNewsDetail.html":
+            item = parse_qs(parsed.query)["news_id"][0]
+            if item == "104":
+                return self.reply(404, b"no")
+            payload = {"result": {"id": int(item), "Headline": f"คำถามรหัส {item} ", "pageView": "7", "images": [], "attach": [],
+                                  "detail": f"<div><div>ตอบข้อ {item}&nbsp;ตาม<b>หนังสือ</b></div><div>ให้เบิกได้ \r\n\t ต่อไป</div></div>",
+                                  "postDate": "2 มิถุนายน 2565"}}
+            return self.reply(200, ("\n\n\t \ncgdCallback(" + json.dumps(payload, indent=2) + ")").encode())
         routes = {
             "/ok.html": (200, PAGE.encode()), "/doc.pdf": (200, b"%PDF-1.4 not a real file", "application/pdf"),
             "/blocked": (403, b"no"), "/missing": (404, b"no"), "/down": (503, b"no"), "/login.html": (200, b"<html>login</html>"),
@@ -139,6 +174,66 @@ def test_checking_a_folder_a_run_made_counts_each_document_once(web, tmp_path):
     done, out = run([row(web, "/ok.html")], tmp_path)
     again = cd.ingest(out, [row(web, "/ok.html")], cd.new_folder(tmp_path / "again"))
     assert [r["id"] for r in again] == ["ok"] and again[0]["สถานะ"] == "OK"  # ok.txt beside ok.html is not another document
+
+
+def test_a_hub_page_lists_every_document_link_and_downloads_only_the_chosen_few(web, tmp_path):
+    hub = row(web, "/hub.html", kind="hub", follow="บำเหน็จ|บำนาญ", max="2", faq="C03-007")
+    done, out = run([hub], tmp_path)
+    assert done["hub"]["สถานะ"] == "OK" and "ตรงเงื่อนไข" in done["hub"]["ข้อสังเกต"]
+    links = list(csv.DictReader(open(out / "hub-links.csv", encoding="utf-8-sig")))
+    assert [l["ชนิด"] for l in links] == ["pdf", "pdf", "pdf", "xls", "pdf"]  # one a.pdf, no javascript link, no menu page
+    assert [l["โหลด"] for l in links] == ["ใช่", "", "ใช่", "", ""] and links[1]["ข้อความของลิงก์"] == "ระเบียบการงบประมาณ"
+    assert {"hub-01", "hub-02"} <= set(done) and "hub-03" not in set(done)  # the cap of two
+    assert (out / "hub-01.pdf").read_bytes().startswith(b"%PDF-") and done["hub-01"]["FAQ ที่รอ"] == "C03-007"
+    assert "/files/b.pdf" not in hits and "/files/d.xls" not in hits  # what was not chosen was not fetched
+
+
+def test_a_hub_without_a_pattern_only_lists_and_a_link_to_another_host_is_not_followed(web, tmp_path):
+    done, out = run([row(web, "/hub.html", kind="hub")], tmp_path)
+    assert set(done) == {"hub"} and not [h for h in hits if h.startswith("/files/")]
+    done, out = run([row(web, "/hub.html", kind="hub", follow="บำเหน็จ|บำนาญ", max="9")], tmp_path)
+    refused = [r for r in done.values() if r["สถานะ"] == "REFUSED_HOST"]
+    assert len(refused) == 1 and refused[0]["หน่วยงาน (โฮสต์)"] == "other.invalid" and "other.invalid" not in "".join(hits)
+
+
+def test_a_faq_page_is_read_question_by_question_across_pages(web, tmp_path):
+    faq = row(web, "/cs/internet/internet/P_FAQs_test.html?page_locale=th_TH", kind="faq", id="faq-test")
+    done, out = run([faq], tmp_path)
+    r = done["faq-test"]
+    assert r["สถานะ"] == "TEXT_PROBLEM" and "3 คำถาม จาก 4 รายการ (2 หน้า)" in r["ข้อสังเกต"] and "อ่านรายละเอียดไม่ได้ 1" in r["ข้อสังเกต"]
+    rows = list(csv.DictReader(open(out / "faq-test.csv", encoding="utf-8-sig")))
+    assert [x["รหัสในเว็บ"] for x in rows] == ["101", "102", "103"]
+    assert rows[0]["คำถาม"] == "คำถามรหัส 101" and rows[0]["คำตอบ"] == "ตอบข้อ 101 ตามหนังสือ\nให้เบิกได้ ต่อไป"  # markup, entities and spacing gone
+    assert rows[0]["วันที่ประกาศ"] == "2 มิถุนายน 2565" and rows[0]["ผู้เข้าชม"] == "7"
+    text = (out / "faq-test.txt").read_text(encoding="utf-8")
+    assert text.startswith("คำถาม: คำถามรหัส 101\nคำตอบ: ตอบข้อ 101") and text.count("คำถาม:") == 3
+
+
+def test_a_faq_page_with_no_questions_says_so(web, tmp_path):
+    done, _ = run([row(web, "/empty.html", kind="faq", id="faq-none")], tmp_path)
+    assert done["faq-none"]["สถานะ"] == "EMPTY"
+
+
+def test_links_and_addresses_are_read_as_a_person_would():
+    page = "<a href='a.pdf'>เอกสาร ก</a> <a href='/b.PDF?x=1'>เอกสาร ข</a> <a href='mailto:x@y'>จดหมาย</a> <a href='#top'>บน</a> <a href='c.html'>หน้า</a>"
+    links = cd.hub_links(page, "https://www.example.go.th/dir/index.html")
+    assert [(l["url"], l["type"]) for l in links] == [("https://www.example.go.th/dir/a.pdf", "pdf"), ("https://www.example.go.th/b.PDF?x=1", "pdf")]
+    assert cd.with_query("https://h/x.html?page_locale=th_TH&page=1", page=3, perpage=100) == "https://h/x.html?page_locale=th_TH&page=3&perpage=100"
+    assert cd.jsonp('\n\n cgdCallback({"result": {"a": 1}})') == {"result": {"a": 1}} and cd.jsonp("not jsonp") == {}
+
+
+def test_the_rows_asked_for_are_chosen_however_the_ids_are_separated_and_a_wrong_id_is_said(web):
+    rows = [{"id": "08"}, {"id": "faq-a"}, {"id": "faq-b"}]
+    assert cd.choose(rows, "08,faq-a")[0] == rows[:2] and cd.choose(rows, "08 faq-a  faq-b")[0] == rows
+    assert cd.choose(rows, "")[0] == rows and cd.choose(rows, "8,faq-a") == ([rows[1]], ["8"])  # "08" read as the number 8 is told, not lost
+
+
+def test_a_long_link_text_does_not_make_a_followed_document_look_bad(web, tmp_path):
+    long_name = "บำเหน็จบำนาญ " + "ข้อความยาว " * 40
+    hub = row(web, "/hub_long.html", kind="hub", follow="บำเหน็จ", max="1")
+    done, _ = run([hub], tmp_path)
+    followed = done["hub_long-01"]
+    assert "ชื่อเอกสารยาวเกิน" not in followed["ข้อสังเกต"] and len(long_name) > 200
 
 
 def test_the_manifest_and_the_report_say_what_to_open_by_hand(web, tmp_path):

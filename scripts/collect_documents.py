@@ -1,6 +1,14 @@
 """Collect legal documents from official web pages, check them, and write a manifest for people to review.
 
   collect_documents.py fetch  [--sources FILE] [--only 01a,07a] [--out DIR] [--trusted go.th,gpf.or.th]
+
+Three kinds of source (column `kind`):
+  pdf / html   one document.
+  hub          a page that links to many documents (an index of regulations): every PDF link is listed in
+               <id>-links.csv; only those whose text matches the row's `follow` pattern are downloaded, at most
+               `max` (default 20). Without `follow` nothing is downloaded: the list is for a person to choose from.
+  faq          a Comptroller General's Department FAQ page (P_FAQs_*.html): every question and its answer, read
+               from the site's own detail service, into <id>.csv and <id>.txt (question / answer blocks).
   collect_documents.py ingest DIR [--sources FILE]     files saved by hand from a browser: same checks, same manifest
 
 Sources are listed in docs/knowledge/document_sources.csv (id, title, url, kind, faq, source_kind, allow, note).
@@ -21,6 +29,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import json
 import html
 import re
 import subprocess
@@ -44,6 +53,10 @@ OUTPUT = ROOT / "data" / "downloads" / "collect"
 TRUSTED = ("go.th", "gpf.or.th")
 AGENT = "P6RI-document-collector/1.0 (research for a retirement-welfare FAQ)"
 MAX_BYTES = 15_000_000
+HUB_MAX = 20
+FAQ_PAGES_MAX = 30
+FAQ_PER_PAGE = 100
+DETAIL = "/cs/internet/internet/services/getNewsDetail.html"
 SPLIT_AM = 3  # this many split "sara am" (nikhahit + aa) means the PDF's font was copied badly, and other letters are likely wrong too
 THAI_MIN = 300  # a Thai legal text has at least this many Thai letters, and
 THAI_SHARE = 0.3  # at least this share of its characters
@@ -65,6 +78,7 @@ LABELS = {
     "ROBOTS": "เว็บไม่อนุญาตตาม robots.txt",
     "TOO_LARGE": "ไฟล์ใหญ่เกิน 15 MB",
     "BAD_TYPE": "ไม่ใช่ไฟล์ที่ควรเป็น (อาจเป็นหน้าเข้าสู่ระบบหรือหน้าแจ้งข้อผิดพลาด)",
+    "EMPTY": "ไม่พบรายการในหน้านี้",
 }
 RETRY_CODES = (500, 502, 503, 504)
 BLOCK_CODES = (401, 403, 429)
@@ -149,7 +163,7 @@ def fetch(url: str, suffixes=TRUSTED, delay: float = DELAY, proxies: dict | None
 
 
 class _Text(HTMLParser):
-    SKIP = {"script", "style", "noscript", "nav", "footer", "header", "svg", "form", "aside"}
+    SKIP = {"script", "style", "noscript", "nav", "footer", "header", "svg", "aside"}
 
     def __init__(self) -> None:
         super().__init__()
@@ -174,7 +188,7 @@ class _Text(HTMLParser):
 
     def handle_data(self, data):
         if not self.skip:
-            self._add(data)
+            self._add(re.sub(r"\s+", " ", data))  # as a browser reads it: only a block tag starts a new line
 
     def _add(self, piece: str) -> None:
         self.out.append(piece)
@@ -184,12 +198,7 @@ class _Text(HTMLParser):
 
 def html_text(data: bytes, content_type: str = "") -> str:
     """The readable text of a web page: its main/article part if it has one, else everything but menus."""
-    charset = re.search(r"charset=([\w-]+)", content_type, re.I) or re.search(rb"charset=[\"']?([\w-]+)", data[:3000], re.I)
-    name = (charset.group(1).decode() if charset and isinstance(charset.group(1), bytes) else charset.group(1)) if charset else "utf-8"
-    try:
-        page = data.decode(name)
-    except (LookupError, UnicodeDecodeError):
-        page = data.decode("cp874", "replace")
+    page = decode(data, content_type)
     parser = _Text()
     parser.feed(page)
     text = html.unescape("".join(parser.main if len("".join(parser.main).strip()) > 200 else parser.out))
@@ -251,6 +260,13 @@ def examine(row: dict, data: bytes, content_type: str, out: Path) -> dict:
     return result | {"note": note}
 
 
+def choose(rows: list[dict], only: str) -> tuple[list[dict], list[str]]:
+    """The rows named by --only (commas or spaces between ids; none named = all), and the ids that are not in the register."""
+    wanted = [w for w in re.split(r"[,\s]+", only) if w]
+    known = {r["id"] for r in rows}
+    return [r for r in rows if not wanted or r["id"] in wanted], [w for w in wanted if w not in known]
+
+
 def read_sources(path: Path) -> list[dict]:
     with open(path, encoding="utf-8-sig", newline="") as handle:
         return [r for r in csv.DictReader(handle) if r.get("id")]
@@ -295,6 +311,161 @@ def write_report(out: Path, rows: list[dict], title: str) -> None:
     (out / "REPORT.md").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
+def decode(data: bytes, content_type: str = "") -> str:
+    charset = re.search(r"charset=([\w-]+)", content_type, re.I) or re.search(rb"charset=[\"']?([\w-]+)", data[:3000], re.I)
+    name = (charset.group(1).decode() if isinstance(charset.group(1), bytes) else charset.group(1)) if charset else "utf-8"
+    try:
+        return data.decode(name)
+    except (LookupError, UnicodeDecodeError):
+        return data.decode("cp874", "replace")
+
+
+class _Links(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.found: list[tuple[str, str]] = []
+        self._href: str | None = None
+        self._text: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a" and dict(attrs).get("href"):
+            self._href, self._text = dict(attrs)["href"], []
+
+    def handle_data(self, data):
+        if self._href is not None:
+            self._text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self._href is not None:
+            self.found.append((self._href, " ".join("".join(self._text).split())))
+            self._href = None
+
+
+def hub_links(page: str, base: str) -> list[dict]:
+    """The document links of a page (PDF, Word, Excel), each once, with the text that names it."""
+    parser = _Links()
+    parser.feed(page)
+    seen, found = set(), []
+    for href, text in parser.found:
+        if href.startswith(("javascript:", "#", "mailto:")):
+            continue
+        url = urllib.parse.urljoin(base, html.unescape(href))
+        kind = re.search(r"\.(pdf|docx?|xlsx?|pptx?|zip)(\?|$)", url, re.I)
+        if not kind or url in seen:
+            continue
+        seen.add(url)
+        found.append({"text": text, "url": url, "type": kind.group(1).lower()})
+    return found
+
+
+def collect_hub(row: dict, host: str, out: Path, suffixes, delay: float, proxies, approved: str) -> list[dict]:
+    got = fetch(clean_url(row["url"]), suffixes, delay, proxies, approved_host=approved)
+    if got["status"] != "OK":
+        return [line(row, host, {"status": got["status"], "note": got["reason"]}, got["final"])]
+    links = hub_links(decode(got["data"], got["type"]), got["final"])
+    pattern = re.compile(row["follow"]) if row.get("follow") else None
+    wanted = [link for link in links if link["type"] == "pdf" and pattern and pattern.search(link["text"])]
+    limit = int(row.get("max") or HUB_MAX)
+    with open(out / f"{row['id']}-links.csv", "w", encoding="utf-8-sig", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["ข้อความของลิงก์", "URL", "ชนิด", "ตรงเงื่อนไข", "โหลด"])
+        taken = {link["url"] for link in wanted[:limit]}
+        writer.writerows([[l["text"], l["url"], l["type"], "ใช่" if l in wanted else "", "ใช่" if l["url"] in taken else ""] for l in links])
+    note = f"พบลิงก์เอกสาร {len(links)} ลิงก์ (PDF {sum(l['type'] == 'pdf' for l in links)}) ตรงเงื่อนไข {len(wanted)} โหลด {min(len(wanted), limit)}; รายการเต็มใน {row['id']}-links.csv"
+    done = [line(row, host, {"status": "OK" if links else "EMPTY", "note": note, "file": f"{row['id']}-links.csv", "type": "hub"}, got["final"])]
+    for number, link in enumerate(wanted[:limit], 1):
+        sub = {"id": f"{row['id']}-{number:02d}", "title": link["text"][:rules.MAX_TITLE], "url": link["url"], "kind": "pdf", "faq": row.get("faq", ""),
+               "source_kind": "linked", "allow": "yes", "note": f"ลิงก์จากหน้า {row['id']}"}
+        link_host = urllib.parse.urlsplit(link["url"]).hostname or ""
+        if not trusted(link_host, suffixes):
+            done.append(line(sub, link_host, {"status": "REFUSED_HOST", "note": f"{link_host} ไม่อยู่ในรายการเว็บที่ไว้ใจ"}))
+            continue
+        time.sleep(delay)
+        item = fetch(clean_url(link["url"]), suffixes, delay, proxies)
+        if item["status"] != "OK":
+            done.append(line(sub, link_host, {"status": item["status"], "note": item["reason"]}, item["final"]))
+            continue
+        done.append(line(sub, link_host, examine(sub, item["data"], item["type"], out) | {"size": len(item["data"])}, item["final"]))
+    return done
+
+
+def _plain(fragment: str) -> str:
+    parser = _Text()
+    parser.feed(fragment)
+    text = html.unescape("".join(parser.out)).replace("\u00a0", " ")
+    return "\n".join(l for l in (_SPACE.sub(" ", x).strip() for x in text.splitlines()) if l)
+
+
+def faq_ids(page: str) -> list[tuple[str, str]]:
+    """(type, id) of each question on a list page, in order."""
+    return list(dict.fromkeys(re.findall(r"popupAjaxDialog\('(\w+)','(\d+)'\)", page)))
+
+
+def jsonp(text: str) -> dict:
+    found = re.search(r"\w+\(\s*(\{.*\})\s*\)\s*;?\s*$", text, re.S)
+    return json.loads(found.group(1)) if found else {}
+
+
+def with_query(url: str, **changes) -> str:
+    parts = urllib.parse.urlsplit(url)
+    query = dict(urllib.parse.parse_qsl(parts.query, keep_blank_values=True))
+    query.update({k: str(v) for k, v in changes.items()})
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, urllib.parse.urlencode(query), ""))
+
+
+def collect_faq(row: dict, host: str, out: Path, suffixes, delay: float, proxies, approved: str) -> list[dict]:
+    """Every question of a FAQ list page and its answer, read through the site's own detail service."""
+    base = clean_url(row["url"])
+    parts = urllib.parse.urlsplit(base)
+    ids: list[tuple[str, str]] = []
+    pages, number = 1, 1
+    while number <= min(pages, FAQ_PAGES_MAX):
+        if number > 1:
+            time.sleep(delay)
+        got = fetch(with_query(base, page=number, perpage=FAQ_PER_PAGE), suffixes, delay, proxies, approved_host=approved)
+        if got["status"] != "OK":
+            if not ids:
+                return [line(row, host, {"status": got["status"], "note": got["reason"]}, got["final"])]
+            break
+        page = decode(got["data"], got["type"])
+        pages = max([pages, *(int(n) for n in re.findall(r"changePage\((\d+)\)", page))])
+        ids += [i for i in faq_ids(page) if i not in ids]
+        number += 1
+    if not ids:
+        return [line(row, host, {"status": "EMPTY", "note": "ไม่พบรายการคำถามในหน้านี้ (โครงหน้าอาจเปลี่ยน)"}, base)]
+    limit = int(row.get("max") or 1000)
+    records, failed = [], 0
+    for kind, item in ids[:limit]:
+        time.sleep(delay)
+        url = f"{parts.scheme}://{parts.netloc}{DETAIL}?" + urllib.parse.urlencode({"t": 1, "news_id": item, "asset_type": kind, "callback": "cgdCallback"})
+        detail = fetch(url, suffixes, delay, proxies, approved_host=approved)
+        try:
+            result = jsonp(decode(detail["data"] or b"", detail["type"])).get("result") if detail["status"] == "OK" else None
+        except ValueError:
+            result = None
+        if not result:
+            failed += 1
+            continue
+        records.append({"ลำดับ": len(records) + 1, "รหัสในเว็บ": item, "คำถาม": _plain(result.get("Headline", "")),
+                        "คำตอบ": _plain(result.get("detail", "")), "วันที่ประกาศ": result.get("postDate", ""),
+                        "ผู้เข้าชม": result.get("pageView", ""), "ไฟล์แนบ": json.dumps(result.get("attach") or [], ensure_ascii=False),
+                        "ลิงก์รายละเอียด": url, "ลิงก์รายการ": base, "วันที่เก็บ": datetime.now().strftime("%Y-%m-%d")})
+    name = row["id"]
+    if records:
+        with open(out / f"{name}.csv", "w", encoding="utf-8-sig", newline="") as handle:
+            writer = csv.DictWriter(handle, list(records[0]))
+            writer.writeheader()
+            writer.writerows(records)
+        (out / f"{name}.txt").write_text("\n\n".join(
+            f"คำถาม: {r['คำถาม']}\nคำตอบ: {r['คำตอบ']}\n(ที่มา {r['ลิงก์รายการ']} รหัส {r['รหัสในเว็บ']} ประกาศ {r['วันที่ประกาศ']})" for r in records) + "\n",
+            encoding="utf-8", newline="\n")
+    empty = sum(1 for r in records if not r["คำตอบ"])
+    note = f"{len(records)} คำถาม จาก {len(ids)} รายการ ({pages} หน้า)" + (f"; อ่านรายละเอียดไม่ได้ {failed}" if failed else "") + (f"; ไม่มีคำตอบ {empty}" if empty else "")
+    status = "OK" if records and not failed else "TEXT_PROBLEM" if records else "UNREACHABLE"
+    return [line(row, host, {"status": status, "note": note, "file": f"{name}.csv" if records else "", "type": "faq",
+                             "size": sum(len(r["คำตอบ"]) for r in records)}, base)]
+
+
 def collect(rows: list[dict], out: Path, suffixes=TRUSTED, delay: float = DELAY, proxies: dict | None = None) -> list[dict]:
     done = []
     for number, row in enumerate(rows):
@@ -309,6 +480,10 @@ def collect(rows: list[dict], out: Path, suffixes=TRUSTED, delay: float = DELAY,
             continue
         if number:
             time.sleep(delay)
+        if row.get("kind") in ("hub", "faq"):
+            handler = collect_hub if row["kind"] == "hub" else collect_faq
+            done += handler(row, host, out, suffixes, delay, proxies, host if approved == "approved" else "")
+            continue
         got = fetch(url, suffixes, delay, proxies, approved_host=host if approved == "approved" else "")
         if got["status"] != "OK":
             done.append(line(row, host, {"status": got["status"], "note": got["reason"]}, got["final"]))
@@ -346,8 +521,9 @@ def main(argv: list[str]) -> int:
     rows = read_sources(args.sources)
     out = new_folder(args.out)
     if args.command == "fetch":
-        wanted = {w.strip() for w in args.only.split(",") if w.strip()}
-        rows = [r for r in rows if not wanted or r["id"] in wanted]
+        rows, missing = choose(rows, args.only)
+        if missing:
+            print("ไม่พบ id ในทะเบียน: " + ", ".join(missing) + " (ใส่ --only ในเครื่องหมายคำพูด เช่น --only \"08,faq-pension\")")
         done = collect(rows, out, tuple(s.strip() for s in args.trusted.split(",") if s.strip()))
         title = "เก็บเอกสารจากเว็บทางการ"
     else:

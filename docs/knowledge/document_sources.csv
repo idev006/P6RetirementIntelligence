@@ -1,27 +1,32 @@
-id,item,title,url,kind,faq,source_kind,allow,note
-01-orig,01,พ.ร.ฎ.เงินช่วยค่าครองชีพผู้รับเบี้ยหวัดบำนาญ (ฉบับที่ 16) พ.ศ. 2562,https://www.ratchakitcha.soc.go.th/DATA/PDF/2562/A/072/T_0043.PDF,pdf,C05-002,original,yes,ราชกิจจานุเบกษา; รอบก่อนเว็บตอบ 403 ให้ลองจากเครื่องนี้
-01a,01,ช.ค.บ. พ.ร.ฎ. ฉบับที่ 16 (สำเนาบนเว็บหน่วยงานอื่น),https://www.dop.go.th/download/news/hr/th1715657679-458_1.pdf,pdf,C05-002,mirror,yes,สำเนาที่หน่วยงานอื่นเผยแพร่ ไม่ใช่ต้นฉบับ
-01b,01,ช.ค.บ. พ.ร.ฎ. ฉบับที่ 17 พ.ศ. 2567 (สำเนา),https://www.dop.go.th/download/news/hr/th1715657680-458_2.pdf,pdf,C05-002,mirror,yes,ต้องตรวจว่ามีฉบับหลังจากนั้นหรือไม่
-01c,01,หนังสือเวียน ว 260 เรื่อง ช.ค.บ. (สำเนา),https://www.dop.go.th/download/news/hr/th1715657679-458_0.pdf,pdf,C05-002,mirror,yes,
-02,02,กรมบัญชีกลาง คำถามที่พบบ่อย: บำเหน็จบำนาญ,https://www.cgd.go.th/cs/internet/internet/P_FAQs_pension.html?page=1&page_locale=th_TH&perpage=100,html,"C18-012,C18-003,C16-014",original,yes,หน้ารวมหัวข้อ ต้องเปิดคำตอบรายข้อด้วยตนเอง
-03a,03,คู่มือ e-Filing ผู้รับบำนาญ,https://www.onab.go.th/th/content/category/detail/id/770/iid/17808,html,"C18-012,C18-003",mirror,yes,หน้าเว็บของหน่วยงานอื่น
-03b,03,หนังสือ ว 706 (16 ต.ค. 2568) การเข้า e-Filing และ Digital Pension ผ่าน ThaID,https://www.dop.go.th/th/news_hr/5/581,html,"C18-012,C18-003",mirror,yes,
-04,04,พ.ร.บ.ตำรวจแห่งชาติ พ.ศ. 2565 (ฉบับราชกิจจานุเบกษาบนเว็บตำรวจ),https://jaray2.police.go.th/uploads/news/files/2026/08/dd3bcdd1-b43a-428e-a853-ba01ab6476c3.pdf,pdf,"C12-002,C12-013,C01-031,C14-021",mirror,yes,ควรเทียบกับฉบับในราชกิจจานุเบกษาโดยตรง
-04b,04,หน้าต้นทางของ พ.ร.บ.ตำรวจแห่งชาติ,https://jis.police.go.th/news/2569-1,html,"C12-002,C12-013",mirror,yes,
-05,05,คลังกฎ ก.ตร. (หาเรื่องรับราชการต่อ),https://prid.opc.police.go.th/กฎ-ก-ตร,html,C01-031,original,yes,หน้ารวม ต้องเลือกฉบับที่เกี่ยวข้องเอง
-06a,06,คู่มือเกษียณ กองสวัสดิการตำรวจ,https://sar.tpad.police.go.th/downloads/dynamic/dynamic-9410266.pdf,pdf,C14-021,original,yes,
-06b,06,แนวทางบัตรเจ้าหน้าที่รัฐ (กรมโรงงานอุตสาหกรรม),https://www.diw.go.th/hrmc/wp-content/uploads/2026/11/a19112569-196.pdf,pdf,C14-021,mirror,yes,เป็นแนวทางของหน่วยงานอื่น ใช้ตรวจเทียบเท่านั้น
-07a,07,หนังสือเวียน กค 0411.1/ว 233 (21 พ.ค. 2562) สำเนากรมหม่อนไหม,https://qsds.go.th/newaudit/wp-content/uploads/sites/70/2019/09/kk0411.1.233.21.05.62.pdf,pdf,"C03-006,C03-007",mirror,yes,ต้องตรวจว่ามีข้อ 10 และ 16 ครบ
-07b,07,หนังสือเวียน บำเหน็จดำรงชีพ 70 ปี สำเนามหาวิทยาลัย,https://personal.sru.ac.th/wp-content/uploads/sites/2/2019/06/CGD-PrincipleFor70yearsoldPensioner25620610.pdf,pdf,"C03-006,C03-007",mirror,no,ไม่ใช่เว็บ .go.th เปลี่ยน allow เป็น yes เองถ้ายอมรับสำเนานี้
-08,08,หน้ารวมเอกสารราชการ (หา พ.ร.บ.บำเหน็จบำนาญ 2494),https://www.onec.go.th/th.php/page/view/Information/4779,html,C01-027,mirror,yes,หน้ารวม ไม่ใช่ตัวบท ต้องหาฉบับรวมจาก krisdika.go.th
-09a,09,ประมวลรัษฎากร มาตรา 38-64,https://www.rd.go.th/5937.html,html,"C15-013,C15-014",original,yes,
-09b,09,กฎกระทรวงฉบับที่ 126,https://www.rd.go.th/2502.html,html,"C15-013,C15-014",original,yes,
-10,10,กรมสรรพากร คำอธิบายสิทธิภาษีอายุ 65 ปีขึ้นไป,https://www.rd.go.th/61549.html,html,"C15-013,C15-014",original,yes,
-11a,11,กฎกระทรวงสำหรับผู้รับบำนาญตามกฎหมาย กบข. (บำเหน็จค้ำประกัน),https://infocenter.oic.go.th/upload/cms/1743490257_5535.pdf,pdf,"C09-011,C09-015",mirror,yes,
-11b,11,กฎหมายแก้ไขเรื่องสิทธิในบำเหน็จตกทอด,https://ratchakitcha.soc.go.th/documents/1830281.pdf,pdf,"C09-011,C09-015",original,yes,
-11c,11,ขั้นตอนการใช้สิทธิค้ำประกัน (กรมสรรพากร),https://www.rd.go.th/fileadmin/download/09f.pdf,pdf,"C09-011,C09-015",mirror,yes,
-12,12,ประกาศเงินกู้สามัญ สหกรณ์ออมทรัพย์ตำรวจแห่งชาติ,https://www.sctp-police.org/Sahakorn/2026/06/18/ประกาศเงินกู้สามัญ-กรณี/,html,"C09-011,C09-015",original,no,ไม่ใช่เว็บ .go.th และต้องเป็นสหกรณ์ที่สมาชิก ภ.6 สังกัดจริง ตรวจแล้วจึงเปลี่ยน allow เป็น yes
-13,13,กรมบัญชีกลาง ข่าวแจก (เตือนภัยผู้รับบำนาญ),https://www.cgd.go.th/cs/internet/internet/ข่าวแจกกรมบัญชีกลาง.html?adv_search=&date_end=&date_start=&keyword=&page=1&page_locale=th_TH&perpage=50,html,"C20-009,C20-010,C20-011,C20-015",original,yes,หน้ารายการข่าว ต้องเปิดข่าวเตือนภัยรายฉบับ
-14a,14,กบข. คู่มือเกษียณสบาย สไตล์วัยเก๋า (2019),https://www.gpf.or.th/thai2019/assets/pdf/GPFRetirement2019_WebPDF_new.pdf,pdf,C19-011,original,yes,คู่มือปี 2019 ต้องเทียบกับปัจจุบัน
-14b,14,กบข. ศูนย์ให้คำปรึกษาทางการเงิน,https://www.gpf.or.th/thai2019/2Member/main.php?menu=infomoney&page=28-2,html,C19-011,original,yes,
-14c,14,กบข. วารสาร,https://www.gpf.or.th/thai2019/2Member/main.php?lang=th&menu=wasangpf&page=38,html,C19-011,original,yes,
+id,item,title,url,kind,faq,source_kind,allow,note,follow,max
+01-orig,01,พ.ร.ฎ.เงินช่วยค่าครองชีพผู้รับเบี้ยหวัดบำนาญ (ฉบับที่ 16) พ.ศ. 2562,https://www.ratchakitcha.soc.go.th/DATA/PDF/2562/A/072/T_0043.PDF,pdf,C05-002,original,yes,ราชกิจจานุเบกษา; รอบก่อนเว็บตอบ 403 ให้ลองจากเครื่องนี้,,
+01a,01,ช.ค.บ. พ.ร.ฎ. ฉบับที่ 16 (สำเนาบนเว็บหน่วยงานอื่น),https://www.dop.go.th/download/news/hr/th1715657679-458_1.pdf,pdf,C05-002,mirror,yes,สำเนาที่หน่วยงานอื่นเผยแพร่ ไม่ใช่ต้นฉบับ,,
+01b,01,ช.ค.บ. พ.ร.ฎ. ฉบับที่ 17 พ.ศ. 2567 (สำเนา),https://www.dop.go.th/download/news/hr/th1715657680-458_2.pdf,pdf,C05-002,mirror,yes,ต้องตรวจว่ามีฉบับหลังจากนั้นหรือไม่,,
+01c,01,หนังสือเวียน ว 260 เรื่อง ช.ค.บ. (สำเนา),https://www.dop.go.th/download/news/hr/th1715657679-458_0.pdf,pdf,C05-002,mirror,yes,,,
+03a,03,คู่มือ e-Filing ผู้รับบำนาญ,https://www.onab.go.th/th/content/category/detail/id/770/iid/17808,html,"C18-012,C18-003",mirror,yes,หน้าเว็บของหน่วยงานอื่น,,
+03b,03,หนังสือ ว 706 (16 ต.ค. 2568) การเข้า e-Filing และ Digital Pension ผ่าน ThaID,https://www.dop.go.th/th/news_hr/5/581,html,"C18-012,C18-003",mirror,yes,,,
+04,04,พ.ร.บ.ตำรวจแห่งชาติ พ.ศ. 2565 (ฉบับราชกิจจานุเบกษาบนเว็บตำรวจ),https://jaray2.police.go.th/uploads/news/files/2026/08/dd3bcdd1-b43a-428e-a853-ba01ab6476c3.pdf,pdf,"C12-002,C12-013,C01-031,C14-021",mirror,yes,ควรเทียบกับฉบับในราชกิจจานุเบกษาโดยตรง,,
+04b,04,หน้าต้นทางของ พ.ร.บ.ตำรวจแห่งชาติ,https://jis.police.go.th/news/2569-1,html,"C12-002,C12-013",mirror,yes,,,
+05,05,คลังกฎ ก.ตร. (หาเรื่องรับราชการต่อ),https://prid.opc.police.go.th/กฎ-ก-ตร,html,C01-031,original,yes,หน้ารวม ต้องเลือกฉบับที่เกี่ยวข้องเอง,,
+06a,06,คู่มือเกษียณ กองสวัสดิการตำรวจ,https://sar.tpad.police.go.th/downloads/dynamic/dynamic-9410266.pdf,pdf,C14-021,original,yes,,,
+06b,06,แนวทางบัตรเจ้าหน้าที่รัฐ (กรมโรงงานอุตสาหกรรม),https://www.diw.go.th/hrmc/wp-content/uploads/2026/11/a19112569-196.pdf,pdf,C14-021,mirror,yes,เป็นแนวทางของหน่วยงานอื่น ใช้ตรวจเทียบเท่านั้น,,
+07a,07,หนังสือเวียน กค 0411.1/ว 233 (21 พ.ค. 2562) สำเนากรมหม่อนไหม,https://qsds.go.th/newaudit/wp-content/uploads/sites/70/2019/09/kk0411.1.233.21.05.62.pdf,pdf,"C03-006,C03-007",mirror,yes,ต้องตรวจว่ามีข้อ 10 และ 16 ครบ,,
+07b,07,หนังสือเวียน บำเหน็จดำรงชีพ 70 ปี สำเนามหาวิทยาลัย,https://personal.sru.ac.th/wp-content/uploads/sites/2/2019/06/CGD-PrincipleFor70yearsoldPensioner25620610.pdf,pdf,"C03-006,C03-007",mirror,no,ไม่ใช่เว็บ .go.th เปลี่ยน allow เป็น yes เองถ้ายอมรับสำเนานี้,,
+08,08,หน้ารวมเอกสารราชการ สำนักงบประมาณ (ลิงก์ไปเอกสารจำนวนมาก),https://www.onec.go.th/th.php/page/view/Information/4779,hub,C01-027,mirror,yes,สารบัญมี PDF ราว 480 ไฟล์ส่วนใหญ่เรื่องงบประมาณ จึงโหลดเฉพาะที่ข้อความลิงก์ตรงคำสำคัญ ดูรายการเต็มใน 08-links.csv,บำเหน็จ|บำนาญ|เบี้ยหวัด|ค่าครองชีพ|ช\.ค\.บ|กบข|ค้ำประกัน|ตกทอด|ดำรงชีพ|สวัสดิการ|ค่ารักษาพยาบาล|การศึกษาบุตร,15
+09a,09,ประมวลรัษฎากร มาตรา 38-64,https://www.rd.go.th/5937.html,html,"C15-013,C15-014",original,yes,,,
+09b,09,กฎกระทรวงฉบับที่ 126,https://www.rd.go.th/2502.html,html,"C15-013,C15-014",original,yes,,,
+10,10,กรมสรรพากร คำอธิบายสิทธิภาษีอายุ 65 ปีขึ้นไป,https://www.rd.go.th/61549.html,html,"C15-013,C15-014",original,yes,,,
+11a,11,กฎกระทรวงสำหรับผู้รับบำนาญตามกฎหมาย กบข. (บำเหน็จค้ำประกัน),https://infocenter.oic.go.th/upload/cms/1743490257_5535.pdf,pdf,"C09-011,C09-015",mirror,yes,,,
+11b,11,กฎหมายแก้ไขเรื่องสิทธิในบำเหน็จตกทอด,https://ratchakitcha.soc.go.th/documents/1830281.pdf,pdf,"C09-011,C09-015",original,yes,,,
+11c,11,ขั้นตอนการใช้สิทธิค้ำประกัน (กรมสรรพากร),https://www.rd.go.th/fileadmin/download/09f.pdf,pdf,"C09-011,C09-015",mirror,yes,,,
+12,12,ประกาศเงินกู้สามัญ สหกรณ์ออมทรัพย์ตำรวจแห่งชาติ,https://www.sctp-police.org/Sahakorn/2026/06/18/ประกาศเงินกู้สามัญ-กรณี/,html,"C09-011,C09-015",original,no,ไม่ใช่เว็บ .go.th และต้องเป็นสหกรณ์ที่สมาชิก ภ.6 สังกัดจริง ตรวจแล้วจึงเปลี่ยน allow เป็น yes,,
+13,13,กรมบัญชีกลาง ข่าวแจก (เตือนภัยผู้รับบำนาญ),https://www.cgd.go.th/cs/internet/internet/ข่าวแจกกรมบัญชีกลาง.html?adv_search=&date_end=&date_start=&keyword=&page=1&page_locale=th_TH&perpage=50,html,"C20-009,C20-010,C20-011,C20-015",original,yes,หน้ารายการข่าว ต้องเปิดข่าวเตือนภัยรายฉบับ,,
+14a,14,กบข. คู่มือเกษียณสบาย สไตล์วัยเก๋า (2019),https://www.gpf.or.th/thai2019/assets/pdf/GPFRetirement2019_WebPDF_new.pdf,pdf,C19-011,original,yes,คู่มือปี 2019 ต้องเทียบกับปัจจุบัน,,
+14b,14,กบข. ศูนย์ให้คำปรึกษาทางการเงิน,https://www.gpf.or.th/thai2019/2Member/main.php?menu=infomoney&page=28-2,html,C19-011,original,yes,,,
+14c,14,กบข. วารสาร,https://www.gpf.or.th/thai2019/2Member/main.php?lang=th&menu=wasangpf&page=38,html,C19-011,original,yes,,,
+faq-pension,02,FAQs บำเหน็จบำนาญ (กรมบัญชีกลาง),https://www.cgd.go.th/cs/internet/internet/P_FAQs_pension.html?page_locale=th_TH,faq,"C01-C04,C09,C12,C18",original,yes,ถามตอบจากเว็บกรมบัญชีกลาง อ่านคำตอบรายข้อผ่านบริการข้อมูลของเว็บเอง,,
+faq-welfare,02,FAQs สวัสดิการรักษาพยาบาล (กรมบัญชีกลาง),https://www.cgd.go.th/cs/internet/internet/P_FAQs_welfare.html?page_locale=th_TH,faq,C06,original,yes,ถามตอบจากเว็บกรมบัญชีกลาง อ่านคำตอบรายข้อผ่านบริการข้อมูลของเว็บเอง,,
+faq-tuition,02,FAQs เงินช่วยการศึกษาบุตร (กรมบัญชีกลาง),https://www.cgd.go.th/cs/internet/internet/P_FAQs_tuition.html?page_locale=th_TH,faq,C07,original,yes,ถามตอบจากเว็บกรมบัญชีกลาง อ่านคำตอบรายข้อผ่านบริการข้อมูลของเว็บเอง,,
+faq-rental,02,FAQs ค่าเช่าบ้าน (กรมบัญชีกลาง),https://www.cgd.go.th/cs/internet/internet/P_FAQs_Rental.html?page_locale=th_TH,faq,,original,yes,ส่วนใหญ่เรื่องข้าราชการประจำ ตรวจความเกี่ยวข้องกับผู้เกษียณ,,
+faq-egp,02,FAQs การจัดซื้อจัดจ้าง e-GP (กรมบัญชีกลาง),https://www.cgd.go.th/cs/internet/internet/P_FAQs_eGP.html?page_locale=th_TH,faq,,original,yes,เรื่องจัดซื้อจัดจ้าง ไม่เกี่ยวกับสวัสดิการผู้เกษียณ เก็บไว้ตามที่ขอ,,
+faq-general,02,FAQs อื่นๆ (กรมบัญชีกลาง),https://www.cgd.go.th/cs/internet/internet/P_FAQs_general.html?page_locale=th_TH,faq,,original,yes,ถามตอบจากเว็บกรมบัญชีกลาง อ่านคำตอบรายข้อผ่านบริการข้อมูลของเว็บเอง,,
