@@ -101,6 +101,8 @@ class StudioApi:
             return self._json(self._call("studio.get", role, id=query.get("id", "")))
         if path == "/api/documents":
             return self._json(self._call("studio.documents", role))
+        if path == "/api/queue":
+            return self._json(self._call("studio.queue", role, page=query.get("page", ""), size=query.get("size", "")))
         if path == "/api/unmet":
             return self._json(self._call("studio.unmet", role, days=query.get("days", ""), kind=query.get("kind", "")))
         if path == "/api/users":
@@ -148,7 +150,10 @@ class StudioApi:
         if action == "documents/add":
             return self._json(self._call("studio.document_add", role, by=name, title=str(body.get("title", "")),
                                          issuer=str(body.get("issuer", "")), text=str(body.get("text", ""))))
-        if action in ACTIONS:
+        if action == "resolve":
+            return self._json(self._call("studio.resolve", role, by=name, finding=str(body.get("finding", "")),
+                                         resolution=str(body.get("resolution", ""))))
+        if action in ACTIONS or action == "open_evidence":
             return self._json(self._call(f"studio.{action}", role, id=str(body.get("id", "")),
                                          version=str(body.get("version", "")), by=name))
         return self._refuse("ไม่พบ", 404)

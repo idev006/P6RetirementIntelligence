@@ -5,6 +5,7 @@ import AccountView from './views/AccountView.vue'
 import DocumentsView from './views/DocumentsView.vue'
 import EditView from './views/EditView.vue'
 import ListView from './views/ListView.vue'
+import QueueView from './views/QueueView.vue'
 import LoginView from './views/LoginView.vue'
 import UnmetView from './views/UnmetView.vue'
 import UsersView from './views/UsersView.vue'
@@ -17,6 +18,7 @@ export function createAppRouter(pinia) {
       { path: '/new', name: 'new', component: EditView },
       { path: '/faq/:id', name: 'edit', component: EditView, props: true },
       { path: '/documents', name: 'documents', component: DocumentsView, meta: { wide: true } },
+      { path: '/queue', name: 'queue', component: QueueView, meta: { wide: true } },
       { path: '/unmet', name: 'unmet', component: UnmetView },
       { path: '/users', name: 'users', component: UsersView, meta: { needs: 'users', wide: true } },
       { path: '/password', name: 'password', component: AccountView },

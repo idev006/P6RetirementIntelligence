@@ -18,6 +18,8 @@
     "return": "reviewer",
     "remove": "reviewer",
     "restore": "reviewer",
+    "open_evidence": "reviewer",
+    "resolve": "reviewer",
     "publish": "head",
     "certify": "head",
     "users": "head"

@@ -85,7 +85,9 @@ def test_what_passes_becomes_an_ai_draft_that_needs_a_person_before_approval(wor
     shown = gateway.execute("studio.get", {"id": "Q-1"}, role="writer")["data"]["item"]
     assert shown["ai_draft"] and shown["machine"]
     blocked = gateway.execute("studio.approve", {"id": "Q-1", "version": "1", "by": "ข"}, role="head")
-    assert blocked["kind"] == "error" and "บันทึก" in blocked["text"]
+    assert blocked["kind"] == "error" and blocked["code"] == "evidence_not_opened"  # D-19: a person opens the evidence first
+    gateway.execute("studio.open_evidence", {"id": "Q-1", "version": "1", "by": "ข"}, role="head")
+    assert gateway.execute("studio.approve", {"id": "Q-1", "version": "1", "by": "ข"}, role="head")["code"] == "ok"
     fields = {"id": "Q-1", "version": "1", "question": "ต้องรับราชการกี่ปีจึงได้บำนาญ", "answer": GOOD["answer"],
               "by": "ก", "evidence": json.dumps([{"document": "พ.ร.บ.สมมติ", "locator": "มาตรา 5",
                                                    "quote": GOOD["passages"][0]["quote"]}])}

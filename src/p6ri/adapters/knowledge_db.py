@@ -19,7 +19,7 @@ from p6ri.domain.faq import (PREVIEW_STATUS, Condition, Evidence, FaqVersion, Se
                              content_hash)
 from p6ri.domain.publication import Authorship, publication_problems, stage
 
-SCHEMA_REVISION = "0006"
+SCHEMA_REVISION = "0007"
 BACKUPS_KEPT = 30
 
 
@@ -214,6 +214,76 @@ class KnowledgeBase:
                       "VALUES(?,?,?,?,?)", (row, reviewer, decision, comment, _now()))
             self._audit(c, reviewer, decision, "faq", f"{faq_id} v{version}")
             faq_status.refresh(c, [faq_id])
+
+    # ----- the AI reviewer's findings and who looked at the evidence (D-19) -----
+
+    def add_findings(self, faq_id: str, version: int, findings: list[dict], source: str = "faq-reviewer") -> int:
+        """Keep what the AI reviewer found in one version. The same observation is not kept twice."""
+        added = 0
+        with self._db.transaction() as c:
+            self._row(c, faq_id, version)
+            known = {r[0] for r in c.execute("SELECT problem FROM ai_findings WHERE faq_id=? AND version=?",
+                                             (faq_id, version))}
+            for f in findings:
+                problem = (f.get("problem") or "").strip()
+                if f.get("severity") in ("high", "medium", "low") and problem and problem not in known:
+                    c.execute("INSERT INTO ai_findings(faq_id,version,severity,kind,problem,look_at,source,at) "
+                              "VALUES(?,?,?,?,?,?,?,?)", (faq_id, version, f["severity"], f.get("type", ""), problem,
+                                                           f.get("look_at", ""), source, _now()))
+                    known.add(problem)
+                    added += 1
+        return added
+
+    def findings(self, faq_id: str, version: int) -> list[dict]:
+        with self._db.transaction() as c:
+            rows = c.execute("SELECT id,severity,kind,problem,look_at,source,resolved_by,resolved_at,resolution "
+                             "FROM ai_findings WHERE faq_id=? AND version=? ORDER BY "
+                             "CASE severity WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, id", (faq_id, version)).fetchall()
+        keys = ("id", "severity", "kind", "problem", "look_at", "source", "resolved_by", "resolved_at", "resolution")
+        return [dict(zip(keys, r)) for r in rows]
+
+    def resolve_finding(self, finding_id: int, by: str, resolution: str) -> bool:
+        """A person answers an observation: fixed, or why it is not a problem. False when it does not exist."""
+        with self._db.transaction() as c:
+            row = c.execute("SELECT faq_id,version FROM ai_findings WHERE id=?", (finding_id,)).fetchone()
+            if not row:
+                return False
+            c.execute("UPDATE ai_findings SET resolved_by=?, resolved_at=?, resolution=? WHERE id=?",
+                      (by, _now(), resolution, finding_id))
+            self._audit(c, by, "resolve_finding", "faq", f"{row[0]} v{row[1]}")
+        return True
+
+    def open_evidence(self, faq_id: str, version: int, viewer: str) -> None:
+        """Record that a person opened the evidence of this version (once per person and version)."""
+        with self._db.transaction() as c:
+            self._row(c, faq_id, version)
+            c.execute("INSERT OR IGNORE INTO evidence_views(faq_id,version,viewer,at) VALUES(?,?,?,?)",
+                      (faq_id, version, viewer.strip(), _now()))
+
+    def evidence_opened(self, faq_id: str, version: int, viewer: str) -> bool:
+        with self._db.transaction() as c:
+            return c.execute("SELECT 1 FROM evidence_views WHERE faq_id=? AND version=? AND viewer=? COLLATE NOCASE",
+                             (faq_id, version, viewer.strip())).fetchone() is not None
+
+    def queue(self, number: int = 1, size: int = 25) -> dict:
+        """The AI drafts waiting for a person, those with the most serious unresolved observations first."""
+        with self._db.transaction() as c:
+            total = c.execute("SELECT COUNT(*) FROM faq_status WHERE stage='ai_draft'").fetchone()[0]
+            rows = c.execute(
+                "SELECT s.faq_id, s.category_code, s.category, s.question, s.version, "
+                "COALESCE(SUM(f.severity='high' AND f.resolved_at=''),0), "
+                "COALESCE(SUM(f.severity='medium' AND f.resolved_at=''),0), "
+                "COALESCE(SUM(f.severity='low' AND f.resolved_at=''),0), COUNT(f.id) "
+                "FROM faq_status s LEFT JOIN ai_findings f ON f.faq_id=s.faq_id AND f.version=s.version "
+                "WHERE s.stage='ai_draft' GROUP BY s.faq_id ORDER BY 6 DESC, 7 DESC, 8 DESC, s.faq_id LIMIT ? OFFSET ?",
+                (size, (number - 1) * size)).fetchall()
+        keys = ("faq_id", "category_code", "category", "question", "version", "high", "medium", "low", "findings")
+        return {"rows": [dict(zip(keys, r)) for r in rows], "total": total, "page": number, "size": size}
+
+    def unresolved_high(self, faq_id: str, version: int) -> int:
+        with self._db.transaction() as c:
+            return c.execute("SELECT COUNT(*) FROM ai_findings WHERE faq_id=? AND version=? AND severity='high' "
+                             "AND resolved_at=''", (faq_id, version)).fetchone()[0]
 
     # ----- release and holds -----
 

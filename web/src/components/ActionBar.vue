@@ -14,7 +14,7 @@ const reviewable = computed(() => ['expert_draft', 'returned', 'test_draft', 'ai
 const show = computed(() => ({
   restore: props.stage === 'held' && session.can('restore'),
   approve: reviewable.value && session.can('approve'),
-  giveBack: props.stage === 'expert_draft' && session.can('return'),
+  giveBack: ['expert_draft', 'ai_draft'].includes(props.stage) && session.can('return'),
   publish: props.stage === 'reviewed' && session.can('publish'),
   remove: props.stage !== 'held' && session.can('remove'),
 }))

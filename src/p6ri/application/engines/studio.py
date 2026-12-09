@@ -50,7 +50,7 @@ class StudioEngine:
     name = "studio"
     commands = ("studio.list", "studio.get", "studio.save", "studio.approve", "studio.return",
                 "studio.publish", "studio.remove", "studio.restore", "studio.documents",
-                "studio.certify", "studio.document_add")
+                "studio.certify", "studio.document_add", "studio.queue", "studio.open_evidence", "studio.resolve")
 
     def __init__(self, editor: FaqEditor, files: DocumentFiles | None = None) -> None:
         self._editor = editor
@@ -68,8 +68,12 @@ class StudioEngine:
             return self._get(p.get("id", ""))
         if action == "documents":
             return _ok(documents=self._editor.document_list())
+        if action == "queue":
+            return self._queue(p)
         if not p.get("by"):
             return _no("กรุณาใส่ชื่อของท่านก่อน", "no_name")
+        if action == "resolve":
+            return self._resolve(p)
         if action == "save":
             return self._save(p)
         if action == "document_add":
@@ -94,6 +98,9 @@ class StudioEngine:
             return _no("มีคนแก้ข้อนี้ไปแล้ว กรุณาเปิดหน้าใหม่แล้วตรวจอีกครั้ง", "stale")
         if action == "publish":
             return self._publish(faq_id, faq.version, p["by"])
+        if action == "open_evidence":
+            self._editor.open_evidence(faq_id, faq.version, p["by"])
+            return _ok("บันทึกว่าท่านเปิดดูหลักฐานแล้ว")
         return self._review(faq, found["author"], p["by"], action)
 
     # ----- reading -----
@@ -112,6 +119,31 @@ class StudioEngine:
         return _ok(rows=found["rows"], total=found["total"], page=found["page"], size=found["size"],
                    counts=found["stage_counts"], stages=STAGES, categories=self._editor.categories(),
                    category_counts=found["category_counts"])
+
+    def _queue(self, p: dict[str, str]) -> Reply:
+        """The AI drafts that wait for a person (D-19), the most serious unresolved observations first."""
+        try:
+            number, size = int(p.get("page") or 1), int(p.get("size") or DEFAULT_SIZE)
+        except ValueError:
+            number, size = 0, 0
+        if number < 1 or not 1 <= size <= MAX_SIZE:
+            return _no(f"หน้าต้องเป็นเลขตั้งแต่ 1 และขนาดหน้า 1–{MAX_SIZE}", "bad_request")
+        return _ok(**self._editor.queue(number, size))
+
+    def _resolve(self, p: dict[str, str]) -> Reply:
+        """A reviewer answers one observation of the AI reviewer: fixed, or why it is not a problem."""
+        note = p.get("resolution", "")
+        if not note:
+            return _no("ใส่บันทึกการพิจารณา (แก้แล้ว หรือเหตุที่ไม่เป็นปัญหา)", "no_resolution")
+        if len(note) > 500:
+            return _no("บันทึกยาวเกิน 500 ตัวอักษร", "too_long")
+        try:
+            finding_id = int(p.get("finding", ""))
+        except ValueError:
+            return _no("ไม่พบข้อสังเกตนี้", "unknown")
+        if not self._editor.resolve_finding(finding_id, p["by"], note):
+            return _no("ไม่พบข้อสังเกตนี้", "unknown")
+        return _ok("บันทึกการพิจารณาแล้ว")
 
     def _get(self, faq_id: str) -> Reply:
         extra = {"categories": self._editor.categories(), "audiences": AUDIENCES,
@@ -133,6 +165,7 @@ class StudioEngine:
             "effective": "" if not faq or faq.effective_from == date.min else faq.effective_from.isoformat(),
             "evidence": [{"document": e.document, "locator": e.locator, "quote": e.quote}
                          for e in faq.evidence] if faq else [],
+            "findings": self._editor.findings(faq_id, faq.version) if faq else [],
             "machine": bool(faq) and found["author"] in MACHINE_AUTHORS,
             "ai_draft": bool(faq) and found["author"] == AI_DRAFT_AUTHOR,
         }
@@ -219,12 +252,17 @@ class StudioEngine:
         return _ok("บันทึกแล้ว รอผู้ตรวจ" if answer else "บันทึกคำถามแล้ว ยังไม่มีคำตอบ", id=faq_id)
 
     def _review(self, faq: FaqVersion, author: str, by: str, action: str) -> Reply:
-        if author in MACHINE_AUTHORS:
+        if author in MACHINE_AUTHORS and author != AI_DRAFT_AUTHOR:
             return _no("ข้อนี้เป็นร่างที่โปรแกรมคัดมา ต้องมีเจ้าหน้าที่ตรวจ แก้ และกด \"บันทึก\" ก่อน แล้วให้อีกคนอนุมัติ")
         if by.casefold() == author.casefold():
             return _no("ผู้อนุมัติต้องเป็นคนละคนกับผู้เขียน")
         if action == "approve" and not faq.evidence:
             return _no("อนุมัติไม่ได้: ยังไม่มีหลักฐานอ้างอิง")
+        if action == "approve" and author == AI_DRAFT_AUTHOR:  # D-19: one person may approve an AI draft, under these rules
+            if not self._editor.evidence_opened(faq.faq_id, faq.version, by):
+                return _no("อนุมัติไม่ได้: ท่านยังไม่ได้เปิดดูหลักฐานของเวอร์ชันนี้ (เปิดแผง \"หลักฐาน\" ก่อน)", "evidence_not_opened")
+            if (left := self._editor.unresolved_high(faq.faq_id, faq.version)):
+                return _no(f"อนุมัติไม่ได้: ยังมีข้อสังเกตระดับสูงที่ยังไม่ได้พิจารณา {left} ข้อ (ใส่บันทึกว่าแก้แล้วหรือเหตุที่ไม่เป็นปัญหา)", "high_open")
         self._editor.review(faq.faq_id, faq.version, by, "approve" if action == "approve" else "return")
         return _ok("อนุมัติแล้ว รอเผยแพร่" if action == "approve" else "ส่งกลับให้ผู้เขียนแก้แล้ว")
 

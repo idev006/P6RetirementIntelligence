@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ActionBar from '../components/ActionBar.vue'
 import EvidenceFields from '../components/EvidenceFields.vue'
+import ReviewPanel from '../components/ReviewPanel.vue'
 import SimilarWarning from '../components/SimilarWarning.vue'
 import { useLeaveGuard } from '../composables/useLeaveGuard.js'
 import { useFaqs } from '../stores/faqs.js'
@@ -121,6 +122,7 @@ async function act(action) {
     </form>
 
     <template v-if="!faqs.isNew">
+      <ReviewPanel v-if="faqs.item.ai_draft && session.can('approve')" :key="faqs.item.faq_id + faqs.item.version" :item="faqs.item" @changed="load" />
       <div v-if="faqs.item.answer" class="card mb-4 bg-base-100 p-6">
         <h3 class="text-lg">{{ text.preview }} <small class="opacity-70">{{ text.previewHint }}</small></h3>
         <div class="mt-2 whitespace-pre-wrap rounded-lg bg-base-200 p-4">{{ faqs.item.key || faqs.item.answer }}</div>

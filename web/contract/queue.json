@@ -1,0 +1,14 @@
+{
+  "kind": "info",
+  "text": "",
+  "code": "ok",
+  "data": {
+    "rows": [
+      { "faq_id": "C99-002", "category_code": "C99", "category": "หมวดตัวอย่าง", "question": "ยืมโต๊ะสมมติได้กี่วัน", "version": 1,
+        "high": 1, "medium": 1, "low": 0, "findings": 2 },
+      { "faq_id": "C99-003", "category_code": "C99", "category": "หมวดตัวอย่าง", "question": "คืนเก้าอี้สมมติที่ไหน", "version": 1,
+        "high": 0, "medium": 0, "low": 1, "findings": 1 }
+    ],
+    "total": 2, "page": 1, "size": 25
+  }
+}

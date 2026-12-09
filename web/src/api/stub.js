@@ -4,6 +4,7 @@ import faq from '../../contract/faq.json'
 import documents from '../../contract/documents.json'
 import users from '../../contract/users.json'
 import unmet from '../../contract/unmet.json'
+import queue from '../../contract/queue.json'
 
 // A stand-in for the Python API, built from the shared contract samples.
 // It lets the screen run and be tested with no backend. It mirrors only the few rules a screen
@@ -12,6 +13,24 @@ const ok = (text = '', data = {}) => ({ kind: 'info', text, code: 'ok', data })
 const no = (text, code = 'refused', data = {}) => ({ kind: 'error', text, code, data })
 const copy = (value) => JSON.parse(JSON.stringify(value))
 const rank = Object.fromEntries(Object.keys(meta.roles).map((role, n) => [role, n + 1]))
+
+// Two AI drafts waiting for a person, with what the AI reviewer found (the queue sample says how many of each).
+function aiDrafts() {
+  const base = copy(faq.data.item)
+  const findings = {
+    'C99-002': [
+      { id: 1, severity: 'high', kind: 'missing_condition', problem: 'ตกเงื่อนไขอายุ 60 ปี', look_at: 'เอกสารสมมติ ข้อ 2', source: 'faq-reviewer', resolved_by: '', resolved_at: '', resolution: '' },
+      { id: 2, severity: 'medium', kind: 'unclear', problem: 'ถ้อยคำกำกวม', look_at: 'เอกสารสมมติ ข้อ 3', source: 'faq-reviewer', resolved_by: '', resolved_at: '', resolution: '' },
+    ],
+    'C99-003': [
+      { id: 3, severity: 'low', kind: 'wrong_reference', problem: 'ไม่ระบุตำแหน่งหลักฐาน', look_at: '', source: 'faq-reviewer', resolved_by: '', resolved_at: '', resolution: '' },
+    ],
+  }
+  return Object.fromEntries(queue.data.rows.map((r) => [r.faq_id, {
+    ...base, faq_id: r.faq_id, question: r.question, version: r.version, stage: 'ai_draft', stage_label: '2 ร่างคำตอบโดย AI ยังไม่มีคนตรวจ',
+    author: 'AI-ร่างคำตอบ (Fable 5.2)', machine: true, ai_draft: true, findings: findings[r.faq_id],
+  }]))
+}
 
 export function createStubApi({ setup = false } = {}) {
   const state = {
@@ -23,7 +42,8 @@ export function createStubApi({ setup = false } = {}) {
       { name: 'เจ้าหน้าที่', role: 'writer', password: 'password-1', active: true },
     ],
     rows: copy(list.data.rows),
-    items: { 'C99-001': copy(faq.data.item) },
+    items: { 'C99-001': copy(faq.data.item), ...aiDrafts() },
+    viewed: new Set(),
     documents: copy(documents.data.documents),
     stages: copy(meta.stages),
   }
@@ -120,6 +140,25 @@ export function createStubApi({ setup = false } = {}) {
       if (!id) return ok('', { item: {}, ...extra })
       return find(id) ? ok('', { item: copy(find(id)), ...extra }) : no('ไม่พบข้อนี้', 'unknown', extra)
     },
+    async queue({ page = 1, size = 25 } = {}) {
+      if (!state.user) return no('กรุณาเข้าสู่ระบบ', 'auth')
+      const waiting = Object.values(state.items).filter((i) => i.stage === 'ai_draft').map((i) => ({
+        faq_id: i.faq_id, category_code: i.category_code, category: i.category, question: i.question, version: i.version,
+        high: i.findings.filter((f) => f.severity === 'high' && !f.resolved_at).length,
+        medium: i.findings.filter((f) => f.severity === 'medium' && !f.resolved_at).length,
+        low: i.findings.filter((f) => f.severity === 'low' && !f.resolved_at).length, findings: i.findings.length,
+      })).sort((a, b) => b.high - a.high || b.medium - a.medium || b.low - a.low)
+      return ok('', { rows: waiting.slice((page - 1) * size, page * size), total: waiting.length, page, size })
+    },
+    async resolve(finding, resolution) {
+      const denied = guard('resolve')
+      if (denied) return denied
+      if (!resolution.trim()) return no('ใส่บันทึกการพิจารณา (แก้แล้ว หรือเหตุที่ไม่เป็นปัญหา)', 'no_resolution')
+      const found = Object.values(state.items).flatMap((i) => i.findings || []).find((f) => f.id === Number(finding))
+      if (!found) return no('ไม่พบข้อสังเกตนี้', 'unknown')
+      Object.assign(found, { resolved_by: state.user.name, resolved_at: 'now', resolution })
+      return ok('บันทึกการพิจารณาแล้ว')
+    },
     async documents() { return guard('documents') || ok('', { documents: copy(state.documents) }) },
     async addDocument({ title, text }) {
       const denied = guard('document_add')
@@ -165,6 +204,14 @@ export function createStubApi({ setup = false } = {}) {
       }
       if (!item) return no('ไม่พบข้อนี้', 'unknown')
       if (String(version) !== String(item.version)) return no('มีคนแก้ข้อนี้ไปแล้ว กรุณาเปิดหน้าใหม่แล้วตรวจอีกครั้ง', 'stale')
+      if (action === 'open_evidence') { state.viewed.add(`${id}:${item.version}:${state.user.name}`); return ok('บันทึกว่าท่านเปิดดูหลักฐานแล้ว') }
+      if (action === 'approve' && item.ai_draft) {
+        if (!state.viewed.has(`${id}:${item.version}:${state.user.name}`)) return no('อนุมัติไม่ได้: ท่านยังไม่ได้เปิดดูหลักฐานของเวอร์ชันนี้ (เปิดแผง "หลักฐาน" ก่อน)', 'evidence_not_opened')
+        const left = item.findings.filter((f) => f.severity === 'high' && !f.resolved_at).length
+        if (left) return no(`อนุมัติไม่ได้: ยังมีข้อสังเกตระดับสูงที่ยังไม่ได้พิจารณา ${left} ข้อ (ใส่บันทึกว่าแก้แล้วหรือเหตุที่ไม่เป็นปัญหา)`, 'high_open')
+        item.reviewer = state.user.name; setStage(id, 'reviewed')
+        return ok('อนุมัติแล้ว รอเผยแพร่')
+      }
       if (action === 'approve') {
         if (item.machine) return no('ข้อนี้เป็นร่างที่โปรแกรมคัดมา ต้องมีเจ้าหน้าที่ตรวจ แก้ และกด "บันทึก" ก่อน')
         if (item.author === state.user.name) return no('ผู้อนุมัติต้องเป็นคนละคนกับผู้เขียน')
