@@ -1,5 +1,6 @@
 """A small paid trial: does letting the AI choose between candidate FAQs answer questions the local rules cannot?
 
+  ai_trial.py --questions QUESTIONS.jsonl --out FILE [--cap 1.0]     every case of a question file, with AI on
   ai_trial.py RESULTS_BEFORE.jsonl [RESULTS_BEFORE2.jsonl ...] --out data/sim4/trial.jsonl [--cases 50] [--cap 1.0]
 
 Picks single-message cases that were NOT answered without AI (about 60% coverage cases, the rest everyday users), asks them again
@@ -83,11 +84,13 @@ def main(argv: list[str]) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     value = lambda name, default: argv[argv.index(name) + 1] if name in argv[:-1] else default  # noqa: E731
     out, count, cap = Path(value("--out", "data/sim4/trial.jsonl")), int(value("--cases", 50)), float(value("--cap", 1.0))
-    files = [a for i, a in enumerate(argv) if a.endswith(".jsonl") and (i == 0 or argv[i - 1] not in ("--out",))]
-    if not files or cap > 1.0:
+    asked = value("--questions", "")  # run every case of this question file instead of picking unanswered ones
+    files = [a for i, a in enumerate(argv) if a.endswith(".jsonl") and (i == 0 or argv[i - 1] not in ("--out", "--questions"))]
+    if not (files or asked) or cap > 1.0:
         print(__doc__)
         return 2
-    cases = pick(files, count, 20261212)
+    cases = ([json.loads(line) for line in Path(asked).read_text(encoding="utf-8-sig").splitlines() if line.strip()]
+             if asked else pick(files, count, 20261212))
     key = load_api_key(ROOT)
     before = billed_this_month(key)
     models = MODELS
