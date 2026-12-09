@@ -17,8 +17,10 @@ from p6ri.gateway.api import Gateway
 
 BODY_LIMIT = 200_000
 CSS = """
+@import url('https://fonts.googleapis.com/css2?family=Pattaya&display=swap');
 *{box-sizing:border-box}
-body{margin:0;background:#f5f6f8;color:#1c2430;font:18px/1.6 'Leelawadee UI','Noto Sans Thai',sans-serif}
+body{margin:0;background:#f5f6f8;color:#1c2430;font:400 18px/1.6 'Pattaya','Leelawadee UI','Noto Sans Thai',sans-serif}
+button,input,textarea,select{font-family:inherit}
 header{background:#16324f;color:#fff;padding:12px 24px;display:flex;gap:24px;align-items:center;flex-wrap:wrap}
 header a{color:#fff;text-decoration:none}header .brand{font-weight:700;font-size:20px}header .who{margin-left:auto}
 main{max-width:960px;margin:0 auto;padding:24px}
@@ -236,8 +238,8 @@ def create_server(gateway: Gateway, role: str, port: int, token: str = "") -> Th
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; "
-                             "script-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; "
+                             "font-src https://fonts.gstatic.com; script-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
             self.send_header("Set-Cookie", "flash=; Max-Age=0; Path=/")
             self.end_headers()
             self.wfile.write(data)
