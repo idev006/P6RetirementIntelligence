@@ -115,6 +115,18 @@ export function createStubApi({ setup = false } = {}) {
       return find(id) ? ok('', { item: copy(find(id)), ...extra }) : no('ไม่พบข้อนี้', 'unknown', extra)
     },
     async documents() { return guard('documents') || ok('', { documents: copy(state.documents) }) },
+    async addDocument({ title, text }) {
+      const denied = guard('document_add')
+      if (denied) return denied
+      if (!title.trim()) return no('ยังไม่ได้เพิ่มเอกสาร: ยังไม่ได้ใส่ชื่อเอกสาร')
+      if (text.trim().length < 50) return no('ยังไม่ได้เพิ่มเอกสาร: ข้อความสั้นเกินไป (อย่างน้อย 50 ตัวอักษร)')
+      if (state.documents.some((d) => d.title.toLowerCase() === title.trim().toLowerCase())) {
+        return no('มีเอกสารชื่อนี้อยู่แล้ว ใช้ชื่ออื่น', 'duplicate')
+      }
+      const id = `u-${state.documents.length + 1}`
+      state.documents.push({ id, title: title.trim(), status: 'unreviewed' })
+      return ok('เพิ่มเอกสารแล้ว ยังไม่ได้รับรอง หัวหน้าผู้ตรวจต้องรับรองว่าเป็นฉบับปัจจุบันก่อนเผยแพร่คำตอบที่อ้างถึง', { id, chars: text.length })
+    },
     async save(form) {
       const denied = guard('save')
       if (denied) return denied

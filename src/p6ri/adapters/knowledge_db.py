@@ -84,10 +84,12 @@ class KnowledgeBase:
     # ----- documents -----
 
     def add_document(self, document_id: str, title: str, sha256: str, object_key: str,
-                     retrieved: str = "") -> None:
+                     retrieved: str = "", issuer: str = "", actor: str = "") -> None:
         with self._db.transaction() as c:
-            c.execute("INSERT INTO documents(id,title) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET "
-                      "title=excluded.title", (document_id, title))
+            c.execute("INSERT INTO documents(id,title,issuer) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET "
+                      "title=excluded.title", (document_id, title, issuer))
+            if actor:
+                self._audit(c, actor, "add_document", "document", document_id)
             c.execute("INSERT OR IGNORE INTO document_versions(document_id,sha256,object_key,"
                       "retrieved) VALUES(?,?,?,?)", (document_id, sha256, object_key, retrieved))
 

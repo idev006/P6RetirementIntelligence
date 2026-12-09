@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from p6ri.adapters.document_files import DocumentFiles
 from p6ri.adapters.knowledge_db import KnowledgeRepository
 from p6ri.adapters.sqlite_store import Database, SqliteQuestions
 from p6ri.adapters.staff_store import SqliteStaff
@@ -40,7 +41,7 @@ class Browser:
     def fetch(self, path, body=None, headers=None):
         head = {"Content-Type": "application/json", "X-Studio": "1", "X-Token": self.csrf,
                 "Cookie": self.cookie} | (headers or {})
-        request = urllib.request.Request(self.root + path, json.dumps(body).encode() if body is not None else None,
+        request = urllib.request.Request(self.root + path, json.dumps(body, ensure_ascii=False).encode() if body is not None else None,
                                          {k: v for k, v in head.items() if v})
         try:
             with self._opener.open(request, timeout=5) as response:
@@ -70,7 +71,7 @@ def desk(base, tmp_path):  # noqa: F811
     questions = SqliteQuestions(state, Today())
     questions.record("c1", "ขอยืมเก้าอี้ได้กี่วัน", "no_match", "", 365, "u1", "reply")
     gateway = build_gateway(KnowledgeRepository(base, True), preview=True, editor=base, staff=staff,
-                            insight=questions)
+                            insight=questions, documents=DocumentFiles(tmp_path / "documents"))
     httpd = studio.create_server(gateway, 0, static=DIST, title="ทดสอบ")
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     root = f"http://127.0.0.1:{httpd.server_port}"
@@ -215,3 +216,17 @@ def test_the_built_app_is_served_with_a_strict_policy_and_nothing_outside_it(des
     assert anyone.fetch("/app/assets/..%2f..%2fpackage.json")[0] == 404
     assert b"def serve_studio" not in anyone.fetch("/app/%2e%2e/%2e%2e/src/p6ri/composition.py")[1]
     assert anyone.fetch("/")[0] in (200, 303)
+
+
+def test_a_document_is_added_through_the_app_even_when_large_but_not_by_a_stranger(desk):
+    root, head, base = desk
+    text = "มาตรา 1 ข้อความสมมติสำหรับทดสอบการเพิ่มเอกสารขนาดใหญ่ " * 10000  # about 1.6 MB as UTF-8
+    assert Browser(root).api("/api/documents/add", {"title": "x", "text": text})[0] == 401
+    writer = person(root, head, "เจ้าหน้าที่", "writer")
+    reply = writer.api("/api/documents/add", {"title": "ระเบียบสมมติขนาดใหญ่", "text": text, "issuer": "หน่วยสมมติ"})[1]
+    assert reply["code"] == "ok" and reply["data"]["chars"] == len(text)
+    assert any(d["title"] == "ระเบียบสมมติขนาดใหญ่" and d["status"] == "unreviewed"
+               for d in head.api("/api/documents")[1]["data"]["documents"])
+    assert writer.api("/api/certify", {"id": reply["data"]["id"]})[1]["code"] == "forbidden"
+    assert head.api("/api/certify", {"id": reply["data"]["id"]})[1]["code"] == "ok"
+    assert writer.api("/api/documents/add", {"title": "x", "text": "สั้น"})[1]["kind"] == "error"

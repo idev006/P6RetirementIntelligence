@@ -200,7 +200,7 @@ describe('documents', () => {
     expect(wrapper.findAll('tbody tr')).toHaveLength(2)
     await press(wrapper, 'รับรอง').trigger('click')
     await settle()
-    expect(wrapper.text()).not.toContain('ยังไม่ได้รับรอง')
+    expect(wrapper.findAll('tbody tr').map((r) => r.text()).join(' ')).not.toContain('ยังไม่ได้รับรอง')
     const reviewer = await openScreen('/documents', REVIEWER)
     expect(press(reviewer.wrapper, 'รับรอง')).toBeUndefined()
   })
@@ -275,5 +275,39 @@ describe('questions nobody answered', () => {
     await wrapper.find('select[aria-label=ประเภท]').setValue('unsure')
     await settle()
     expect(wrapper.text()).toContain('ไม่มีคำถามในช่วงนี้')
+  })
+})
+
+describe('adding a legal document', () => {
+  const LONG = 'มาตรา 1 ข้อความสมมติสำหรับทดสอบ ใช้กับตัวอย่างเท่านั้น และไม่ใช่กฎหมายจริงแต่อย่างใด'
+
+  it('a writer pastes the text, sees a preview, and the new document waits for the head to certify it', async () => {
+    const { wrapper } = await openScreen('/documents', WRITER)
+    await wrapper.find('#doc-title').setValue('ระเบียบสมมติใหม่')
+    await wrapper.find('#doc-text').setValue(LONG)
+    expect(wrapper.text()).toContain('ตัวอย่างข้อความที่จะบันทึก')
+    expect(wrapper.text()).toContain('มาตรา 1 ข้อความสมมติ')
+    await wrapper.findAll('form').at(0).trigger('submit')
+    await settle()
+    expect(wrapper.text()).toContain('เพิ่มเอกสารแล้ว')
+    expect(wrapper.findAll('tbody tr')).toHaveLength(3)
+    expect(wrapper.text()).toContain('ระเบียบสมมติใหม่')
+    expect(wrapper.find('#doc-title').element.value).toBe('')
+    expect(press(wrapper, 'รับรอง')).toBeUndefined() // only the head certifies
+  })
+
+  it('too short a text and a repeated title are explained and nothing is added', async () => {
+    const { wrapper } = await openScreen('/documents', WRITER)
+    await wrapper.find('#doc-title').setValue('ระเบียบสมมติใหม่')
+    await wrapper.find('#doc-text').setValue('สั้น')
+    await wrapper.findAll('form').at(0).trigger('submit')
+    await settle()
+    expect(wrapper.text()).toContain('สั้นเกินไป')
+    await wrapper.find('#doc-title').setValue('เอกสารสมมติ')
+    await wrapper.find('#doc-text').setValue(LONG)
+    await wrapper.findAll('form').at(0).trigger('submit')
+    await settle()
+    expect(wrapper.text()).toContain('มีเอกสารชื่อนี้อยู่แล้ว')
+    expect(wrapper.findAll('tbody tr')).toHaveLength(2)
   })
 })

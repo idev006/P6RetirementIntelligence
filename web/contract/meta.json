@@ -1,16 +1,42 @@
 {
   "title": "จัดการ FAQ",
   "setup": false,
-  "user": { "name": "หัวหน้า", "role": "head" },
+  "user": {
+    "name": "หัวหน้า",
+    "role": "head"
+  },
   "csrf": "stub-csrf",
-  "roles": { "writer": "เจ้าหน้าที่", "reviewer": "ผู้ตรวจ", "head": "หัวหน้าผู้ตรวจ" },
+  "roles": {
+    "writer": "เจ้าหน้าที่",
+    "reviewer": "ผู้ตรวจ",
+    "head": "หัวหน้าผู้ตรวจ"
+  },
   "permissions": {
     "save": "writer",
-    "approve": "reviewer", "return": "reviewer", "remove": "reviewer", "restore": "reviewer",
-    "publish": "head", "certify": "head", "users": "head"
+    "document_add": "writer",
+    "approve": "reviewer",
+    "return": "reviewer",
+    "remove": "reviewer",
+    "restore": "reviewer",
+    "publish": "head",
+    "certify": "head",
+    "users": "head"
   },
-  "categories": [["C99", "หมวดตัวอย่าง"], ["C98", "หมวดอื่น"]],
-  "audiences": { "": "ทุกคน", "yes": "สมาชิก กบข.", "no": "ไม่เป็นสมาชิก กบข." },
+  "categories": [
+    [
+      "C99",
+      "หมวดตัวอย่าง"
+    ],
+    [
+      "C98",
+      "หมวดอื่น"
+    ]
+  ],
+  "audiences": {
+    "": "ทุกคน",
+    "yes": "สมาชิก กบข.",
+    "no": "ไม่เป็นสมาชิก กบข."
+  },
   "stages": {
     "question": "1 คำถาม ยังไม่มีหลักฐาน",
     "test_draft": "2 ร่างทดสอบจากตัวบท ยังไม่ตรวจ",

@@ -18,6 +18,7 @@ from pathlib import Path
 
 from p6ri.adapters.audio_catalog import AudioCatalog
 from p6ri.adapters.speech_worker import WorkerSpeech
+from p6ri.adapters.document_files import DocumentFiles
 from p6ri.adapters.config_store import InMemoryConfigStore, SqliteConfigStore
 from p6ri.adapters.knowledge_db import KnowledgeBase, KnowledgeRepository
 from p6ri.adapters.line_api import LineClient, load_line_config
@@ -104,7 +105,7 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
                   config_store: ConfigStore | None = None,
                   sessions: SessionStore | None = None,
                   chooser_for=None, audio=None, questions=None, resources=(),
-                  editor=None, staff=None, insight=None) -> Gateway:
+                  editor=None, staff=None, insight=None, documents=None) -> Gateway:
     """faqs must also provide entries() and topics() (the search catalog)."""
     repository = faqs or demo_repository()
     clock = clock or BangkokClock()
@@ -120,7 +121,7 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
                ConfigEngine(settings, load_defaults()["profiles"]), VoiceEngine(audio),
                ResourceEngine(resources)]
     if editor:
-        engines.append(StudioEngine(editor))
+        engines.append(StudioEngine(editor, documents))
     if staff:
         engines.append(StaffEngine(staff))
     if editor and insight:
@@ -273,7 +274,8 @@ def serve_studio(args: list[str]) -> None:
     base = KnowledgeBase(path)
     gateway = build_gateway(KnowledgeRepository(base, True), preview=True, config_store=store,
                             editor=base, staff=SqliteStaff(database),
-                            insight=SqliteQuestions(database, BangkokClock()))
+                            insight=SqliteQuestions(database, BangkokClock()),
+                            documents=DocumentFiles(Path.cwd() / "data" / "documents"))
     try:
         server = studio.create_server(gateway, settings["studio.port"], static=dist,
                                       title=settings["studio.title"])

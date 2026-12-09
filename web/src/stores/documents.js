@@ -17,5 +17,11 @@ export const useDocuments = defineStore('documents', () => {
     return reply
   }
 
-  return { rows, fetchAll, certify }
+  async function add(fields) {
+    const reply = await api.addDocument(fields)
+    if (reply.kind !== 'error') await fetchAll()
+    return reply
+  }
+
+  return { rows, fetchAll, certify, add }
 })

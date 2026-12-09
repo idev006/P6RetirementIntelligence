@@ -3,6 +3,7 @@
 studio.list q= stage=      studio.get id=          studio.save id= question= ... evidence=JSON
 studio.approve / studio.return / studio.publish    id= version= by=
 studio.remove / studio.restore id= by=             studio.documents / studio.certify id= by=
+studio.document_add title= issuer= text= by=       keeps the text of a new document (unreviewed)
 
 The role is that of the signed-in person (domain/staff.py says what each may do); only the
 shell that signed them in may set it, and `by` is their name. Messages are Thai because staff read them.
@@ -14,7 +15,8 @@ from __future__ import annotations
 import json
 from datetime import date
 
-from p6ri.application.ports import FaqEditor
+from p6ri.application.ports import DocumentFiles, FaqEditor
+from p6ri.domain import documents as document_rules
 from p6ri.domain.faq import Condition, Evidence, FaqVersion, SearchEntry
 from p6ri.domain.messages import Command, Kind, Reply
 from p6ri.domain.publication import MACHINE_AUTHOR, STAGES
@@ -46,10 +48,11 @@ class StudioEngine:
     name = "studio"
     commands = ("studio.list", "studio.get", "studio.save", "studio.approve", "studio.return",
                 "studio.publish", "studio.remove", "studio.restore", "studio.documents",
-                "studio.certify")
+                "studio.certify", "studio.document_add")
 
-    def __init__(self, editor: FaqEditor) -> None:
+    def __init__(self, editor: FaqEditor, files: DocumentFiles | None = None) -> None:
         self._editor = editor
+        self._files = files
 
     def handle(self, command: Command) -> Reply:
         action = command.name.split(".")[1]
@@ -67,6 +70,8 @@ class StudioEngine:
             return _no("กรุณาใส่ชื่อของท่านก่อน", "no_name")
         if action == "save":
             return self._save(p)
+        if action == "document_add":
+            return self._add_document(p, command.payload.get("text", ""))
         if action == "certify":
             self._editor.set_document_status(p.get("id", ""), "current", p["by"])
             return _ok("รับรองเอกสารแล้ว")
@@ -129,6 +134,25 @@ class StudioEngine:
         return _ok(item=item, **extra)
 
     # ----- writing -----
+
+    def _add_document(self, p: dict[str, str], raw: str) -> Reply:
+        """Keep the text of a document. It starts unreviewed: the head must certify it as current."""
+        if self._files is None:
+            return _no("ยังไม่ได้ตั้งค่าที่เก็บเอกสารในเครื่องนี้", "unavailable")
+        text, title = document_rules.clean(raw), p.get("title", "")
+        if problems := document_rules.problems(title, text):
+            return _no("ยังไม่ได้เพิ่มเอกสาร: " + " / ".join(problems))
+        known = self._editor.document_list()
+        if any(d["title"].casefold() == title.casefold() for d in known):
+            return _no("มีเอกสารชื่อนี้อยู่แล้ว ใช้ชื่ออื่น (ถ้าเป็นฉบับใหม่ของเอกสารเดิม ให้แจ้งหัวหน้า ยังไม่รองรับในหน้านี้)", "duplicate")
+        document_id = document_rules.document_id(text)
+        if any(d["id"] == document_id for d in known):
+            return _no("มีข้อความเอกสารนี้อยู่แล้วในชื่ออื่น (ข้อความเหมือนกันทุกตัวอักษร)", "duplicate")
+        key = self._files.save(document_id, text)
+        self._editor.add_document(document_id, title, document_rules.sha256(text), key,
+                                  issuer=p.get("issuer", ""), actor=p["by"])
+        return _ok("เพิ่มเอกสารแล้ว ยังไม่ได้รับรอง หัวหน้าผู้ตรวจต้องรับรองว่าเป็นฉบับปัจจุบันก่อนเผยแพร่คำตอบที่อ้างถึง",
+                   id=document_id, chars=len(text))
 
     def _save(self, p: dict[str, str]) -> Reply:
         faq_id, question, answer = p.get("id", ""), p.get("question", ""), p.get("answer", "")

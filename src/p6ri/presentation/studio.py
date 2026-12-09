@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 from p6ri.gateway.api import Gateway
 from p6ri.presentation.studio_api import StudioApi
 
-BODY_LIMIT = 200_000
+BODY_LIMIT = 3_000_000  # a pasted legal text can be about 2 MB
 
 
 def create_server(gateway: Gateway, port: int, static: Path | None = None,
@@ -60,7 +60,10 @@ def create_server(gateway: Gateway, port: int, static: Path | None = None,
 
         def do_POST(self) -> None:
             length = int(self.headers.get("Content-Length") or 0)
-            if not self._local() or not 0 < length <= BODY_LIMIT or not self.path.startswith("/api/"):
+            if length > BODY_LIMIT:
+                self.close_connection = True  # the body is not read, so the connection cannot be reused
+                return self._send(413, "text/plain", b"too large")
+            if not self._local() or not 0 < length or not self.path.startswith("/api/"):
                 return self._send(403, "text/plain", b"forbidden")
             try:
                 body = json.loads(self.rfile.read(length).decode("utf-8"))

@@ -40,6 +40,7 @@ export function createHttpApi(base = '') {
     list: ({ q = '', stage = '' } = {}) => request(`/api/list?${new URLSearchParams({ q, stage })}`),
     faq: (id = '') => request(`/api/faq?${new URLSearchParams({ id })}`),
     documents: () => request('/api/documents'),
+    addDocument: ({ title, issuer = '', text }) => post('/api/documents/add', { title, issuer, text }),
     save: (form) => post('/api/save', form),
     act: (action, { id, version }) => post(`/api/${action}`, { id, version }),
   }

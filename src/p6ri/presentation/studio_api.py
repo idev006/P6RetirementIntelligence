@@ -143,6 +143,9 @@ class StudioApi:
             return self._json(self._call(f"staff.{action.removeprefix('users/')}", role, **fields))
         if action == "save":
             return self._save(body, user)
+        if action == "documents/add":
+            return self._json(self._call("studio.document_add", role, by=name, title=str(body.get("title", "")),
+                                         issuer=str(body.get("issuer", "")), text=str(body.get("text", ""))))
         if action in ACTIONS:
             return self._json(self._call(f"studio.{action}", role, id=str(body.get("id", "")),
                                          version=str(body.get("version", "")), by=name))

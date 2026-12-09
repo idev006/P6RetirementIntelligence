@@ -9,7 +9,7 @@ from __future__ import annotations
 ROLES = {"writer": "เจ้าหน้าที่", "reviewer": "ผู้ตรวจ", "head": "หัวหน้าผู้ตรวจ"}
 RANK = {role: n for n, role in enumerate(ROLES, 1)}
 NEEDS = {  # action -> the lowest role allowed. Anything not listed is open to every signed-in person.
-    "save": "writer",
+    "save": "writer", "document_add": "writer",
     "approve": "reviewer", "return": "reviewer", "remove": "reviewer", "restore": "reviewer",
     "publish": "head", "certify": "head", "users": "head",
 }
