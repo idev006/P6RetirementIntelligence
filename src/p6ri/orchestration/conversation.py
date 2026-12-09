@@ -42,6 +42,7 @@ TEXT = {
     "fact_updated": "บันทึกข้อมูลที่ท่านแจ้งแล้ว",
     "rephrase": "กรุณาพิมพ์คำถามใหม่ให้ละเอียดขึ้น",
     "thanks": "ยินดี{p} หากมีคำถามอื่นพิมพ์ได้เลย",
+    "done": "รับทราบ{p} ถามเรื่องต่อไปได้เลย หรือเลือกหัวข้อ",
     "not_applicable": "ข้อมูลชุดนี้ใช้กับกรณีของท่านไม่ได้ กรุณาติดต่อเจ้าหน้าที่",
     "disputed": "ข้อมูลเรื่องนี้อยู่ระหว่างตรวจสอบ กรุณาติดต่อเจ้าหน้าที่",
     "unavailable": "ยังไม่มีคำตอบที่ใช้ได้สำหรับเรื่องนี้ กรุณาติดต่อเจ้าหน้าที่",
@@ -287,6 +288,11 @@ class ConversationEngine:
 
     def _act_thanks(self, reading: Reading, session: Session) -> Turn:
         return Turn(say(Kind.INFO, "thanks"), session)
+
+    def _act_done(self, reading: Reading, session: Session) -> Turn:
+        """Forget what was being discussed; keep what the user said about themselves."""
+        return Turn(say(Kind.INFO, "done"),
+                    replace(session, topic="", last=(), history=(), compared=()))
 
     def _act_handoff(self, reading: Reading, session: Session) -> Turn:
         return Turn(say(Kind.INFO, "handoff", self._contact), session)

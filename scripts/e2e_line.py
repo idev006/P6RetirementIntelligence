@@ -167,7 +167,10 @@ def run(validate: bool) -> tuple[list[tuple[str, str, bool]], int]:
         check("ตอบ", "ได้คำตอบตรงตัวพร้อมอ้างอิงและคำเตือน",
               squash(answers[question]) in squash(answered.text) and "อ้างอิง 1:" in answered.text
               and UNVERIFIED in answered.text)
-        check("เสียง", "คำตอบที่ไม่มีฉบับฟังไม่มีเสียง", not answered.audio)
+        drafts_read = SqliteConfigStore(Database(ROOT / DATABASE_FILE)).history()
+        drafts_read = bool(drafts_read) and drafts_read[-1]["values"].get("voice.test_drafts", False)
+        check("เสียง", "ร่างที่ยังไม่ตรวจมีเสียงได้เฉพาะเมื่อเปิดอ่านร่าง (D-14)",
+              drafts_read or not answered.audio)
         suggestions = [b for b in answered.buttons if b in answers]
         check("แนะนำ", "มีปุ่มคำถามที่เกี่ยวข้องและระบุในข้อความ",
               suggestions and all(s in answered.text for s in suggestions))
