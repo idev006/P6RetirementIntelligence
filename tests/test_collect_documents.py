@@ -1,0 +1,174 @@
+"""The document collector: what it fetches, what it refuses, and what it says about each file. A local server stands in
+for the web; nothing here reaches the Internet."""
+
+import csv
+import hashlib
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import collect_documents as cd
+import pytest
+
+THAI = ("มาตรา ๕ ผู้ใดรับราชการมาแล้วไม่น้อยกว่า ๒๕ ปีบริบูรณ์ และออกจากราชการ ให้มีสิทธิได้รับบำนาญปกติ "
+        "ทั้งนี้เป็นข้อความสมมติสำหรับทดสอบเท่านั้น ไม่ใช่กฎหมายจริง ") * 4
+PAGE = f"<html><head><title>x</title></head><body><nav>เมนู หน้าแรก ติดต่อเรา</nav><main><p>{THAI}</p></main><footer>ลิขสิทธิ์</footer></body></html>"
+hits: dict[str, int] = {}
+
+
+class Site(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, code, body=b"", kind="text/html; charset=utf-8", extra=None):
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)) if "big" not in self.path else "16000000")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if "big" not in self.path:
+            self.wfile.write(body)
+
+    def do_GET(self):
+        hits[self.path] = hits.get(self.path, 0) + 1
+        path = self.path
+        if path == "/robots.txt":
+            return self.reply(200, b"User-agent: *\nDisallow: /secret\n", "text/plain")
+        routes = {
+            "/ok.html": (200, PAGE.encode()), "/doc.pdf": (200, b"%PDF-1.4 not a real file", "application/pdf"),
+            "/blocked": (403, b"no"), "/missing": (404, b"no"), "/down": (503, b"no"), "/login.html": (200, b"<html>login</html>"),
+            "/mojibake.html": (200, f"<html><body><main><p>{THAI}{chr(0xf700) * 40}</p></main></body></html>".encode()),
+            "/big.pdf": (200, b""), "/secret": (200, PAGE.encode()),
+            "/split.html": (200, f"<html><body><main><p>{THAI}ขั้นตอนการนําสิทธิในบําเหนจ็ ตกทอด การนําเงิน และ นํา กับ บําเหน็จ</p></main></body></html>".replace("นำ", "นํา").encode()),
+            "/thin.html": (200, ("<html><body><main><p>" + "This page has no Thai text at all, only English words. " * 20 + "</p></main></body></html>").encode()),
+            "/links.html": (200, ("<html><body><main><p>ข่าว list of links to open one by one</p></main></body></html>").encode()),
+        }
+        if path == "/flaky":
+            return self.reply(503 if hits[path] == 1 else 200, PAGE.encode() if hits[path] > 1 else b"wait")
+        if path == "/redirect":
+            return self.reply(302, b"", extra={"Location": f"http://localhost:{self.server.server_port}/ok.html"})
+        if path in routes:
+            code, body, *kind = routes[path]
+            return self.reply(code, body, *(kind or []))
+        self.reply(404, b"no")
+
+
+@pytest.fixture
+def web():
+    hits.clear()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+    server.server_close()
+
+
+def row(web, path, **over):
+    return {"id": path.strip("/").split(".")[0], "title": "เอกสารสมมติ", "url": web + path, "kind": "html", "faq": "C99-001",
+            "source_kind": "original", "allow": "yes", "note": ""} | over
+
+
+def run(rows, tmp_path):
+    out = tmp_path / "out"
+    out.mkdir(exist_ok=True)
+    done = cd.collect(rows, out, suffixes=("127.0.0.1",), delay=0, proxies={})
+    return {r["id"]: r for r in done}, out
+
+
+def test_a_good_page_is_saved_with_its_text_hash_and_only_its_main_part(web, tmp_path):
+    done, out = run([row(web, "/ok.html")], tmp_path)
+    r = done["ok"]
+    assert r["สถานะ"] == "OK" and r["ชื่อไฟล์"] == "ok.html" and r["ชนิดไฟล์"] == "html"
+    assert r["sha256"] == hashlib.sha256((out / "ok.html").read_bytes()).hexdigest() and r["FAQ ที่รอ"] == "C99-001"
+    text = (out / "ok.txt").read_text(encoding="utf-8")
+    assert "ผู้ใดรับราชการ" in text and "เมนู" not in text and "ลิขสิทธิ์" not in text
+
+
+def test_a_refusal_is_reported_and_never_worked_around(web, tmp_path):
+    done, _ = run([row(web, "/blocked"), row(web, "/missing"), row(web, "/down")], tmp_path)
+    assert done["blocked"]["สถานะ"] == "BLOCKED" and hits["/blocked"] == 1  # asked once, not again
+    assert done["missing"]["สถานะ"] == "NOT_FOUND" and hits["/missing"] == 1
+    assert done["down"]["สถานะ"] == "HTTP_ERROR" and hits["/down"] == cd.TRIES  # a server error is tried once more, no more
+
+
+def test_a_server_error_that_passes_on_the_second_try_is_taken(web, tmp_path):
+    done, _ = run([row(web, "/flaky")], tmp_path)
+    assert done["flaky"]["สถานะ"] == "OK" and hits["/flaky"] == 2
+
+
+def test_only_trusted_hosts_are_fetched_and_a_redirect_cannot_leave_them(web, tmp_path):
+    done, _ = run([row(web, "/redirect")], tmp_path)
+    assert done["redirect"]["สถานะ"] == "REFUSED_HOST"
+    out = tmp_path / "other"
+    out.mkdir()
+    untrusted = cd.collect([row(web, "/ok.html")], out, suffixes=("example.go.th",), delay=0, proxies={})[0]
+    assert untrusted["สถานะ"] == "REFUSED_HOST" and "/ok.html" not in hits  # not even asked
+    approved = cd.collect([row(web, "/ok.html", allow="approved")], out, suffixes=("example.go.th",), delay=0, proxies={})[0]
+    assert approved["สถานะ"] == "OK"  # a person's explicit exception
+    skipped = cd.collect([row(web, "/ok.html", allow="no")], out, suffixes=("127.0.0.1",), delay=0, proxies={})[0]
+    assert skipped["สถานะ"] == "NOT_ALLOWED"
+
+
+def test_robots_and_size_limits_are_honoured_before_the_body_is_read(web, tmp_path):
+    done, _ = run([row(web, "/secret"), row(web, "/big.pdf", kind="pdf")], tmp_path)
+    assert done["secret"]["สถานะ"] == "ROBOTS" and "/secret" not in hits
+    assert done["big"]["สถานะ"] == "TOO_LARGE"
+
+
+def test_a_file_that_is_not_what_it_should_be_or_whose_thai_is_damaged_is_flagged(web, tmp_path):
+    done, out = run([row(web, "/login.html", kind="pdf"), row(web, "/mojibake.html"), row(web, "/doc.pdf", kind="pdf")], tmp_path)
+    assert done["login"]["สถานะ"] == "BAD_TYPE" and not (out / "login.html").exists()  # a login page is not kept as a PDF
+    assert done["mojibake"]["สถานะ"] == "TEXT_PROBLEM" and "เสียหาย" in done["mojibake"]["ข้อสังเกต"]
+    assert done["doc"]["ชนิดไฟล์"] == "pdf" and done["doc"]["สถานะ"] in ("NO_TEXT", "TEXT_PROBLEM")  # saved, hashed, said honestly
+    assert (out / "doc.pdf").read_bytes().startswith(b"%PDF-")
+
+
+def test_a_page_with_almost_no_thai_is_not_called_readable(web, tmp_path):
+    done, out = run([row(web, "/thin.html"), row(web, "/links.html"), row(web, "/ok.html")], tmp_path)
+    for name in ("thin", "links"):
+        assert done[name]["สถานะ"] == "TEXT_PROBLEM", name
+    assert "แทบไม่มีข้อความภาษาไทย" in done["thin"]["ข้อสังเกต"] and done["ok"]["สถานะ"] == "OK"
+
+
+def test_a_pdf_copied_with_split_vowels_is_flagged_for_comparison_with_the_original(web, tmp_path):
+    done, _ = run([row(web, "/split.html")], tmp_path)
+    assert done["split"]["สถานะ"] == "TEXT_PROBLEM" and "สระอำแยกชิ้น" in done["split"]["ข้อสังเกต"]
+
+
+def test_checking_a_folder_a_run_made_counts_each_document_once(web, tmp_path):
+    done, out = run([row(web, "/ok.html")], tmp_path)
+    again = cd.ingest(out, [row(web, "/ok.html")], cd.new_folder(tmp_path / "again"))
+    assert [r["id"] for r in again] == ["ok"] and again[0]["สถานะ"] == "OK"  # ok.txt beside ok.html is not another document
+
+
+def test_the_manifest_and_the_report_say_what_to_open_by_hand(web, tmp_path):
+    done, out = run([row(web, "/ok.html"), row(web, "/blocked", title="หน้าที่ถูกปิดกั้น")], tmp_path)
+    cd.write_report(out, list(done.values()), "ทดสอบ")
+    rows = list(csv.DictReader(open(out / "manifest.csv", encoding="utf-8-sig")))
+    assert list(rows[0]) == cd.MANIFEST and {r["สถานะ"] for r in rows} == {"OK", "BLOCKED"}
+    report = (out / "REPORT.md").read_text(encoding="utf-8")
+    assert "ต้องเปิดด้วยเบราว์เซอร์แล้วบันทึกเอง" in report and "หน้าที่ถูกปิดกั้น" in report and web + "/blocked" in report
+
+
+def test_files_saved_by_hand_get_the_same_checks_in_a_new_folder_and_the_originals_stay_as_they_are(tmp_path):
+    saved = tmp_path / "saved"
+    saved.mkdir()
+    (saved / "a.html").write_text(PAGE, encoding="utf-8")
+    (saved / "b.txt").write_text(THAI, encoding="utf-8")
+    (saved / "c.pdf").write_bytes(b"<html>an error page</html>")
+    sources = [{"id": "a", "title": "ข้อ ก", "url": "https://www.example.go.th/a", "kind": "html", "faq": "C99-002", "source_kind": "original", "allow": "yes", "note": ""}]
+    out = cd.new_folder(tmp_path / "runs")
+    done = {r["id"]: r for r in cd.ingest(saved, sources, out)}
+    assert done["a"]["สถานะ"] == "OK" and done["a"]["FAQ ที่รอ"] == "C99-002" and done["a"]["หน่วยงาน (โฮสต์)"] == "www.example.go.th"
+    assert done["b"]["สถานะ"] == "OK" and done["c"]["สถานะ"] == "BAD_TYPE"
+    assert (saved / "a.html").read_text(encoding="utf-8") == PAGE and not list(saved.glob("*.txt.txt"))
+    assert cd.new_folder(tmp_path / "runs") != out  # every run has a folder of its own
+
+
+def test_thai_in_an_address_is_escaped_and_the_register_loads():
+    assert cd.clean_url("https://www.cgd.go.th/ข่าว.html?page=1&x=ก") == "https://www.cgd.go.th/%E0%B8%82%E0%B9%88%E0%B8%B2%E0%B8%A7.html?page=1&x=%E0%B8%81"
+    rows = cd.read_sources(cd.SOURCES)
+    assert len(rows) >= 25 and len({r["id"] for r in rows}) == len(rows)
+    assert {"id", "title", "url", "kind", "faq", "source_kind", "allow", "note"} <= set(rows[0])
+    assert all(r["url"].startswith("https://") and r["allow"] in ("yes", "no", "approved") for r in rows)
+    assert all(cd.trusted(__import__("urllib.parse").parse.urlsplit(r["url"]).hostname, cd.TRUSTED) or r["allow"] == "no" for r in rows)
