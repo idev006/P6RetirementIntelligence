@@ -55,7 +55,9 @@ def build(base: KnowledgeBase, texts: dict[str, str]) -> dict[str, int]:
             continue
         reading = read(entry.question, topics)
         key = (reading.topics[0] if reading.topics else "", reading.aspect, reading.subject)
-        if len(reading.topics) == 1 and reading.aspect and key not in taken:
+        # Only a plain "topic + what is asked" question may steer follow-ups: a topic word inside
+        # a longer sentence often names a person ("ผู้รับบำนาญ"), not the subject.
+        if reading.plain and key not in taken:
             base.set_category(entry.faq_id, *key)
             taken.add(key)
             counts["categorised"] += 1

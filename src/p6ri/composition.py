@@ -103,7 +103,8 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
     repository = faqs or demo_repository()
     clock = clock or BangkokClock()
     answer = AnswerEngine(repository, clock, preview)
-    retrieval = RetrievalEngine(repository, limit=8 if chooser else 5)
+    # An external helper can only pick what it is shown: give it a wide shortlist.
+    retrieval = RetrievalEngine(repository, limit=15 if chooser or chooser_for else 5)
     settings = ConfigService(config_store or InMemoryConfigStore(), ai_policy().models)
     ask = AskPipeline(retrieval, answer, chooser=chooser, chooser_for=chooser_for)
     conversation = ConversationEngine(ask, answer, repository, sessions or InMemorySessions(),
