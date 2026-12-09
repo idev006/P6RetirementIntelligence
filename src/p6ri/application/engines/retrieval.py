@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 from collections import Counter
 
-from p6ri.application.ports import SearchCatalog
+from p6ri.application.ports import SearchCatalog, change_token
 from p6ri.domain.messages import Candidate, Command, Kind, Reply
 from p6ri.domain.thai_text import normalize
 
@@ -27,6 +27,12 @@ class RetrievalEngine:
 
     def __init__(self, catalog: SearchCatalog, limit: int = 5) -> None:
         self._limit = limit
+        self._catalog = catalog
+        self._build()
+
+    def _build(self) -> None:
+        catalog = self._catalog
+        self._token = change_token(catalog)
         documents = [(entry, _ngrams(normalize(text)))
                      for entry in catalog.entries() for text in (entry.question, *entry.aliases)]
         frequency = Counter(g for _, grams in documents for g in grams)
@@ -46,6 +52,8 @@ class RetrievalEngine:
         return {g: w / length for g, w in weights.items()}
 
     def handle(self, command: Command) -> Reply:
+        if change_token(self._catalog) != self._token:  # someone edited the content
+            self._build()
         query = self._vector(_ngrams(normalize(command.payload.get("q", ""))))
         scores: dict[int, float] = {}
         for gram, weight in query.items():

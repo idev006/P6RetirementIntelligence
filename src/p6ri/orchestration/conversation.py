@@ -11,7 +11,7 @@ import secrets
 import threading
 from dataclasses import dataclass, replace
 
-from p6ri.application.ports import (Clock, Engine, GapLog, QuestionLog, SearchCatalog,
+from p6ri.application.ports import (change_token, Clock, Engine, GapLog, QuestionLog, SearchCatalog,
                                     SessionStore)
 from p6ri.domain.dialogue import (BACK_TO_SELF, JOINERS, PERSONAL_AMOUNT, PERSONAL_DATA,
                                   TOPIC_LEAD, Reading, plain_reply, read)
@@ -98,9 +98,14 @@ class ConversationEngine:
         self._default_contact = self._contact = contact
         self._config: dict = {}
         self._turn = threading.Lock()
-        self._entries = {e.faq_id: e for e in catalog.entries()}
-        self._topics = catalog.topics()
+        self._catalog = catalog
         self._related = catalog.related
+        self._load_catalog()
+
+    def _load_catalog(self) -> None:
+        self._token = change_token(self._catalog)
+        self._entries = {e.faq_id: e for e in self._catalog.entries()}
+        self._topics = self._catalog.topics()
         self._by_question = {normalize(e.question): e.faq_id for e in self._entries.values()}
 
     # ----- turn handling -----
@@ -109,6 +114,8 @@ class ConversationEngine:
         # One turn at a time: the request's settings are held on the engine, and two turns of
         # one user must not both read the same state. The LINE server already has one worker.
         with self._turn:
+            if change_token(self._catalog) != self._token:
+                self._load_catalog()
             reply = self._handle(command)
             word = particle(command.config.get("voice.name", DEFAULT_VOICE))
             reply = replace(reply, text=reply.text.replace(PARTICLE, word))
@@ -240,7 +247,7 @@ class ConversationEngine:
             if text in _NO:
                 return Turn(say(Kind.INFO, "rephrase"), self._cleared(session))
             if text in _YES:  # "yes" cannot pick one of several: ask again, infer nothing
-                entries = [self._entries[f] for f in session.options]
+                entries = [self._entries[f] for f in session.options if f in self._entries]  # one may be retired
                 return Turn(clarify_between(entries, "pick_one", "กรุณาพิมพ์เลขข้อที่ต้องการ"),
                             session)
         return None

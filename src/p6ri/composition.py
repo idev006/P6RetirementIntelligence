@@ -12,6 +12,7 @@ import secrets
 import sys
 import tempfile
 import threading
+import webbrowser
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -39,6 +40,7 @@ from p6ri.application.engines.voice import VoiceEngine
 from p6ri.application.engines.calculator import CalculatorEngine
 from p6ri.application.engines.resources import ResourceEngine
 from p6ri.application.engines.retrieval import RetrievalEngine
+from p6ri.application.engines.studio import EDITOR, StudioEngine
 from p6ri.application.ports import (BudgetLedger, Chooser, Clock, FaqRepository, GapLog,
                                     ConfigStore, SessionStore)
 from p6ri.domain.ai_policy import parse_ai_policy
@@ -52,7 +54,7 @@ from p6ri.intelligence.consensus import ConsensusChooser
 from p6ri.orchestration.ask import AskPipeline
 from p6ri.orchestration.conversation import ConversationEngine
 from p6ri.orchestration.core import CoreEngine
-from p6ri.presentation import shell
+from p6ri.presentation import shell, studio
 from p6ri.presentation.line import LineBot
 
 BANGKOK = timezone(timedelta(hours=7))  # Thailand has no daylight saving time
@@ -98,7 +100,8 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
                   gaps: GapLog | None = None,
                   config_store: ConfigStore | None = None,
                   sessions: SessionStore | None = None,
-                  chooser_for=None, audio=None, questions=None, resources=()) -> Gateway:
+                  chooser_for=None, audio=None, questions=None, resources=(),
+                  editor=None) -> Gateway:
     """faqs must also provide entries() and topics() (the search catalog)."""
     repository = faqs or demo_repository()
     clock = clock or BangkokClock()
@@ -113,6 +116,8 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
     engines = [answer, retrieval, CalculatorEngine(), ask, conversation, ThemeEngine(settings),
                ConfigEngine(settings, load_defaults()["profiles"]), VoiceEngine(audio),
                ResourceEngine(resources)]
+    if editor:
+        engines.append(StudioEngine(editor))
     return Gateway(CoreEngine(engines, settings.snapshot))
 
 
@@ -249,6 +254,28 @@ def serve_line(args: list[str]) -> None:
     server.serve_forever()
 
 
+STUDIO_PORT = 8765
+
+
+def serve_studio(args: list[str]) -> None:
+    """--studio [FILE.db] [--no-browser]: the staff's FAQ screen, on this computer only."""
+    files = [a for a in args if a.endswith(".db")]
+    path = Path(files[0]) if files else Path.cwd() / KNOWLEDGE_FILE
+    url = f"http://127.0.0.1:{STUDIO_PORT}/"
+    base = KnowledgeBase(path)
+    gateway = build_gateway(KnowledgeRepository(base, True), preview=True, editor=base)
+    try:
+        server = studio.create_server(gateway, EDITOR, STUDIO_PORT)
+    except OSError:  # already running: just open it
+        webbrowser.open(url)
+        return
+    base.backup("studio-start")
+    print(f"หน้าจัดการ FAQ: {url}\nปิดหน้าต่างนี้เมื่อเลิกใช้")
+    if "--no-browser" not in args:
+        webbrowser.open(url)
+    server.serve_forever()
+
+
 def main(argv: list[str] | None = None) -> None:
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8")
@@ -263,6 +290,9 @@ def main(argv: list[str] | None = None) -> None:
               "config.profile name=standard | config.rollback | theme.publish name=navy | "
               "resource.show [group=RES-03]")
         shell.run(gateway, sys.stdin, sys.stdout, role=SYSTEM_ADMIN)
+        return
+    if args[:1] == ["--studio"]:
+        serve_studio(args[1:])
         return
     if args[:1] == ["--line"]:
         serve_line(args[1:])

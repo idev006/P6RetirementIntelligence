@@ -459,6 +459,62 @@ class KnowledgeBase:
         return sorted([(f, "อ้างโดยตรง") for f in direct]
                       + [(f, f"ผ่านมาตรา {n}") for f, n in through.items() if f not in direct])
 
+    # ----- editing by staff -----
+
+    def categories(self) -> list[tuple[str, str]]:
+        with self._db.transaction() as c:
+            return c.execute("SELECT code,name FROM categories ORDER BY code").fetchall()
+
+    def new_code(self, category: str) -> str:
+        """The next free code of a category; staff additions start at 901."""
+        with self._db.transaction() as c:
+            used = [r[0] for r in c.execute("SELECT id FROM faq_items WHERE id LIKE ?", (f"{category}-%",))]
+        numbers = [int(i.rsplit("-", 1)[1]) for i in used if i.rsplit("-", 1)[1].isdigit()]
+        return f"{category}-{max([900, *numbers]) + 1:03d}"
+
+    def set_phrasings(self, faq_id: str, texts: tuple[str, ...], by: str) -> None:
+        """Make the other ways of asking exactly these; the ones kept keep their origin."""
+        with self._db.transaction() as c:
+            have = {r[0] for r in c.execute("SELECT text FROM phrasings WHERE faq_id=?", (faq_id,))}
+            for text in have - set(texts):
+                c.execute("DELETE FROM phrasings WHERE faq_id=? AND text=?", (faq_id, text))
+            for text in texts:
+                if text not in have:
+                    c.execute("INSERT INTO phrasings(faq_id,text,source) VALUES(?,?,?)", (faq_id, text, "expert"))
+            self._audit(c, by, "edit", "faq", faq_id)
+
+    def detail(self, faq_id: str) -> dict | None:
+        """One item as an editor sees it: the newest version, released or not."""
+        row = next((r for r in self.listing() if r["faq_id"] == faq_id), None)
+        if not row:
+            return None
+        with self._db.transaction() as c:
+            code, priority = c.execute("SELECT category_code,priority FROM faq_items WHERE id=?",
+                                       (faq_id,)).fetchone()
+            latest = c.execute("SELECT id,author FROM faq_versions WHERE faq_id=? ORDER BY version DESC "
+                               "LIMIT 1", (faq_id,)).fetchone()
+            faq = self._load(c, latest[0], PREVIEW_STATUS) if latest else None
+            reviewed = c.execute("SELECT reviewer,decision FROM reviews WHERE faq_version_id=? "
+                                 "ORDER BY id DESC LIMIT 1", (latest[0],)).fetchone() if latest else None
+            released = self._released(c).get(faq_id)
+        return {"faq_id": faq_id, "question": row["question"], "category": row["category"],
+                "category_code": code, "priority": priority, "stage": row["stage"],
+                "serving": row["serving"], "released_before": bool(released),
+                "author": latest[1] if latest else "", "reviewer": reviewed[0] if reviewed else "",
+                "phrasings": self.phrasings().get(faq_id, []), "faq": faq}
+
+    def document_list(self) -> list[dict]:
+        with self._db.transaction() as c:
+            return [{"id": i, "title": t, "status": s} for i, t, s in c.execute(
+                "SELECT d.id,d.title,v.status FROM documents d JOIN document_versions v ON v.document_id=d.id "
+                "WHERE v.id=(SELECT MAX(id) FROM document_versions w WHERE w.document_id=d.id) "
+                "ORDER BY d.title")]
+
+    def change_token(self) -> int:
+        """Grows with every recorded change, so that a running service can notice it."""
+        with self._db.transaction() as c:
+            return c.execute("SELECT COALESCE(MAX(id),0) FROM audit_events").fetchone()[0]
+
     def set_backlog_status(self, faq_id: str, status: str) -> None:
         with self._db.transaction() as c:
             c.execute("UPDATE faq_items SET backlog_status=? WHERE id=?", (status, faq_id))
@@ -517,3 +573,6 @@ class KnowledgeRepository:
 
     def related(self, faq_id: str) -> list[str]:
         return self._base.related(faq_id)
+
+    def change_token(self) -> int:
+        return self._base.change_token()
