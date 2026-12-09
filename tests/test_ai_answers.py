@@ -109,3 +109,13 @@ def test_wrapped_lines_are_offered_together_with_their_context_and_cover_every_l
     assert all(len(c) <= ai.MAX_PARAGRAPH for _, _, c in chunks) and max(last - first for first, last, _ in chunks) >= 5
     assert {n for first, last, _ in chunks for n in range(first, last)} == set(range(40))
     assert ai.windows("สั้น") == []
+
+
+def test_a_question_and_answer_page_is_cut_into_one_passage_per_question_never_between_a_question_and_its_answer():
+    page = "\n\n".join(f"คำถาม: คำถามที่ {n} เรื่องสมมติ\nคำตอบ: คำตอบของข้อ {n} ยาวพอสมควรสำหรับทดสอบ\n(ที่มา เว็บสมมติ รหัส {n})" for n in range(1, 5))
+    found = ai.windows(page)
+    assert len(found) == 4
+    assert all(c.startswith("คำถาม:") and "คำตอบ:" in c for _, _, c in found)  # the question travels with its answer
+    long_one = "คำถาม: ข้อยาว\n" + "\n".join(f"บรรทัดที่ {n} ของคำตอบที่ยาวมากเกินหนึ่งท่อน" * 3 for n in range(60)) + "\n\nคำถาม: ข้อสั้น\nคำตอบ: สั้น\n\nคำถาม: ข้อสั้นสอง\nคำตอบ: สั้น"
+    pieces = ai.windows(long_one)
+    assert all(c.startswith("คำถาม: ข้อยาว") for _, _, c in pieces[:-2]) and pieces[-1][2].startswith("คำถาม: ข้อสั้นสอง")

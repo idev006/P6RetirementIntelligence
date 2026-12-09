@@ -1,6 +1,6 @@
 """AI-drafted answers (D-18): prepare the material, check what comes back, take in only what passes.
 
-  ai_answers.py prepare DIR [--limit N] [--batches K] [--retry]
+  ai_answers.py prepare DIR [--limit N] [--batches K] [--retry] [--only C15,C20]
                                                        questions without an answer + the paragraphs of the
                                                        documents closest to each, for the drafter. Questions
                                                        tried in an earlier round are skipped unless --retry
@@ -100,6 +100,16 @@ def windows(text: str) -> list[tuple[int, int, str]]:
 
     The documents are wrapped text, so one line is rarely a whole thought."""
     lines = [line.strip() for line in text.splitlines() if line.strip()]
+    starts = [n for n, line in enumerate(lines) if line.startswith("คำถาม:")]
+    if len(starts) >= 3:  # a question-and-answer page: one question with its answer is one passage, never cut apart
+        found = []
+        for first, last in zip(starts, starts[1:] + [len(lines)]):
+            chunk = "\n".join(lines[first:last])
+            if len(chunk) <= MAX_PARAGRAPH:
+                found.append((first, last, chunk))
+            else:  # too long for one passage: its lines in windows, each led by the question so it is never lost
+                found += [(a, b, lines[first] + "\n" + c) for a, b, c in windows("\n".join(lines[first + 1:last]))]
+        return found
     found, start = [], 0
     while start < len(lines):
         end, size = start, 0
@@ -125,13 +135,14 @@ def tried_before(folder: Path) -> set[str]:
     return done
 
 
-def candidates(base: KnowledgeBase, limit: int, skip: set[str] = frozenset()) -> list[dict]:
+def candidates(base: KnowledgeBase, limit: int, skip: set[str] = frozenset(), only: tuple[str, ...] = ()) -> list[dict]:
     """Questions with no answer yet, the pilot pack's first, then the most important."""
     pilot = [line.split("|")[0].strip() for line in
              (ROOT / "docs/knowledge/pilot50.txt").read_text(encoding="utf-8").splitlines()
              if line.strip() and not line.startswith("#")]
     open_items = {r["faq_id"]: r for r in base.listing()
-                  if r["stage"] == "question" and r["faq_id"] not in skip and not r["faq_id"].startswith(OUT_OF_SCOPE)}
+                  if r["stage"] == "question" and r["faq_id"] not in skip and not r["faq_id"].startswith(OUT_OF_SCOPE)
+                  and (not only or r["faq_id"].startswith(only))}
     order = [c for c in pilot if c in open_items]
     order += sorted((c for c in open_items if c not in order), key=lambda c: (open_items[c]["priority"], c))
     phrasings = base.phrasings()
@@ -139,7 +150,7 @@ def candidates(base: KnowledgeBase, limit: int, skip: set[str] = frozenset()) ->
             for c in order[:limit]]
 
 
-def prepare(folder: Path, limit: int, batches: int, retry: bool = False) -> int:
+def prepare(folder: Path, limit: int, batches: int, retry: bool = False, only: tuple[str, ...] = ()) -> int:
     base = KnowledgeBase(ROOT / KNOWLEDGE_FILE)
     titles = dict(base.documents())
     texts = {k: v for k, v in document_texts(ROOT / "data/documents").items() if k not in EXCLUDED and v}
@@ -151,7 +162,7 @@ def prepare(folder: Path, limit: int, batches: int, retry: bool = False) -> int:
             entries.append(SearchEntry(key, chunk, ()))
     engine = RetrievalEngine(type("Catalog", (), {"entries": lambda self: entries})(), limit=PARAGRAPHS_PER_QUESTION * 3)
     chosen, skipped = [], []
-    for item in candidates(base, limit, set() if retry else tried_before(folder)):
+    for item in candidates(base, limit, set() if retry else tried_before(folder), only):
         found = engine.handle(Command("retrieval.search", {"q": " ".join([item["question"], *item["phrasings"]])})).candidates
         if not found or found[0].score < MIN_SCORE:
             skipped.append(item["faq_id"])
@@ -222,7 +233,8 @@ def main(argv: list[str]) -> int:
     if command == "prepare" and rest:
         limit = int(rest[rest.index("--limit") + 1]) if "--limit" in rest else 30
         batches = int(rest[rest.index("--batches") + 1]) if "--batches" in rest else 3
-        return prepare(Path(rest[0]), limit, batches, "--retry" in rest)
+        only = tuple(rest[rest.index("--only") + 1].split(",")) if "--only" in rest[:-1] else ()
+        return prepare(Path(rest[0]), limit, batches, "--retry" in rest, only)
     if command in ("check", "import") and rest:
         return check(Path(rest[0]), command == "import")
     print(__doc__)
