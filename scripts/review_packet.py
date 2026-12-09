@@ -1,6 +1,7 @@
 """Prepare what the FAQ reviewer (.claude/agents/faq-reviewer.md) reads.
 
-  review_packet.py [OUTPUT_DIR]    default data/review/current (ignored by Git)
+  review_packet.py [OUTPUT_DIR] [--stage STAGE]   default data/review/current (ignored by Git);
+                                                  --stage keeps only the FAQs at that stage, e.g. ai_draft
 
 Writes packet.json (latest version of each FAQ) and documents/<id>.txt, and prints the
 exact-text checks that need no model: is each quote and answer found in its document.
@@ -84,9 +85,13 @@ def write_packet(out: Path, items: list[dict], texts: dict[str, str], titles: di
 
 def main(argv: list[str]) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
-    out = Path(argv[0]) if argv else ROOT / "data" / "review" / "current"
+    out = Path(argv[0]) if argv and not argv[0].startswith("--") else ROOT / "data" / "review" / "current"
     index = json.loads((ROOT / "data" / "documents" / "index.json").read_text(encoding="utf-8"))
-    items = KnowledgeBase(ROOT / KNOWLEDGE_FILE).review_items()
+    base = KnowledgeBase(ROOT / KNOWLEDGE_FILE)
+    items = base.review_items()
+    if "--stage" in argv[:-1]:  # only the FAQs at this stage, e.g. ai_draft
+        wanted = {r["faq_id"] for r in base.listing() if r["stage"] == argv[argv.index("--stage") + 1]}
+        items = [i for i in items if i["faq_id"] in wanted]
     texts = document_texts(ROOT / "data" / "documents")
     write_packet(out, items, texts, {k: v["title"] for k, v in index.items()})
     print(f"packet: {len(items)} FAQ, {len(texts)} documents -> {out}")
