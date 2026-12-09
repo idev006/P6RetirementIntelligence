@@ -1,9 +1,9 @@
 # ผลรัน POC ในเครื่อง
 
-- เวลา: 2026-12-08T11:08:05+00:00 · commit `e4b30f8`
+- เวลา: 2026-12-09T02:55:37+00:00 · commit `aaf1e8a`
 - สภาพแวดล้อม: Windows 11, Python 3.12.10
 - คำสั่ง: `.venv/Scripts/python.exe scripts/run_poc.py` · ค่าใช้จ่าย 0 (ไม่เรียก API)
-- เทสต์ทั้งหมด: 490/490 ผ่าน
+- เทสต์ทั้งหมด: 514/514 ผ่าน
 - รายการตรวจ: PASS 55, FAIL 0, BLOCKED 19, NOT_RUN 7
 - PASS หมายถึงผ่านเฉพาะขอบเขตของการตรวจนั้น ข้อมูลในเทสต์เป็นข้อมูลสมมติ
 - สถานะใน `ssot/poc.yaml` ยังไม่เปลี่ยน
@@ -46,7 +46,7 @@
 |---|---|---|
 | raw and invalid signatures | PASS | 11/11 กรณี |
 | dedupe and redelivery | PASS | 3/3 กรณี |
-| reply timing, real LINE messages (this computer and tunnel) | PASS | 47 ข้อ: กลาง 0.34 s, p95 0.61 s, ช้าสุด 2.24 s |
+| reply timing, real LINE messages (this computer and tunnel) | PASS | 86 ข้อ: กลาง 0.39 s, p95 3.52 s, ช้าสุด 6.28 s |
 | OCI authentication | BLOCKED | ยังไม่มีบัญชี OCI |
 
 ### P03 Knowledge studio
@@ -104,14 +104,14 @@
 ### P11 PDF evidence fidelity
 | การตรวจ | ผล | หลักฐาน/เหตุผล |
 |---|---|---|
-| quote and answer found in the source text (real documents) | PASS | ข้อที่ใช้ตอบ 143 ข้อ ปัญหา 0 (ไม่นับข้อที่พักไว้ 20 ข้อ) |
+| quote and answer found in the source text (real documents) | PASS | ข้อที่ใช้ตอบ 284 ข้อ ปัญหา 0 (ไม่นับข้อที่พักไว้ 34 ข้อ) |
 | page numbers, scanned or garbled files | BLOCKED | ต้องให้ผู้เชี่ยวชาญตรวจกับหน้าต้นฉบับ |
 
 ### P12 Reliability, security, load
 | การตรวจ | ผล | หลักฐาน/เหตุผล |
 |---|---|---|
 | auth, isolation, secret scan, recovery | PASS | 7/7 กรณี |
-| 10,000 requests from 8 senders, one engine turn at a time, no AI | PASS | ผิดพลาด 0/10000, 50 คำขอ/วินาที, p50 159 ms, p95 191 ms, สูงสุด 1199 ms |
+| 10,000 requests from 8 senders, one engine turn at a time, no AI | PASS | ผิดพลาด 0/10000, 84 คำขอ/วินาที, p50 97 ms, p95 108 ms, สูงสุด 215 ms |
 | simultaneous messages of one user | PASS | 1/1 กรณี |
 | 100k volume, OCI loss, D1 quota, security test | BLOCKED | ต้องมีทรัพยากรจริงและการอนุมัติ |
 
@@ -132,7 +132,7 @@
 | PT-06 preserve conversation state | PASS | 1/1 กรณี |
 | PT-07 switch DB backend | BLOCKED | ยังไม่อนุมัติสร้าง D1 |
 | PT-08 40 UC on alternate runtime | NOT_RUN | ยังไม่ได้รันบน Workers |
-| PT-09 rebuild from Git (tests on a fresh clone) | PASS | 490 passed in 25.30s |
+| PT-09 rebuild from Git (tests on a fresh clone) | PASS | 514 passed in 17.16s |
 | PT-10 failed migration rolls back | PASS | 1/1 กรณี |
 
 ### P15 Orchestrator
