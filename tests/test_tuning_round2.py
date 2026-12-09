@@ -44,3 +44,11 @@ def test_a_short_follow_up_after_an_answer_is_not_out_of_scope(base):  # noqa: F
     assert gateway.chat("talk", "ยืมเก้าอี้สมมติได้กี่วัน")["answers"]
     assert gateway.chat("talk", "แล้วถ้ารออีก 4 เดือนล่ะ")["code"] != "out_of_scope"
     assert gateway.chat("other", "แล้วถ้ารออีก 4 เดือนล่ะ")["code"] == "out_of_scope"
+
+
+def test_a_conversation_that_is_about_the_subject_goes_on_even_when_nothing_could_be_answered():
+    gateway = build_gateway()
+    assert gateway.chat("c", "สามีเสียแล้วต้องทำอะไรบ้างเกี่ยวกับบำนาญ ไม่ทราบเลยค่ะ")["code"] != "out_of_scope"
+    assert gateway.chat("c", "แล้วต้องรอนานไหมคะ")["code"] != "out_of_scope"
+    assert gateway.chat("c", "ขอสูตรแกงเขียวหวาน")["code"] == "out_of_scope"  # and leaving the subject is still noticed
+    assert gateway.chat("c", "แล้วต้องรอนานไหมคะ")["code"] == "out_of_scope"

@@ -109,7 +109,13 @@ _DOMAIN_CUE = re.compile(
     r"ภรรยา|สามี|คู่สมรส|บุตร|ผู้รับบำนาญ|ข้าราชการ|ตำรวจ|ไม่เข้า|แบบ ?5300|ป\.? ?4|บัตรประจำตัว|หนังสือรับรอง")
 
 
-SHORT_FOLLOW_UP = 24  # a message this short, in the middle of a conversation, is read as part of it
+SHORT_FOLLOW_UP = 24  # a message this short, in the middle of a conversation, may be part of it
+_FOLLOW_UP_CUE = re.compile(r"^(?:แล้ว|ถ้า|งั้น|อีก|ต้อง|ใช่|ไม่ใช่|เมื่อไร|กี่|นาน)|(?:ล่ะ|ละ|ไหม|มั้ย|หรือเปล่า|เหรอ|ด้วย)$")
+
+
+def is_follow_up(text: str) -> bool:
+    """Short and shaped like a follow-up ("แล้วถ้า...", "...ล่ะ", "...ไหม"): it continues what was being discussed."""
+    return len(text) <= SHORT_FOLLOW_UP and bool(_FOLLOW_UP_CUE.search(_POLITE.sub("", text).strip()))
 
 
 @dataclass(frozen=True)
