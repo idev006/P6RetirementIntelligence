@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from p6ri.adapters.speech_google import API, GoogleSpeech, QuotaReached, Usage, load_api_key
+from p6ri.adapters.speech_google import API, GoogleSpeech, QuotaReached, Usage, load_api_key, sentences
 from p6ri.adapters.speech_text import Unspeakable
 
 
@@ -71,3 +71,10 @@ def test_the_key_comes_from_the_env_file_and_is_required(tmp_path):
     assert load_api_key(tmp_path, {}) == "from-file"
     with pytest.raises(RuntimeError, match="GOOGLE_TTS_API_KEY"):
         load_api_key(tmp_path / "none", {})
+
+
+def test_long_thai_text_gets_full_stops_at_its_spaces_so_no_sentence_is_too_long():
+    text = " ".join(["วลีสั้นๆ ที่ยาวพอสมควรสำหรับทดสอบการแบ่ง"] * 12)
+    out = sentences(text)
+    assert all(len(part) <= 110 for part in out.split(". ")) and out.count(". ") >= 3
+    assert sentences("สวัสดีค่ะ") == "สวัสดีค่ะ"  # a short text is left as it is

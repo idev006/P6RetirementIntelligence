@@ -18,12 +18,20 @@ from pathlib import Path
 
 from p6ri.adapters.settings import load_settings, require
 from p6ri.adapters.speech_common import RATE, QuotaReached, Usage, to_m4a  # noqa: F401  (re-exported)
-from p6ri.adapters.speech_text import Unspeakable, speech_text
+from p6ri.adapters.speech_text import Unspeakable, chunks, speech_text
 
 API = "https://texttospeech.googleapis.com/v1/text:synthesize"
 KEY_VARIABLE = "GOOGLE_TTS_API_KEY"
 MONTHLY_LIMIT = 900_000  # characters; the free allowance is 1,000,000
 MAX_REQUEST_CHARS = 1_500  # Google accepts 5,000 bytes a request and a Thai letter is 3 bytes
+
+
+SENTENCE_CHARACTERS = 110  # Google refuses a "sentence" that is too long, and Thai text has no full stops
+
+
+def sentences(spoken: str) -> str:
+    """Mark where a Thai phrase may end with a full stop (at the spaces between phrases), so no sentence is too long."""
+    return ". ".join(chunks(spoken, SENTENCE_CHARACTERS))
 
 
 def load_api_key(root: Path, environ=None) -> str:
@@ -50,6 +58,7 @@ class GoogleSpeech:
     def wav(self, spoken: str) -> bytes:
         if len(spoken) > MAX_REQUEST_CHARS:
             raise Unspeakable(f"text longer than {MAX_REQUEST_CHARS} characters")
+        spoken = sentences(spoken)
         self.usage.reserve(len(spoken))  # counted before the call: a failed call is never under-counted
         body = json.dumps({"input": {"text": spoken}, "voice": {"languageCode": self.language, "name": self.voice},
                            "audioConfig": {"audioEncoding": "LINEAR16", "sampleRateHertz": RATE}}).encode("utf-8")
