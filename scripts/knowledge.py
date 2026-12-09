@@ -38,6 +38,25 @@ from p6ri.domain.publication import STAGES  # noqa: E402
 
 MEMBER = Condition("gpf_member", ("yes",), "ท่านเป็นสมาชิก กบข. หรือไม่ (เป็น / ไม่เป็น)")
 APPROVED, DRAFTS, REMOVED = "อนุมัติ", ("ร่างแล้ว", "ตรวจแล้ว"), "ตัดออก"
+KEY_COLUMN = "ประโยคที่ตอบ"
+
+
+def effective_date(text: str) -> date:
+    """ISO, or day/month/year as Excel rewrites it (Buddhist years allowed)."""
+    text = text.strip()
+    if not text:
+        return date.min
+    parts = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", text)
+    if not parts:
+        return date.fromisoformat(text)
+    day, month, year = (int(x) for x in parts.groups())
+    return date(year - 543 if year > 2400 else year, month, day)
+
+
+def conditions_for(audience: str) -> tuple[Condition, ...]:
+    if "สมาชิก กบข" not in audience:
+        return ()
+    return (replace(MEMBER, allowed=("no",)),) if "ไม่เป็น" in audience else (MEMBER,)
 
 
 KEY_LIMIT = 300  # characters: a direct answer fits one glance
@@ -119,20 +138,22 @@ def import_csv(base: KnowledgeBase, text: str) -> tuple[dict[str, int], list[str
                      r["ข้อความอ้างอิงตรงตัว"], False)
             for r in rows if r["ข้อความอ้างอิงตรงตัว"].strip())
         try:
+            topic, aspect, subject = base.tags(code)  # the sheet has no tags: keep what is there
             base.register(
                 SearchEntry(code, first["คำถาม"].strip(), tuple(
-                    v.strip() for v in first["คำพูดแบบอื่น (ร่าง)"].split("/") if v.strip())),
+                    v.strip() for v in first["คำพูดแบบอื่น (ร่าง)"].split("/") if v.strip()),
+                    topic, aspect, subject),
                 first["หมวด"], int(first["ความสำคัญ"]))
             if state == REMOVED:
                 base.hold(code, "suspended", first["ผู้ตรวจ"].strip() or "import")
                 counts["held"] += 1
                 continue
-            since = date.fromisoformat(first["วันมีผล"].strip()) if first["วันมีผล"].strip() else date.min
-            applies = (MEMBER,) if "สมาชิก กบข" in first["ใช้กับใคร"] and \
-                "ไม่เป็น" not in first["ใช้กับใคร"] else ()
+            since = effective_date(first["วันมีผล"])
+            applies = conditions_for(first["ใช้กับใคร"])
             version = base.add_version(
                 FaqVersion(code, 1, first["คำตอบ (ผู้เชี่ยวชาญ)"], evidence, "draft", since, None,
-                           applies, spoken=first.get("ฉบับฟัง (ผู้เชี่ยวชาญ)", "").strip()),
+                           applies, spoken=first.get("ฉบับฟัง (ผู้เชี่ยวชาญ)", "").strip(),
+                           key=(first.get(KEY_COLUMN) or "").strip()),
                 first["คำถาม"].strip(), first["ผู้เขียน"].strip())
             if state == APPROVED:
                 base.review(code, version, first["ผู้ตรวจ"].strip(), "approve")

@@ -363,6 +363,28 @@ class KnowledgeBase:
 
     # ----- sections and relations (derived; never answers or evidence) -----
 
+    def tags(self, faq_id: str) -> tuple[str, str, str]:
+        """(topic, aspect, subject) of an item; empty ones when it is new."""
+        with self._db.transaction() as c:
+            row = c.execute("SELECT topic_id,aspect,subject FROM faq_items WHERE id=?",
+                            (faq_id,)).fetchone()
+        return tuple(row) if row else ("", "", "self")
+
+    def phrasings(self) -> dict[str, list[str]]:
+        with self._db.transaction() as c:
+            found: dict[str, list[str]] = {}
+            for faq_id, text in c.execute("SELECT faq_id,text FROM phrasings ORDER BY id"):
+                found.setdefault(faq_id, []).append(text)
+        return found
+
+    def current_documents(self) -> set[str]:
+        """Titles a release accepts: the newest registered version is marked current."""
+        with self._db.transaction() as c:
+            return {title for title, status in c.execute(
+                "SELECT d.title, v.status FROM documents d JOIN document_versions v ON v.document_id=d.id "
+                "WHERE v.id=(SELECT MAX(id) FROM document_versions w WHERE w.document_id=d.id)")
+                if status == "current"}
+
     def documents(self) -> list[tuple[str, str]]:
         with self._db.transaction() as c:
             return c.execute("SELECT id,title FROM documents ORDER BY id").fetchall()
