@@ -25,39 +25,37 @@ const columns = [
 ]
 
 // What was chosen lives in the address, so the back button and a shared link keep it.
+// The server filters, counts and pages: this screen only ever holds the page it shows.
 const q = computed(() => String(route.query.q || ''))
 const stage = computed(() => String(route.query.stage || ''))
 const category = computed(() => String(route.query.category || ''))
 const size = computed(() => Math.min(Math.max(parseInt(route.query.size, 10) || DEFAULT_SIZE, 1), MAX_SIZE))
-const page = computed(() => Math.max(parseInt(route.query.page, 10) || 1, 1))
+const asked = computed(() => Math.max(parseInt(route.query.page, 10) || 1, 1))
 const totalOfKinds = computed(() => Object.values(faqs.categoryCounts).reduce((a, b) => a + b, 0))
 const kinds = computed(() => faqs.categories.filter(([code]) => faqs.categoryCounts[code]))
-const visible = computed(() => {
-  const last = Math.max(1, Math.ceil(faqs.rows.length / size.value))
-  const from = (Math.min(page.value, last) - 1) * size.value
-  return faqs.rows.slice(from, from + size.value)
-})
 
 function change(next) {
   const query = { q: q.value, stage: stage.value, category: category.value,
-    size: size.value === DEFAULT_SIZE ? '' : size.value, page: page.value > 1 ? page.value : '', ...next }
+    size: size.value === DEFAULT_SIZE ? '' : size.value, page: asked.value > 1 ? asked.value : '', ...next }
   return router.replace({ query: Object.fromEntries(Object.entries(query).filter(([, v]) => v)) })
 }
 async function refresh() {
-  const reply = await faqs.fetchList({ q: q.value, stage: stage.value, category: category.value })
+  const reply = await faqs.fetchList({ q: q.value, stage: stage.value, category: category.value,
+    page: asked.value, size: size.value })
   if (reply.kind === 'error') notice.report(reply)
 }
 let typed = ''
-async function pick(next) { // a new choice starts again from page 1; the address changes, then the list is read
-  await change({ page: '', ...next })
+async function pick(next) { // the address changes first, then the page is asked of the server
+  await change(next)
   await refresh()
 }
+const filtered = (next) => pick({ page: '', ...next }) // a new choice starts again from page 1
 onMounted(() => { typed = q.value; refresh() })
 </script>
 
 <template>
   <div class="card mb-4 bg-base-100 p-4">
-    <form class="flex flex-wrap gap-3" @submit.prevent="pick({ q: typed })">
+    <form class="flex flex-wrap gap-3" @submit.prevent="filtered({ q: typed })">
       <input :value="q" type="search" :placeholder="text.searchHint" aria-label="ค้นหา"
              class="input input-bordered min-w-56 flex-1" @input="typed = $event.target.value" />
       <button class="btn btn-primary">{{ text.search }}</button>
@@ -66,19 +64,19 @@ onMounted(() => { typed = q.value; refresh() })
     <div class="mt-3 flex flex-wrap items-center gap-3">
       <label for="kind" class="font-bold">{{ text.welfareKind }}</label>
       <select id="kind" class="select select-bordered min-w-64 flex-1" :value="category"
-              @change="pick({ category: $event.target.value })">
+              @change="filtered({ category: $event.target.value })">
         <option value="">{{ text.allKinds(totalOfKinds) }}</option>
         <option v-for="[code, name] in kinds" :key="code" :value="code">{{ text.kindOption(name, faqs.categoryCounts[code]) }}</option>
       </select>
     </div>
     <div class="mt-3">
-      <StageChips :model-value="stage" :stages="faqs.stages" :counts="faqs.counts" @update:model-value="pick({ stage: $event })" />
+      <StageChips :model-value="stage" :stages="faqs.stages" :counts="faqs.counts" @update:model-value="filtered({ stage: $event })" />
     </div>
   </div>
 
   <div class="card bg-base-100 p-4">
-    <p v-if="!faqs.rows.length && !faqs.loading" class="mb-2">{{ text.nothing }}</p>
-    <DataTable :columns="columns" :rows="visible" row-key="faq_id" :caption="text.list">
+    <p v-if="!faqs.total && !faqs.loading" class="mb-2">{{ text.nothing }}</p>
+    <DataTable :columns="columns" :rows="faqs.rows" row-key="faq_id" :caption="text.list">
       <template #cell-question="{ row }">
         <RouterLink class="link link-primary" :to="`/faq/${row.faq_id}`">{{ row.question }}</RouterLink>
       </template>
@@ -87,7 +85,7 @@ onMounted(() => { typed = q.value; refresh() })
         <span :aria-label="row.serving ? text.yes : text.no">{{ row.serving ? '✓' : '–' }}</span>
       </template>
     </DataTable>
-    <Pagination :total="faqs.rows.length" :page="page" :size="size"
-                @update:page="change({ page: $event })" @update:size="change({ size: $event, page: '' })" />
+    <Pagination :total="faqs.total" :page="faqs.page" :size="size"
+                @update:page="pick({ page: $event })" @update:size="filtered({ size: $event })" />
   </div>
 </template>

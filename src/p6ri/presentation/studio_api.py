@@ -95,7 +95,8 @@ class StudioApi:
         role = user["role"]
         if path == "/api/list":
             return self._json(self._call("studio.list", role, q=query.get("q", ""), stage=query.get("stage", ""),
-                                         category=query.get("category", "")))
+                                         category=query.get("category", ""), page=query.get("page", ""),
+                                         size=query.get("size", "")))
         if path == "/api/faq":
             return self._json(self._call("studio.get", role, id=query.get("id", "")))
         if path == "/api/documents":

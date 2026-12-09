@@ -397,3 +397,25 @@ describe('room for tables', () => {
     expect(wrapper.find('main').classes()).toContain('max-w-4xl')
   })
 })
+
+describe('the server pages the list', () => {
+  it('the screen holds only the page it shows and asks the server for the next one', async () => {
+    const { wrapper, api, pinia } = await openScreen('/?size=2')
+    expect(useFaqs(pinia).rows).toHaveLength(2) // not the whole list cut up on this side
+    expect(useFaqs(pinia).total).toBe(3)
+    const ask = vi.spyOn(api, 'list')
+    await wrapper.find('button[aria-label="หน้าถัดไป"]').trigger('click')
+    await settle()
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(ask).toHaveBeenCalledWith({ q: '', stage: '', category: '', page: 2, size: 2 })
+    expect(useFaqs(pinia).rows).toHaveLength(1)
+  })
+
+  it('a new filter asks for page 1 again', async () => {
+    const { wrapper, api } = await openScreen('/?size=2&page=2')
+    const ask = vi.spyOn(api, 'list')
+    await wrapper.find('#kind').setValue('C99')
+    await settle()
+    expect(ask).toHaveBeenCalledWith({ q: '', stage: '', category: 'C99', page: 1, size: 2 })
+  })
+})

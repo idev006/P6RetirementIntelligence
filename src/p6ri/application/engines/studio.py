@@ -1,6 +1,6 @@
 """Knowledge Studio (blueprint §7): staff create, find, edit and retire FAQs.
 
-studio.list q= stage= category=   studio.get id=          studio.save id= question= ... evidence=JSON
+studio.list q= stage= category= page= size=   studio.get id=          studio.save id= question= ... evidence=JSON
 studio.approve / studio.return / studio.publish    id= version= by=
 studio.remove / studio.restore id= by=             studio.documents / studio.certify id= by=
 studio.document_add title= issuer= text= by=       keeps the text of a new document (unreviewed)
@@ -23,6 +23,8 @@ from p6ri.domain.publication import AI_DRAFT_AUTHOR, MACHINE_AUTHORS, STAGES
 from p6ri.domain.staff import NEEDS, ROLES, allowed
 
 KEY_LIMIT = 300
+DEFAULT_SIZE = 25
+MAX_SIZE = 200  # a page is never larger than this, whatever is asked
 AUDIENCES = {"": "ทุกคน", "yes": "สมาชิก กบข.", "no": "ไม่เป็นสมาชิก กบข."}
 _MEMBER = ("gpf_member", "ท่านเป็นสมาชิก กบข. หรือไม่ (เป็น / ไม่เป็น)")
 _REASONS = {  # publication problems, as the reader should hear them
@@ -61,7 +63,7 @@ class StudioEngine:
             return _no(f"ท่านไม่มีสิทธิ์ทำรายการนี้ (ต้องเป็น{need}ขึ้นไป)", "forbidden")
         p = {k: v.strip() for k, v in command.payload.items()}
         if action == "list":
-            return self._list(p.get("q", ""), p.get("stage", ""), p.get("category", ""))
+            return self._list(p)
         if action == "get":
             return self._get(p.get("id", ""))
         if action == "documents":
@@ -96,26 +98,20 @@ class StudioEngine:
 
     # ----- reading -----
 
-    def _list(self, q: str, stage: str, category: str) -> Reply:
-        """The FAQs, by kind of welfare (category). Counts of stages follow the chosen kind;
-        counts of kinds follow the search and stage, so each choice says what it would show."""
-        rows = self._editor.listing()
-        words = q.casefold().split()
-        phrasings = self._editor.phrasings() if words else {}
-        matching = [r for r in rows
-                    if all(w in " ".join((r["faq_id"], r["question"], r["category"],
-                                          *phrasings.get(r["faq_id"], ()))).casefold() for w in words)]
-        of_kind = [r for r in matching if not category or r["category_code"] == category]
-        stage_counts: dict[str, int] = {}
-        for row in of_kind:
-            stage_counts[row["stage"]] = stage_counts.get(row["stage"], 0) + 1
-        kind_counts: dict[str, int] = {}
-        for row in matching:
-            if not stage or row["stage"] == stage:
-                kind_counts[row["category_code"]] = kind_counts.get(row["category_code"], 0) + 1
-        found = [r for r in of_kind if not stage or r["stage"] == stage]
-        return _ok(rows=found, counts=stage_counts, stages=STAGES, categories=self._editor.categories(),
-                   category_counts=kind_counts)
+    def _list(self, p: dict[str, str]) -> Reply:
+        """One page of the FAQs, by kind of welfare. The database filters, counts and pages: the work
+        is that of the page, not of the whole list. Counts of stages follow the chosen kind; counts of
+        kinds follow the search and stage, so each choice says what it would show."""
+        try:
+            number, size = int(p.get("page") or 1), int(p.get("size") or DEFAULT_SIZE)
+        except ValueError:
+            number, size = 0, 0
+        if number < 1 or not 1 <= size <= MAX_SIZE:
+            return _no(f"หน้าต้องเป็นเลขตั้งแต่ 1 และขนาดหน้า 1–{MAX_SIZE}", "bad_request")
+        found = self._editor.page(p.get("q", ""), p.get("stage", ""), p.get("category", ""), number, size)
+        return _ok(rows=found["rows"], total=found["total"], page=found["page"], size=found["size"],
+                   counts=found["stage_counts"], stages=STAGES, categories=self._editor.categories(),
+                   category_counts=found["category_counts"])
 
     def _get(self, faq_id: str) -> Reply:
         extra = {"categories": self._editor.categories(), "audiences": AUDIENCES,

@@ -95,7 +95,7 @@ export function createStubApi({ setup = false } = {}) {
       if (kind === 'unsure') data.groups = []
       return ok('', { ...data, days, kind, stages: copy(state.stages) })
     },
-    async list({ q = '', stage = '', category = '' } = {}) {
+    async list({ q = '', stage = '', category = '', page = 1, size = 25 } = {}) {
       if (!state.user) return no('กรุณาเข้าสู่ระบบ', 'auth')
       const words = q.toLowerCase().split(/\s+/).filter(Boolean)
       const matching = state.rows.filter((r) =>
@@ -104,8 +104,12 @@ export function createStubApi({ setup = false } = {}) {
       const stageCounts = ofKind.reduce((all, r) => ({ ...all, [r.stage]: (all[r.stage] || 0) + 1 }), {})
       const kindCounts = matching.filter((r) => !stage || r.stage === stage)
         .reduce((all, r) => ({ ...all, [r.category_code]: (all[r.category_code] || 0) + 1 }), {})
-      return ok('', { rows: copy(ofKind.filter((r) => !stage || r.stage === stage)), counts: stageCounts,
-                      stages: copy(state.stages), categories: copy(meta.categories), category_counts: kindCounts })
+      const found = ofKind.filter((r) => !stage || r.stage === stage)
+      const last = Math.max(1, Math.ceil(found.length / size))
+      const now = Math.min(Math.max(page, 1), last)
+      return ok('', { rows: copy(found.slice((now - 1) * size, now * size)), total: found.length, page: now, size,
+                      counts: stageCounts, stages: copy(state.stages), categories: copy(meta.categories),
+                      category_counts: kindCounts })
     },
     async faq(id = '') {
       if (!state.user) return no('กรุณาเข้าสู่ระบบ', 'auth')

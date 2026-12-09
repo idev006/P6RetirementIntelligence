@@ -1,5 +1,7 @@
 """Knowledge store rules (docs/design/KNOWLEDGE_STORE.md). All content here is made up."""
 
+from p6ri.adapters.knowledge_db import SCHEMA_REVISION
+
 import csv
 import io
 import sqlite3
@@ -170,7 +172,7 @@ def test_topics_documents_and_backup(base):
     base.set_topics([Topic("t", "หัวข้อ", ("คำ",))])
     base.add_document("doc", "doc", "ab" * 32, "data/documents/doc.pdf")
     assert base.topics() == [Topic("t", "หัวข้อ", ("คำ",))] and base.counts()["documents"] == 1
-    assert current_revision(base.backup("test")) == "0005"
+    assert current_revision(base.backup("test")) == SCHEMA_REVISION
 
 
 def old_database(path):

@@ -13,12 +13,13 @@ from dataclasses import replace
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+from p6ri.adapters import faq_status
 from p6ri.adapters.sqlite_store import Transactions
 from p6ri.domain.faq import (PREVIEW_STATUS, Condition, Evidence, FaqVersion, SearchEntry, Topic,
                              content_hash)
 from p6ri.domain.publication import Authorship, publication_problems, stage
 
-SCHEMA_REVISION = "0005"
+SCHEMA_REVISION = "0006"
 BACKUPS_KEPT = 30
 
 
@@ -73,6 +74,14 @@ class KnowledgeBase:
             raise RuntimeError(f"knowledge database is at revision {revision}, this code needs "
                                f"{SCHEMA_REVISION}: run scripts/knowledge.py upgrade")
         self._db = Transactions(self.path)
+        with self._db.transaction() as c:
+            if not faq_status.in_step(c):  # first start after the upgrade, or a table that was thrown away
+                faq_status.rebuild(c)
+
+    def rebuild_status(self) -> int:
+        """Throw the list's read model away and make it again from the content (for repair and tests)."""
+        with self._db.transaction() as c:
+            return faq_status.rebuild(c)
 
     def backup(self, reason: str) -> Path:
         return backup(self.path, reason)
@@ -144,6 +153,7 @@ class KnowledgeBase:
             for text in entry.aliases:
                 c.execute("INSERT OR IGNORE INTO phrasings(faq_id,text,source) VALUES(?,?,?)",
                           (entry.faq_id, text, source))
+            faq_status.refresh(c, [entry.faq_id])
 
     # ----- content versions and review -----
 
@@ -183,6 +193,7 @@ class KnowledgeBase:
                 c.execute("INSERT INTO faq_references(faq_version_id,evidence_id,display_order) "
                           "VALUES(?,?,?)", (row, evidence, order))
             self._audit(c, author or "system", "new_version", "faq", faq.faq_id)
+            faq_status.refresh(c, [faq.faq_id])
         return faq.version
 
     def _row(self, c, faq_id: str, version: int):
@@ -202,6 +213,7 @@ class KnowledgeBase:
             c.execute("INSERT INTO reviews(faq_version_id,reviewer,decision,comment,at) "
                       "VALUES(?,?,?,?,?)", (row, reviewer, decision, comment, _now()))
             self._audit(c, reviewer, decision, "faq", f"{faq_id} v{version}")
+            faq_status.refresh(c, [faq_id])
 
     # ----- release and holds -----
 
@@ -245,11 +257,13 @@ class KnowledgeBase:
             raise PublicationRefused(f"{faq_id}: {'; '.join(problems)}")
 
     def _write_release(self, c, items: dict[str, int], by: str, note: str) -> int:
+        before = self._released(c)
         release = c.execute("INSERT INTO releases(at,released_by,note) VALUES(?,?,?)",
                             (_now(), by, note)).lastrowid
         c.executemany("INSERT INTO release_items VALUES(?,?)",
                       [(release, row) for row in items.values()])
         self._audit(c, by, "release", "release", str(release))
+        faq_status.refresh(c, [f for f in {*before, *items} if before.get(f) != items.get(f)])
         return release
 
     def release(self, versions: list[tuple[str, int]], by: str, remove: tuple[str, ...] = (),
@@ -292,6 +306,7 @@ class KnowledgeBase:
         c.execute("INSERT INTO holds(faq_id,reason,held_by,at) VALUES(?,?,?,?)",
                   (faq_id, reason, by, _now()))
         self._audit(c, by, f"hold:{reason}", "faq", faq_id)
+        faq_status.refresh(c, [faq_id])
 
     def hold(self, faq_id: str, reason: str, by: str) -> None:
         with self._db.transaction() as c:
@@ -302,6 +317,7 @@ class KnowledgeBase:
             c.execute("UPDATE holds SET lifted_at=?, lifted_by=? WHERE faq_id=? AND lifted_at=''",
                       (_now(), by, faq_id))
             self._audit(c, by, "lift", "faq", faq_id)
+            faq_status.refresh(c, [faq_id])
 
     # ----- reading -----
 
@@ -484,13 +500,14 @@ class KnowledgeBase:
                 if text not in have:
                     c.execute("INSERT INTO phrasings(faq_id,text,source) VALUES(?,?,?)", (faq_id, text, "expert"))
             self._audit(c, by, "edit", "faq", faq_id)
+            faq_status.refresh(c, [faq_id])
 
     def detail(self, faq_id: str) -> dict | None:
         """One item as an editor sees it: the newest version, released or not."""
-        row = next((r for r in self.listing() if r["faq_id"] == faq_id), None)
-        if not row:
-            return None
         with self._db.transaction() as c:
+            row = faq_status.row(c, faq_id)
+            if not row:
+                return None
             code, priority = c.execute("SELECT category_code,priority FROM faq_items WHERE id=?",
                                        (faq_id,)).fetchone()
             latest = c.execute("SELECT id,author FROM faq_versions WHERE faq_id=? ORDER BY version DESC "
@@ -498,12 +515,15 @@ class KnowledgeBase:
             faq = self._load(c, latest[0], PREVIEW_STATUS) if latest else None
             reviewed = c.execute("SELECT reviewer,decision FROM reviews WHERE faq_version_id=? "
                                  "ORDER BY id DESC LIMIT 1", (latest[0],)).fetchone() if latest else None
-            released = self._released(c).get(faq_id)
+            phrasings = [r[0] for r in c.execute("SELECT text FROM phrasings WHERE faq_id=? ORDER BY id", (faq_id,))]
+            released = c.execute(
+                "SELECT 1 FROM faq_versions v WHERE v.faq_id=? AND EXISTS (SELECT 1 FROM release_items i "
+                "WHERE i.release_id=(SELECT MAX(id) FROM releases) AND i.faq_version_id=v.id)", (faq_id,)).fetchone()
         return {"faq_id": faq_id, "question": row["question"], "category": row["category"],
                 "category_code": code, "priority": priority, "stage": row["stage"],
                 "serving": row["serving"], "released_before": bool(released),
                 "author": latest[1] if latest else "", "reviewer": reviewed[0] if reviewed else "",
-                "phrasings": self.phrasings().get(faq_id, []), "faq": faq}
+                "phrasings": phrasings, "faq": faq}
 
     def document_list(self) -> list[dict]:
         with self._db.transaction() as c:
@@ -520,32 +540,17 @@ class KnowledgeBase:
     def set_backlog_status(self, faq_id: str, status: str) -> None:
         with self._db.transaction() as c:
             c.execute("UPDATE faq_items SET backlog_status=? WHERE id=?", (status, faq_id))
+            faq_status.refresh(c, [faq_id])
 
     def listing(self) -> list[dict]:
-        """Every FAQ with the stage it is in, for people who manage the content."""
+        """Every FAQ with the stage it is in (the whole read model; a screen should use page())."""
         with self._db.transaction() as c:
-            released = self._released(c)
-            ever = {r[0] for r in c.execute("SELECT DISTINCT v.faq_id FROM release_items i JOIN "
-                                            "faq_versions v ON v.id=i.faq_version_id")}
-            held = {r[0] for r in c.execute("SELECT faq_id FROM holds WHERE lifted_at=''")}
-            rows = []
-            for faq_id, category, priority, question, backlog, category_code in c.execute(
-                    "SELECT i.id,g.name,i.priority,i.question_draft,i.backlog_status,i.category_code FROM faq_items i "
-                    "JOIN categories g ON g.code=i.category_code ORDER BY i.id").fetchall():
-                latest = c.execute("SELECT id,version,question,author FROM faq_versions WHERE faq_id=? "
-                                   "ORDER BY version DESC LIMIT 1", (faq_id,)).fetchone()
-                decision = c.execute("SELECT decision FROM reviews WHERE faq_version_id=? ORDER BY id "
-                                     "DESC LIMIT 1", (latest[0],)).fetchone() if latest else None
-                code = stage(has_version=latest is not None, author=latest[3] if latest else "",
-                             decision=decision[0] if decision else "",
-                             released=latest is not None and released.get(faq_id) == latest[0],
-                             released_before=faq_id in ever and faq_id not in released,
-                             held=faq_id in held, backlog_status=backlog)
-                rows.append({"faq_id": faq_id, "category": category, "category_code": category_code, "priority": priority,
-                             "question": latest[2] if latest else question,
-                             "version": latest[1] if latest else 0, "stage": code,
-                             "serving": faq_id in released and faq_id not in held})
-        return rows
+            return faq_status.everything(c)
+
+    def page(self, q: str = "", stage: str = "", category: str = "", number: int = 1, size: int = 25) -> dict:
+        """One page of the list, filtered and counted by the database."""
+        with self._db.transaction() as c:
+            return faq_status.page(c, q, stage, category, number, size)
 
     def counts(self) -> dict[str, int]:
         with self._db.transaction() as c:

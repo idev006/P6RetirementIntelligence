@@ -13,6 +13,8 @@ export const useFaqs = defineStore('faqs', () => {
   const rows = ref([])
   const counts = ref({})
   const categories = ref([])
+  const total = ref(0)
+  const page = ref(1)
   const categoryCounts = ref({})
   const stages = ref({})
   const loading = ref(false)
@@ -30,7 +32,7 @@ export const useFaqs = defineStore('faqs', () => {
     const reply = await api.list(query)
     loading.value = false
     if (reply.kind !== 'error') {
-      ({ rows: rows.value, counts: counts.value, stages: stages.value } = reply.data)
+      ({ rows: rows.value, counts: counts.value, stages: stages.value, total: total.value, page: page.value } = reply.data)
       categories.value = reply.data.categories
       categoryCounts.value = reply.data.category_counts
     }
@@ -71,6 +73,6 @@ export const useFaqs = defineStore('faqs', () => {
   const act = (action) => api.act(action, { id: item.value.faq_id, version: item.value.version })
   const addEvidence = () => form.value.evidence.push(blankEvidence())
 
-  return { rows, counts, categories, categoryCounts, stages, loading, item, form, documents, similar, dirty, isNew,
+  return { rows, total, page, counts, categories, categoryCounts, stages, loading, item, form, documents, similar, dirty, isNew,
            fetchList, open, save, act, addEvidence }
 })

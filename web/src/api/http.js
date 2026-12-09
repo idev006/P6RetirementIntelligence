@@ -37,8 +37,8 @@ export function createHttpApi(base = '') {
     unmet: ({ days = 30, kind = 'no_faq' } = {}) =>
       request(`/api/unmet?${new URLSearchParams({ days, kind })}`),
     userAction: (action, fields) => post(`/api/users/${action}`, fields),
-    list: ({ q = '', stage = '', category = '' } = {}) =>
-      request(`/api/list?${new URLSearchParams({ q, stage, category })}`),
+    list: ({ q = '', stage = '', category = '', page = 1, size = 25 } = {}) =>
+      request(`/api/list?${new URLSearchParams({ q, stage, category, page, size })}`),
     faq: (id = '') => request(`/api/faq?${new URLSearchParams({ id })}`),
     documents: () => request('/api/documents'),
     addDocument: ({ title, issuer = '', text }) => post('/api/documents/add', { title, issuer, text }),

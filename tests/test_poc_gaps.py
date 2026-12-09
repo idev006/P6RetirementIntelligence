@@ -1,5 +1,7 @@
 """POC checks that no earlier test covered (ssot/poc.yaml). All content is made up."""
 
+from p6ri.adapters.knowledge_db import SCHEMA_REVISION
+
 import shutil
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
@@ -43,7 +45,7 @@ def test_failed_migration_leaves_the_database_as_it_was(tmp_path):
     c.commit()
     c.close()
     upgrade(path)
-    assert current_revision(path) == "0005"
+    assert current_revision(path) == SCHEMA_REVISION
 
 
 def test_backup_restores_to_a_new_place_with_the_same_answers(base, tmp_path):  # noqa: F811
