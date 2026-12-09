@@ -42,7 +42,7 @@ $env:PYTHONPATH = "src"; .\.venv\Scripts\python.exe -m p6ri.composition
 ```powershell
 $env:PYTHONPATH = "src"; .\.venv\Scripts\python.exe -m p6ri.composition --poc data\poc\faq.json
 ```
-แล้วพิมพ์ เช่น `ask กบข คืออะไร` · วัดผลด้วย `scripts\eval_poc.py dev`
+แล้วพิมพ์ เช่น `ask กบข คืออะไร` · วัดผลด้วย `scripts\poc_intent.py`
 
 ## เพิ่ม engine ใหม่
 1. เขียน class ใน `src/p6ri/application/engines/` ตามสัญญา `Engine` ใน `application/ports.py`

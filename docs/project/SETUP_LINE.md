@@ -29,7 +29,7 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 notepad .env
 ```
 กรอก `LINE_CHANNEL_SECRET=`, `LINE_CHANNEL_ACCESS_TOKEN=` และ `LINE_TESTER_IDS=` (user ID ของผู้ทดสอบ คั่นด้วยจุลภาค) แล้วบันทึก
-`.env` เป็นที่เก็บค่าลับแห่งเดียวของโครงการ ถ้ามีไฟล์จดค่าแยกไว้ ใช้ `scripts\consolidate_secrets.py` รวมเข้า `.env` แล้วลบไฟล์เดิม
+`.env` เป็นที่เก็บค่าลับแห่งเดียวของโครงการ ใส่ค่าตามชื่อใน `.env.example` และอย่าเก็บสำเนาในไฟล์อื่น
 
 9. แจ้ง Claude ว่า "ตั้งค่า LINE แล้ว" — **ยังไม่ต้องตั้ง Webhook URL** จนกว่า Claude จะให้ URL
 
