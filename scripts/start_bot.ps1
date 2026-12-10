@@ -96,7 +96,12 @@ foreach ($i in 1..4) {  # a new address may need a moment before LINE accepts it
     & $Python -X utf8 scripts\line_webhook.py set $url | Out-Null
     $code = $LASTEXITCODE
     $ErrorActionPreference = "Stop"
-    if ($code -eq 0) { Write-Host "พร้อมใช้งาน ทดลองพิมพ์ใน LINE ได้เลย"; exit 0 }
+    if ($code -eq 0) {
+        $ErrorActionPreference = "Continue"  # the menu's links follow the new address
+        & $Python -X utf8 scripts\line_richmenu.py install | Out-Null
+        if ($LASTEXITCODE -ne 0) { Write-Host "เมนู LINE ยังไม่อัปเดต" }
+        Write-Host "พร้อมใช้งาน ทดลองพิมพ์ใน LINE ได้เลย"; exit 0
+    }
     Start-Sleep -Seconds 15
 }
 Write-Host "LINE ยังไม่รับที่อยู่ใหม่ ลองดับเบิลคลิกอีกครั้งในอีกสักครู่"

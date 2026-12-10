@@ -58,6 +58,12 @@ function Show-Link([string]$Url) {
     Write-Host "บันทึกไว้ที่ data\calc\team_link.txt"
 }
 
+function Update-Menu {  # the LINE menu's calculator button follows the new address
+    $ErrorActionPreference = "Continue"
+    & $Python -X utf8 scripts\line_richmenu.py install | Out-Null
+    if ($LASTEXITCODE -ne 0) { Write-Host "เมนู LINE ยังไม่อัปเดต" }
+}
+
 if ($Stop) {
     Write-Host "ปิดแล้ว $(Stop-Calc) โปรเซส"
     exit 0
@@ -101,9 +107,10 @@ foreach ($i in 1..30) {
 }
 if (-not $url) { Write-Host "อุโมงค์ไม่ให้ที่อยู่ภายใน 60 วินาที ตรวจอินเทอร์เน็ตแล้วลองใหม่"; exit 1 }
 foreach ($i in 1..24) {  # a new address needs a moment before it can be reached
-    if (Test-Health $url) { Show-Link $url; exit 0 }
+    if (Test-Health $url) { Show-Link $url; Update-Menu; exit 0 }
     Start-Sleep -Seconds 5
 }
 Show-Link $url
+Update-Menu
 Write-Host "ที่อยู่ยังไม่ตอบจากภายนอก ลองเปิดลิงก์ในอีกสักครู่ หรือรัน start_calc.cmd -Status"
 exit 1

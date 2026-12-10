@@ -19,7 +19,8 @@ CONFIG = json.loads((ROOT / "config" / "menu.json").read_text(encoding="utf-8"))
 
 def test_every_button_has_a_reply():
     sections = {normalize(k) for k in CONFIG["sections"]}
-    for say in (s for row in CONFIG["buttons"] for s in row):
+    for entry in (s for row in CONFIG["buttons"] for s in row):
+        say = entry["say"] if isinstance(entry, dict) else entry
         assert normalize(say) in sections or build_gateway().chat("u", say)["code"] == "handoff", say
 
 
@@ -28,6 +29,17 @@ def test_the_squares_cover_the_picture_without_overlapping():
     areas = [a["bounds"] for a in menu["areas"]]
     assert len(areas) == 6 and sum(a["width"] * a["height"] for a in areas) == 2500 * 1686
     assert (ROOT / CONFIG["image"]).stat().st_size < 1_000_000  # LINE's limit
+
+
+def test_buttons_open_web_pages_only_while_their_address_is_known(tmp_path):
+    (tmp_path / "data" / "state").mkdir(parents=True)
+    (tmp_path / "data" / "state" / "tunnel.log").write_text(
+        "https://api.trycloudflare.com https://old-one-here.trycloudflare.com https://new-one-here.trycloudflare.com")
+    assert line_richmenu.links(tmp_path) == {"contact": "https://new-one-here.trycloudflare.com/contact"}
+    actions = [a["action"] for a in line_richmenu.definition(CONFIG, line_richmenu.links(tmp_path))["areas"]]
+    assert actions[5] == {"type": "uri", "label": "ติดต่อเจ้าหน้าที่",
+                          "uri": "https://new-one-here.trycloudflare.com/contact"}
+    assert actions[4]["type"] == "message"  # no calculator running: the bot answers instead
 
 
 def test_a_section_lists_only_questions_that_can_be_answered_and_one_tap_answers(base, monkeypatch):  # noqa: F811
