@@ -134,7 +134,8 @@ def test_consensus(first, second, expected):
 def test_disagreement_asks_instead_of_answering():
     result = ask(ConsensusChooser(Fixed("B"), Fixed(NONE)), "จองห้องประชุม")
     assert (result["kind"], result["code"], result["answers"]) == ("clarify", "confirm", [])
-    assert [c["faq_id"] for c in result["candidates"]] == ["B"]
+    # The model's pick comes first; other close questions are offered after it to tap.
+    assert [c["faq_id"] for c in result["candidates"]] == ["B", "A"]
 
 
 def test_either_or_question_marker_is_not_negation():

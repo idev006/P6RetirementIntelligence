@@ -32,6 +32,10 @@ class Policy:
     ai_sure: float = 0.40
     # Below this similarity a question is not worth offering when nothing was chosen.
     min_offer: float = 0.20
+    # When an external helper is in doubt, this many questions are offered to tap: its own picks
+    # first, then the closest others down to fill_score. More buttons, fewer dead ends.
+    choices: int = 5
+    fill_score: float = 0.10
     # Compound terms that name a different right than their shorter parts. A question
     # that mentions one may only be answered by an FAQ whose question mentions it too.
     key_terms: tuple[str, ...] = ("บำเหน็จดำรงชีพ", "บำเหน็จตกทอด", "เงินช่วยพิเศษ")
@@ -75,8 +79,18 @@ class AskPipeline:
         gate = self._answer.handle(Command("answer.get", {"faq_ids": top.faq_id, **facts}))
         if not gate.code.startswith("missing:"):
             return None
-        return replace(gate, text=f"เรื่อง: {top.question}\n{gate.text}", candidates=tuple(offered),
+        text = f"เรื่อง: {top.question}\n{gate.text}"
+        if len(offered) > 1:  # numbered from 1: what the numbers pick is the list after the first
+            others = "\n".join(f"{i}) {c.question}" for i, c in enumerate(offered[1:], 1))
+            text += f"\n\nถ้าไม่ใช่เรื่องนี้ เลือกเลขข้อ:\n{others}"
+        return replace(gate, text=text, candidates=tuple(offered),
                        data={**gate.data, "confirming": "1"}, trace=(*trace, why, gate.code))
+
+    @staticmethod
+    def _filled(first: list[Candidate], relevant: list[Candidate], policy: Policy) -> list[Candidate]:
+        have = {c.faq_id for c in first}
+        others = [c for c in relevant if c.faq_id not in have and c.score >= policy.fill_score]
+        return [*first, *others][: max(policy.choices, len(first))]
 
     def handle(self, command: Command) -> Reply:
         policy, chooser = self._configured(command.config)
@@ -119,6 +133,8 @@ class AskPipeline:
             trace.append("choose" if choice else "choose:unavailable")
         if isinstance(choice, tuple):
             proposed = [c for c in relevant if c.faq_id in choice]
+            if "bare_term" not in trace:
+                proposed = self._filled(proposed, relevant, policy)
             options = "\n".join(f"{i}) {c.question}" for i, c in enumerate(proposed, 1))
             lead = "ต้องการถามข้อนี้ใช่หรือไม่" if len(proposed) == 1 else "หมายถึงข้อใด (พิมพ์เลขข้อ)"
             return stop(Kind.CLARIFY, "confirm", f"{lead}\n{options}", proposed)
@@ -128,6 +144,7 @@ class AskPipeline:
             close = [c for c in relevant if c.score >= policy.min_offer][: policy.max_options]
             if not close:  # saying "not yet" beats asking the user to pick unrelated questions
                 return stop(Kind.ABSTAIN, "no_match", "ยังไม่มีคำตอบที่ตรงกับคำถามนี้", found[:1])
+            close = self._filled(close, relevant, policy)
             options = "\n".join(f"{i}) {c.question}" for i, c in enumerate(close, 1))
             return stop(Kind.CLARIFY, "ambiguous", f"หมายถึงข้อใด\n{options}", close)
         if choice:
@@ -155,8 +172,7 @@ class AskPipeline:
             lead = "ต้องการถามข้อนี้ใช่หรือไม่" if len(offered) == 1 else "หมายถึงข้อใด (พิมพ์เลขข้อ)"
             return stop(Kind.CLARIFY, "unsure", f"{lead}\n{options}", offered)
         if choice and top.score < policy.ai_sure:
-            others = [c for c in relevant if c.faq_id != top.faq_id and c.score >= policy.min_offer]
-            offered = [top, *others][: policy.max_options]
+            offered = self._filled([top], relevant, policy)
             if asked := self._ask_fact(command, top, offered, trace, "unsure"):
                 return asked
             options = "\n".join(f"{i}) {c.question}" for i, c in enumerate(offered, 1))

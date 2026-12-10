@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 
 from p6ri.application.ports import (change_token, Clock, Engine, GapLog, QuestionLog, SearchCatalog,
                                     SessionStore)
-from p6ri.domain.dialogue import (BACK_TO_SELF, MAX_QUESTION, OFF_MENU_BENEFIT, is_follow_up, JOINERS, PERSONAL_AMOUNT, PERSONAL_DATA,
+from p6ri.domain.dialogue import (BACK_TO_SELF, MAX_QUESTION, OFF_MENU_BENEFIT, family_overview, is_follow_up, JOINERS, PERSONAL_AMOUNT, PERSONAL_DATA,
                                   TOPIC_LEAD, Reading, plain_reply, read)
 from p6ri.domain.faq import SearchEntry
 from p6ri.domain.messages import Candidate, Choice, Command, Kind, Reply
@@ -199,6 +199,8 @@ class ConversationEngine:
             return replace(say(Kind.INFO, "reset"), choices=self._topic_buttons())
 
         section = self._sections.get(normalize(question))
+        if not section and (whose := family_overview(question)):
+            section = self._sections.get(normalize(f"ภาพรวม{whose}"))
         if section:
             return self._section(user, section, session, today)
 
@@ -234,7 +236,10 @@ class ConversationEngine:
                     if reply.answers[0].key and not reply.data.get("full") else ())
             return more + tuple(Choice(f"ถามต่อข้อ {i}", e.question) for i, e in enumerate(found, 1))
         if reply.code == "missing:gpf_member":
-            other = (Choice(_NOT_THIS, _NOT_THIS),) if reply.data.get("confirming") else ()
+            other: tuple[Choice, ...] = ()
+            if reply.data.get("confirming"):  # the other questions by number, or just a way out
+                other = tuple(Choice(f"ข้อ {i}", str(i)) for i in range(1, len(reply.candidates))) or (
+                    Choice(_NOT_THIS, _NOT_THIS),)
             return (Choice("เป็น", "เป็น"), Choice("ไม่เป็น", "ไม่เป็น"), *other)
         if reply.kind is not Kind.CLARIFY or not reply.candidates:
             # No dead ends: whatever was not answered still offers somewhere to go.

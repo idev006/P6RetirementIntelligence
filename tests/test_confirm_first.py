@@ -81,3 +81,16 @@ def test_saying_it_is_not_that_subject_leaves_the_question(base):  # noqa: F811
     assert "ไม่ใช่เรื่องนี้" in [c["value"] for c in asked["choices"]]
     assert gateway.chat("u", "ไม่ใช่เรื่องนี้")["answers"] == []
     assert gateway.chat("u", "เป็น")["answers"] == []
+
+
+def test_up_to_five_questions_are_offered_the_pick_first():
+    found = Found(Candidate("A", "เอ", 0.3), *[Candidate(i, i, 0.2) for i in "BCDEF"], Candidate("G", "จี", 0.05))
+    reply = AskPipeline(found, Answers(), chooser=Picks("C")).handle(Command("ask", {"q": "อยากทราบเรื่องหนึ่ง"}, config={}))
+    assert [c.faq_id for c in reply.candidates] == ["C", "A", "B", "D", "E"]
+
+
+def test_the_membership_question_lets_another_one_be_picked_by_number():
+    found = Found(Candidate("A", "คำถามเอ", 0.3), Candidate("B", "คำถามบี", 0.25))
+    reply = AskPipeline(found, NeedsMembership(), chooser=Picks("A")).handle(
+        Command("ask", {"q": "อยากทราบเรื่องหนึ่ง"}, config={}))
+    assert "1) คำถามบี" in reply.text

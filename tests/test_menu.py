@@ -8,9 +8,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import line_richmenu  # noqa: E402
+import pytest  # noqa: E402
 from p6ri.adapters.knowledge_db import KnowledgeRepository  # noqa: E402
 from p6ri.adapters.memory import InMemorySessions  # noqa: E402
 from p6ri.composition import build_gateway  # noqa: E402
+from p6ri.domain.dialogue import family_overview  # noqa: E402
 from p6ri.domain.thai_text import normalize  # noqa: E402
 from test_knowledge_db import CLOCK, QUESTION, approve, base  # noqa: E402,F401
 
@@ -53,3 +55,18 @@ def test_a_section_lists_only_questions_that_can_be_answered_and_one_tap_answers
     assert gateway.chat("u", listed["choices"][0]["value"])["answers"][0]["faq_id"] == "A"
     gateway.chat("u", "เมนูทดสอบ")
     assert gateway.chat("u", "1")["answers"][0]["faq_id"] == "A"
+
+
+@pytest.mark.parametrize(("asked", "whose"), [
+    ("หลังจากที่ผมเกษียณ พ่อแม่ของผมยังได้รับสวัสดิการหรือไม่ อะไรบ้าง", "บิดามารดา"),
+    ("ภรรยาผมมีสวัสดิการอะไรบ้าง", "คู่สมรส"),
+    ("ลูกได้สิทธิอะไรบ้างครับ", "บุตร"),
+    ("หลังจากเกษียณจะได้รับสวัสดิการในด้านใดบ้าง พ่อแม่บุตรภรรยายังได้รับสวัสดิการหรือไม่", "ครอบครัว"),
+    ("พ่อแม่ใช้สิทธิรักษาพยาบาลได้ไหม", ""),  # one benefit: the search answers it
+    ("แม่ผมใช้สิทธิได้ไหม", ""),
+    ("ผู้รับบำนาญมีสวัสดิการอะไรบ้าง", ""),
+])
+def test_a_broad_question_about_relatives_gets_their_list(asked, whose):
+    assert family_overview(asked) == whose
+    if whose:
+        assert f"ภาพรวม{whose}" in CONFIG["sections"]

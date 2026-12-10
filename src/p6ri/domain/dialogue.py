@@ -30,8 +30,28 @@ PERSONAL_AMOUNT = re.compile(
 
 JOINERS = re.compile(r"และ|แล้วก็|พร้อมทั้ง")  # more than one thing is being asked
 
+# "What does my family get?": broad, so no single FAQ answers it; a list to pick from does.
+_BROAD = re.compile(r"สวัสดิการ.*(?:อะไร|บ้าง|หรือไม่|ไหม|มั้ย)|(?:สิทธิ|สิทธิประโยชน์)(?:อะไร|ใด)บ้าง|ได้(?:รับ)?อะไรบ้าง")
+_NARROW = re.compile(r"รักษา|พยาบาล|หมอ|ค่าเทอม|เล่าเรียน|การศึกษา|ตกทอด|บำนาญ|บำเหน็จ|กบข|สหกรณ์|ฌาปนกิจ|บ้านพัก|เช่า")
+_RELATIVES = (("บิดามารดา", re.compile(r"พ่อ|แม่|บิดา|มารดา")),
+              ("คู่สมรส", re.compile(r"ภรรยา|สามี|คู่สมรส|เมีย")),
+              ("บุตร", re.compile(r"ลูก(?!น้อง|จ้าง|หนี้|ค้า)|บุตร")))
+
+
+def family_overview(text: str) -> str:
+    """Whose benefits are asked about in general: one relative, "ครอบครัว" for several, else empty."""
+    plain = normalize(text)
+    if not _BROAD.search(plain) or _NARROW.search(plain):
+        return ""
+    named = [name for name, words in _RELATIVES if words.search(plain)]
+    if len(named) == 1 and "ครอบครัว" not in plain:
+        return named[0]
+    return "ครอบครัว" if named or "ครอบครัว" in plain else ""
+
+
 # Benefits that the topic menu (which is about pension money) does not list.
-OFF_MENU_BENEFIT = re.compile(r"รักษา|พยาบาล|หาหมอ|ค่าหมอ|ค่าเล่าเรียน|ค่าเทอม|การศึกษา")
+OFF_MENU_BENEFIT = re.compile(r"รักษา|พยาบาล|หาหมอ|ค่าหมอ|รพ|โรงบาล|เบิกจ่ายตรง|บัตรทอง|ประกันสังคม|"
+                              r"ค่าเล่าเรียน|ค่าเทอม|การศึกษา")
 
 # First match wins, so the order is part of the rule.
 _ACTS = (
