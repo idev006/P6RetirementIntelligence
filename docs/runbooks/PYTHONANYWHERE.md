@@ -9,13 +9,19 @@
 
 แบบ WSGI ต่างจากปกติ: ถาม AI สองตัวทีละตัว (ช้าลง), ไม่มีงานรายวันอัตโนมัติ, ไม่มีการค้นตามความหมาย, บอทและเครื่องคำนวณอยู่ที่อยู่เดียวกัน
 
-สถานะ: ทดสอบอัตโนมัติในเครื่องแล้ว (`tests/test_wsgi.py`) **ยังไม่ได้ลองบน PythonAnywhere จริง**
+สถานะ: **ใช้งานจริงแล้วตั้งแต่ 2026-12-10** ที่ https://thaipoliceregion6.pythonanywhere.com (Python 3.12, มี ffmpeg; ทดสอบบนเซิร์ฟเวอร์แล้วว่า AI ตอบและสร้างเสียงได้)
 
 ## 1. เจ้าของสมัครบัญชี
 สมัครแพ็กเกจ Beginner (ฟรี) ที่ pythonanywhere.com ชื่อผู้ใช้จะกลายเป็นที่อยู่เว็บ `ชื่อผู้ใช้.pythonanywhere.com`
 
 ## 2. อัปโหลดไฟล์ไปที่ `/home/ชื่อผู้ใช้/p6ri/`
 ต้องได้รับอนุมัติก่อน เพราะมีกุญแจ ประวัติแชต และ LINE user ID
+
+สร้างไฟล์เดียวด้วย `scripts\pack_server.py https://ชื่อผู้ใช้.pythonanywhere.com` ได้ `data/deploy/p6ri.zip` อัปโหลดในหน้า Files แล้วใน Bash console สั่ง `mkdir -p p6ri && cd p6ri && unzip -oq ~/p6ri.zip && rm ~/p6ri.zip && chmod 600 .env` จากนั้นลบ zip ในเครื่อง
+
+**ระวัง:** zip มีฐานข้อมูล ถ้าอัปเดตโค้ดอย่างเดียว อย่าแตกทับ `data/` เพราะประวัติบนเซิร์ฟเวอร์จะหาย (`unzip -oq ~/p6ri.zip 'src/*' 'config/*' 'web/*'`)
+
+ในไฟล์มี
 
 - โค้ด: `src/`, `config/`, `ssot/`, `web/dist-calc/`
 - ข้อมูล: `data/knowledge/knowledge.db`, `data/state/p6ri.db` (หยุดบอทในเครื่องก่อนคัดลอก), `data/audio/`, `data/calc/trial_code.txt`
