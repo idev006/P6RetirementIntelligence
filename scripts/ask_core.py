@@ -32,7 +32,9 @@ def reply_record(gateway, who: str, text: str, stages: dict[str, str]) -> dict:
             "answers": [{"faq_id": a.get("faq_id", ""), "stage": stages.get(a.get("faq_id", ""), ""), "text": str(a.get("text", ""))[:400]}
                         for a in reply["answers"]],
             "candidates": [{"faq_id": c["faq_id"], "score": c["score"], "question": c.get("question", "")[:80]} for c in reply.get("candidates", [])[:5]],
-            "choices": [c.get("label", "") for c in reply.get("choices", [])][:6], "seconds": seconds}
+            "choices": [c.get("label", "") for c in reply.get("choices", [])][:6],
+            "values": [c.get("value", "") for c in reply.get("choices", [])][:6],  # what pressing each button sends
+            "seconds": seconds}
 
 
 def run(cases: list[dict], gateway, stages: dict[str, str]) -> list[dict]:
