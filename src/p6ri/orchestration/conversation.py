@@ -85,7 +85,9 @@ class ConversationEngine:
 
     def __init__(self, ask: Engine, answer: Engine, catalog: SearchCatalog,
                  sessions: SessionStore, clock: Clock, gaps: GapLog, contact: str,
-                 questions: QuestionLog | None = None) -> None:
+                 questions: QuestionLog | None = None, sections: dict | None = None) -> None:
+        # What the channel's menu buttons say -> {"title": ..., "questions": [FAQ ids]}.
+        self._sections = {normalize(k): v for k, v in (sections or {}).items()}
         self._questions = questions
         self._identified = False  # this turn belongs to a user whose history is kept
         # Groups the messages of one conversation. Kept in memory only, so that nothing on disk
@@ -196,6 +198,10 @@ class ConversationEngine:
                 self._sessions.save(user, Session(consent=session.consent, updated=today))
             return replace(say(Kind.INFO, "reset"), choices=self._topic_buttons())
 
+        section = self._sections.get(normalize(question))
+        if section:
+            return self._section(user, section, session, today)
+
         if normalize(question) in (_MUTE, _UNMUTE):
             muted = normalize(question) == _MUTE
             self._sessions.save(user, replace(session, muted=muted, updated=today))
@@ -208,6 +214,16 @@ class ConversationEngine:
         self._sessions.save(user, replace(turn.session, updated=today))
         reply = replace(turn.reply, choices=turn.reply.choices or self._choices(turn.reply))
         return replace(reply, data={**reply.data, "muted": "1"}) if session.muted else reply
+
+    def _section(self, user: str, section: dict, session: Session, today) -> Reply:
+        """A menu button: the questions filed under it, to tap. Only ones that can be answered now."""
+        entries = [self._entries[f] for f in section.get("questions", []) if f in self._entries]
+        lines = "\n".join(f"{i}) {e.question}" for i, e in enumerate(entries, 1))
+        choices = tuple(Choice(f"ข้อ {i}", e.question) for i, e in enumerate(entries, 1))
+        self._sessions.save(user, replace(self._cleared(session), options=tuple(e.faq_id for e in entries),
+                                          updated=today))
+        return Reply(Kind.CLARIFY, f"{section.get('title', '')}\n{lines}".strip(), "menu_section",
+                     choices=choices or self._topic_buttons())
 
     def _choices(self, reply: Reply) -> tuple[Choice, ...]:
         """What the user can tap next, matching what _pending understands when typed."""

@@ -12,6 +12,7 @@ from pathlib import Path
 from p6ri.adapters.settings import load_settings, require
 
 API = "https://api.line.me/v2/bot"
+DATA_API = "https://api-data.line.me/v2/bot"  # where files are sent
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,23 @@ class LineClient:
 
     def bot_info(self) -> dict:
         return self._transport("GET", f"{API}/info", self._headers, None)
+
+    def rich_menus(self) -> list[dict]:
+        return self._transport("GET", f"{API}/richmenu/list", self._headers, None).get("richmenus", [])
+
+    def create_rich_menu(self, menu: dict) -> str:
+        return self._transport("POST", f"{API}/richmenu", self._headers,
+                               json.dumps(menu, ensure_ascii=False).encode("utf-8"))["richMenuId"]
+
+    def upload_rich_menu_image(self, menu_id: str, image: bytes, content_type: str = "image/jpeg") -> None:
+        self._transport("POST", f"{DATA_API}/richmenu/{menu_id}/content",
+                        {**self._headers, "Content-Type": content_type}, image)
+
+    def show_rich_menu_to_everyone(self, menu_id: str) -> None:
+        self._transport("POST", f"{API}/user/all/richmenu/{menu_id}", self._headers, b"")
+
+    def delete_rich_menu(self, menu_id: str) -> None:
+        self._transport("DELETE", f"{API}/richmenu/{menu_id}", self._headers, None)
 
     def webhook_endpoint(self) -> dict:
         return self._transport("GET", f"{API}/channel/webhook/endpoint", self._headers, None)
