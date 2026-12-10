@@ -1,0 +1,4 @@
+{
+  "_comment": "Examples with known answers, written by the expert (not by AI). One example: {\"rule\": \"CAL-02\", \"given_by\": \"name\", \"inputs\": {\"last_salary\": \"...\", \"years\": \"...\"}, \"expected\": {\"amount\": \"...\"}}. Amounts are compared to two decimals.",
+  "examples": []
+}

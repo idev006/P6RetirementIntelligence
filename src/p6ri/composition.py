@@ -45,6 +45,7 @@ from p6ri.application.engines.config import ConfigEngine
 from p6ri.application.engines.daily import DailyEngine
 from p6ri.application.engines.theme import ThemeEngine
 from p6ri.application.engines.voice import VoiceEngine
+from p6ri.adapters.benefit_rules import load_rules
 from p6ri.application.engines.calculator import CalculatorEngine
 from p6ri.application.engines.resources import ResourceEngine
 from p6ri.application.engines.retrieval import RetrievalEngine
@@ -125,7 +126,7 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
     conversation = ConversationEngine(ask, answer, repository, sessions or InMemorySessions(),
                                       clock, gaps or InMemoryGaps(), DEFAULTS["communication.contact"],
                                       questions)
-    engines = [answer, retrieval, CalculatorEngine(), ask, conversation, ThemeEngine(settings),
+    engines = [answer, retrieval, CalculatorEngine(load_rules(PROJECT_ROOT)), ask, conversation, ThemeEngine(settings),
                ConfigEngine(settings, load_defaults()["profiles"]), VoiceEngine(audio),
                ResourceEngine(resources)]
     if editor:

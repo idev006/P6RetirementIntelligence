@@ -1,0 +1,23 @@
+{
+  "_comment": "ADR-022. A rule works only when an expert fills approved_by, approved_on and valid_until AND config/benefit_oracle.json has at least 10 of the expert's examples that all pass. All are closed now.",
+  "rules": [
+    {"code": "CAL-01", "name": "เวลาราชการ", "reference": "พ.ร.บ.กองทุนบำเหน็จบำนาญข้าราชการ พ.ศ. 2539 มาตรา 66",
+     "values": {"days_per_month": 30, "months_per_year": 12, "half_year_months": 6},
+     "approved_by": "", "approved_on": "", "valid_until": ""},
+    {"code": "CAL-02", "name": "บำเหน็จ", "reference": "พ.ร.บ.กองทุนบำเหน็จบำนาญข้าราชการ พ.ศ. 2539 มาตรา 62",
+     "values": {},
+     "approved_by": "", "approved_on": "", "valid_until": ""},
+    {"code": "CAL-03", "name": "บำนาญ สมาชิก กบข.", "reference": "พ.ร.บ.กองทุนบำเหน็จบำนาญข้าราชการ พ.ศ. 2539 มาตรา 63",
+     "values": {"divisor": "50", "cap_share": "0.70"},
+     "approved_by": "", "approved_on": "", "valid_until": ""},
+    {"code": "CAL-04", "name": "บำเหน็จดำรงชีพ", "reference": "กฎกระทรวงกำหนดอัตราและวิธีการขอรับบำเหน็จดำรงชีพ พ.ศ. 2562",
+     "values": {"times": "15", "ceiling": "500000", "tiers": [[65, "200000"], [70, null], [null, "500000"]]},
+     "approved_by": "", "approved_on": "", "valid_until": ""},
+    {"code": "CAL-05", "name": "บำเหน็จตกทอด กรณีผู้รับบำนาญเสียชีวิต", "reference": "พ.ร.บ.กองทุนบำเหน็จบำนาญข้าราชการ พ.ศ. 2539 มาตรา 65",
+     "values": {"times": "30"},
+     "approved_by": "", "approved_on": "", "valid_until": ""},
+    {"code": "CAL-06", "name": "ส่วนแบ่งทายาท", "reference": "พ.ร.บ.กองทุนบำเหน็จบำนาญข้าราชการ พ.ศ. 2539 มาตรา 58",
+     "values": {"children_parts": "2", "many_children_parts": "3", "many_children_from": 3, "spouse_parts": "1", "parents_parts": "1"},
+     "approved_by": "", "approved_on": "", "valid_until": ""}
+  ]
+}
