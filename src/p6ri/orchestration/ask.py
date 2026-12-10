@@ -84,7 +84,9 @@ class AskPipeline:
                         "ระบบยังไม่คำนวณจำนวนเงินรายบุคคล กรุณาติดต่อเจ้าหน้าที่")
         trace.append("calculation")
 
-        found = self._search.handle(Command("retrieval.search", {"q": question})).candidates
+        # Meaning search only widens what the chooser is shown; without a chooser nothing changes.
+        wider = {"meaning": "1"} if chooser and command.config.get("retrieval.meaning") else {}
+        found = self._search.handle(Command("retrieval.search", {"q": question, **wider})).candidates
         trace.append("retrieve")
         named = [term for term in policy.key_terms if term in text]
         relevant = [c for c in found if all(term in normalize(c.question) for term in named)]

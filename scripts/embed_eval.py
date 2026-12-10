@@ -16,11 +16,11 @@ import time
 from pathlib import Path
 
 import numpy as np
-import onnxruntime as ort
-from tokenizers import Tokenizer
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
+
+from embed_model import Embedder  # noqa: E402
 
 from p6ri.adapters.knowledge_db import KnowledgeBase, KnowledgeRepository  # noqa: E402
 from p6ri.application.engines.retrieval import RetrievalEngine  # noqa: E402
@@ -29,37 +29,6 @@ from p6ri.domain.messages import Command  # noqa: E402
 
 MODEL = ROOT / "models" / "multilingual-e5-small"
 DEPTH = 15
-
-
-class Embedder:
-    def __init__(self) -> None:
-        self.tokenizer = Tokenizer.from_file(str(MODEL / "tokenizer.json"))
-        self.tokenizer.enable_truncation(256)
-        options = ort.SessionOptions()
-        options.intra_op_num_threads = 4
-        self.session = ort.InferenceSession(str(MODEL / "model_qint8_avx512_vnni.onnx"), options,
-                                            providers=["CPUExecutionProvider"])
-        self.wanted = {i.name for i in self.session.get_inputs()}
-
-    def one(self, text: str) -> np.ndarray:
-        """One text at a time: no padding, so the quantised model gives the same vector every time."""
-        found = self.tokenizer.encode(text)
-        ids = np.array([found.ids], dtype=np.int64)
-        feed = {"input_ids": ids, "attention_mask": np.ones_like(ids), "token_type_ids": np.zeros_like(ids)}
-        hidden = self.session.run(None, {k: v for k, v in feed.items() if k in self.wanted})[0][0]
-        vector = hidden.mean(axis=0)
-        return vector / (np.linalg.norm(vector) or 1.0)
-
-
-def rank_by_meaning(question: str, embedder: Embedder, matrix: np.ndarray, owners: list[str]) -> list[str]:
-    scores = matrix @ embedder.one("query: " + question)
-    ranked: list[str] = []
-    for i in np.argsort(-scores):
-        if owners[i] not in ranked:
-            ranked.append(owners[i])
-            if len(ranked) == DEPTH:
-                break
-    return ranked
 
 
 def fuse(*lists: list[str]) -> list[str]:
@@ -82,7 +51,7 @@ def main(argv: list[str]) -> int:
     served = {e.faq_id for e in entries}
     letters = RetrievalEngine(repository, limit=DEPTH)
 
-    embedder = Embedder()
+    embedder = Embedder(MODEL)
     started = time.perf_counter()
     owners, vectors = [], []
     for entry in entries:
@@ -102,7 +71,7 @@ def main(argv: list[str]) -> int:
             question = case["turns"][0]
             a = [c.faq_id for c in letters.handle(Command("retrieval.search", {"q": question})).candidates]
             t = time.perf_counter()
-            b = rank_by_meaning(question, embedder, matrix, owners)
+            b = embedder.rank(question, matrix, owners, DEPTH)
             times.append(time.perf_counter() - t)
             for name, ranked in (("letters", a), ("meaning", b), ("both", fuse(a, b))):
                 found[name].append(ranked.index(case["expect_faq"]) if case["expect_faq"] in ranked else DEPTH)

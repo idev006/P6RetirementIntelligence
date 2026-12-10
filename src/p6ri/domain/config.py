@@ -92,6 +92,7 @@ SCHEMA = {s.key: s for s in (
             "หากยินยอม กด ยินยอม (หากไม่ยินยอมจะใช้งานระบบนี้ไม่ได้)", _text(500)),
     Setting("questions.retention_days", "CFG-07", "วันเก็บประวัติ", 365, _number(1, 365, int)),
     Setting("context.retention_days", "CFG-07", "วันเก็บบทสนทนา", 30, _number(1, 30, int)),
+    Setting("retrieval.meaning", "CFG-08", "ค้นตามความหมายเพิ่ม (ช่วยเฉพาะเมื่อเปิด AI ผู้เลือก)", False, _flag),
     Setting("retrieval.min_score", "CFG-08", "คะแนนค้นขั้นต่ำ", 0.30, _number(0.2, 0.9)),
     Setting("retrieval.margin", "CFG-08", "ระยะห่างที่ถือว่ากำกวม", 0.05, _number(0.02, 0.3)),
     Setting("retrieval.sure_score", "CFG-08", "คะแนนที่ตอบเลยได้เมื่อไม่มี AI ยืนยัน", 0.6, _number(0.3, 1.0, float)),

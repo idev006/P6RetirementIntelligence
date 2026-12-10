@@ -22,6 +22,7 @@ from p6ri.adapters.speech_google import MONTHLY_LIMIT as GOOGLE_MONTHLY_LIMIT
 from p6ri.adapters.speech_google import GoogleSpeech
 from p6ri.adapters.speech_google import load_api_key as load_google_key
 from p6ri.adapters.speech_router import VoiceSpeech
+from p6ri.adapters.meaning_worker import WorkerMeaning
 from p6ri.adapters.speech_worker import WorkerSpeech
 from p6ri.adapters.document_files import DocumentFiles
 from p6ri.adapters.config_store import InMemoryConfigStore, SqliteConfigStore
@@ -115,13 +116,13 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
                   config_store: ConfigStore | None = None,
                   sessions: SessionStore | None = None,
                   chooser_for=None, audio=None, questions=None, resources=(),
-                  editor=None, staff=None, insight=None, documents=None, daily=None) -> Gateway:
+                  editor=None, staff=None, insight=None, documents=None, daily=None, meaning=None) -> Gateway:
     """faqs must also provide entries() and topics() (the search catalog)."""
     repository = faqs or demo_repository()
     clock = clock or BangkokClock()
     answer = AnswerEngine(repository, clock, preview)
     # An external helper can only pick what it is shown: give it a wide shortlist.
-    retrieval = RetrievalEngine(repository, limit=15 if chooser or chooser_for else 5)
+    retrieval = RetrievalEngine(repository, limit=15 if chooser or chooser_for else 5, meaning=meaning)
     settings = ConfigService(config_store or InMemoryConfigStore(), ai_policy().models)
     ask = AskPipeline(retrieval, answer, chooser=chooser, chooser_for=chooser_for)
     conversation = ConversationEngine(ask, answer, repository, sessions or InMemorySessions(),
@@ -260,6 +261,16 @@ def live_speech(root: Path) -> VoiceSpeech:
     return VoiceSpeech(local, cloud_speech(root))
 
 
+def meaning_search(root: Path, catalog) -> WorkerMeaning | None:
+    """Search by meaning, where its environment and model are installed. Starts nothing until it is used."""
+    python = next((p for p in (root / ".venv-embed" / "Scripts" / "python.exe",
+                               root / ".venv-embed" / "bin" / "python") if p.is_file()), None)
+    model = root / "models" / "multilingual-e5-small"
+    if python is None or not (model / "tokenizer.json").is_file():
+        return None
+    return WorkerMeaning([str(python), "-X", "utf8", str(root / "scripts" / "meaning_worker.py"), str(model)], catalog)
+
+
 def warm_up(speech: VoiceSpeech, voice: str) -> None:
     """Load the voice model before the first question, so that it does not wait for it."""
     if is_cloud(voice):
@@ -290,8 +301,12 @@ def serve_line(args: list[str]) -> None:
     audio = (AudioCatalog(Path(args[0]), root / AUDIO_FOLDER, speech)
              if args[0].endswith(".db") else None)
     questions = SqliteQuestions(database, clock)
+    knowledge = open_knowledge(args[0], preview=True)
+    meaning = meaning_search(root, knowledge)
+    if meaning and ConfigService(SqliteConfigStore(database), ai_policy().models).snapshot()[1]["retrieval.meaning"]:
+        meaning.prepare()  # build the index before the first question
     gateway = build_gateway(
-        open_knowledge(args[0], preview=True), clock, preview=True,
+        knowledge, clock, preview=True, meaning=meaning,
         config_store=SqliteConfigStore(database), sessions=SqliteSessions(database, clock),
         gaps=SqliteGaps(database, clock),
         chooser_for=configured_choosers(root, budget_ledger(database, clock)), audio=audio,

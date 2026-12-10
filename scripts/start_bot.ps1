@@ -22,7 +22,8 @@ function Get-BotProcess {
     Get-CimInstance Win32_Process | Where-Object {
         ($_.Name -eq "cloudflared.exe" -and $_.CommandLine -like "*127.0.0.1:$Port*") -or
         ($_.Name -like "python*" -and ($_.CommandLine -like "*p6ri.composition*--line*" -or
-                                       $_.CommandLine -like "*speech_worker.py*"))
+                                       $_.CommandLine -like "*speech_worker.py*" -or
+                                       $_.CommandLine -like "*meaning_worker.py*"))
     }
 }
 

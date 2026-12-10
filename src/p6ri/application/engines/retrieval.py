@@ -10,11 +10,12 @@ from __future__ import annotations
 import math
 from collections import Counter
 
-from p6ri.application.ports import SearchCatalog, change_token
+from p6ri.application.ports import MeaningSearch, SearchCatalog, change_token
 from p6ri.domain.messages import Candidate, Command, Kind, Reply
 from p6ri.domain.thai_text import normalize
 
 NGRAM_SIZES = (2, 3, 4)
+FUSION = 60  # reciprocal rank fusion: how little the exact place matters near the top
 
 
 def _ngrams(text: str) -> Counter:
@@ -25,7 +26,8 @@ class RetrievalEngine:
     name = "retrieval"
     commands = ("retrieval.search",)
 
-    def __init__(self, catalog: SearchCatalog, limit: int = 5) -> None:
+    def __init__(self, catalog: SearchCatalog, limit: int = 5, meaning: MeaningSearch | None = None) -> None:
+        self._meaning = meaning
         self._limit = limit
         self._catalog = catalog
         self._build()
@@ -64,5 +66,24 @@ class RetrievalEngine:
             entry, score = self._entries[number], round(total, 4)
             if score > 0 and (entry.faq_id not in best or score > best[entry.faq_id].score):
                 best[entry.faq_id] = Candidate(entry.faq_id, entry.question, score)
-        ranked = sorted(best.values(), key=lambda c: (-c.score, c.faq_id))[: self._limit]
-        return Reply(Kind.INFO, candidates=tuple(ranked))
+        ranked = sorted(best.values(), key=lambda c: (-c.score, c.faq_id))
+        if self._meaning and command.payload.get("meaning"):
+            ranked = self._with_meaning(command.payload.get("q", ""), ranked)
+        return Reply(Kind.INFO, candidates=tuple(ranked[: self._limit]))
+
+    def _with_meaning(self, question: str, letters: list[Candidate]) -> list[Candidate]:
+        """The shortlist that both searches together rank highest. The scores stay those of the letters
+        (the decision rules are tuned to them); one found by meaning alone scores 0 and so is never
+        answered unless whoever chooses picks it."""
+        meaning = self._meaning.rank(question, self._limit)
+        if not meaning:
+            return letters
+        place: dict[str, float] = {}
+        for ids in ([c.faq_id for c in letters[: self._limit]], meaning):
+            for rank, faq_id in enumerate(ids):
+                place[faq_id] = place.get(faq_id, 0.0) + 1 / (FUSION + rank)
+        wanted = sorted(place, key=lambda i: -place[i])[: self._limit]
+        known = {c.faq_id: c for c in letters}
+        questions = {e.faq_id: e.question for e in self._entries}
+        chosen = [known.get(i) or Candidate(i, questions[i], 0.0) for i in wanted if i in known or i in questions]
+        return sorted(chosen, key=lambda c: -c.score)

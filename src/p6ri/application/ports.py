@@ -31,6 +31,13 @@ class SearchCatalog(Protocol):
         """Ids of other FAQ worth suggesting after this one."""
 
 
+class MeaningSearch(Protocol):
+    """Finds FAQs that mean the same thing in other words. An extra: it may give nothing."""
+
+    def rank(self, question: str, limit: int) -> list[str]:
+        """FAQ ids, closest first; empty when it cannot help right now."""
+
+
 def change_token(catalog) -> object:
     """A catalog that can change while the service runs says so; others never change."""
     token = getattr(catalog, "change_token", None)
