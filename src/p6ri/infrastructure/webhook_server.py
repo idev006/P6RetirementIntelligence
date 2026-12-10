@@ -16,8 +16,10 @@ AUDIO = re.compile(r"/audio/([0-9a-f]{32}\.m4a)")
 
 
 def create_server(receive: Callable, process: Callable, host: str = "127.0.0.1",
-                  port: int = 8788, audio: Callable | None = None) -> ThreadingHTTPServer:
-    """receive(body, signature) -> (status, items); each item is later given to process()."""
+                  port: int = 8788, audio: Callable | None = None,
+                  pages: dict[str, Callable[[], bytes | None]] | None = None) -> ThreadingHTTPServer:
+    """receive(body, signature) -> (status, items); each item is later given to process().
+    pages: public web pages by path, each made when asked for."""
     pending: queue.Queue = queue.Queue(maxsize=100)
 
     def worker() -> None:  # one worker keeps turn order and avoids concurrent session writes
@@ -37,9 +39,24 @@ def create_server(receive: Callable, process: Callable, host: str = "127.0.0.1",
             wanted = AUDIO.fullmatch(self.path)
             if wanted and audio:
                 return self._file(audio(wanted[1]))
+            page = (pages or {}).get(self.path.split("?")[0])
+            if page:
+                return self._page(page())
             self._end(200 if self.path == "/health" else 404)
 
         do_HEAD = do_GET
+
+        def _page(self, data: bytes | None) -> None:
+            if data is None:
+                return self._end(404)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            if self.command == "GET":
+                self.wfile.write(data)
 
         def _file(self, data: bytes | None) -> None:
             if data is None:

@@ -104,6 +104,17 @@ class LineBot:
             return built
         return with_audio(built, self._audio_url, clip["data"])
 
+    def _add_contact_page(self, result: dict, built: list[dict]) -> list[dict]:
+        """Asked how to reach the staff: the address of the contact page goes with the reply."""
+        if (result["code"] != "handoff" or not self._audio_url.startswith("https://")
+                or len(built) >= MAX_MESSAGES):
+            return built
+        link = {"type": "text", "text": f"ดูช่องทางติดต่อเจ้าหน้าที่ได้ที่\n{self._audio_url}/contact"}
+        if built and "quickReply" in built[-1]:  # buttons show only under the last message
+            link["quickReply"] = built[-1]["quickReply"]
+            built = [*built[:-1], {k: v for k, v in built[-1].items() if k != "quickReply"}]
+        return [*built, link]
+
     def _apply_consent(self, user_key: str, answer: str | None) -> None:
         if not self._identities or not answer:
             return
@@ -137,6 +148,7 @@ class LineBot:
                                             request_id=message.event_id)
                 texts = messages(result, self._gateway.theme())
                 texts = self._add_audio(result, texts)
+                texts = self._add_contact_page(result, texts)
                 self._apply_consent(message.user_key, result["data"].get("consent"))
                 log.info("answered request=%s kind=%s code=%s", result["request_id"],
                          result["kind"], result["code"])

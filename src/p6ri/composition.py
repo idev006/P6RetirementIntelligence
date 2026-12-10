@@ -64,6 +64,7 @@ from p6ri.gateway.api import Gateway
 from p6ri.gateway.line import LineWebhook
 from p6ri.infrastructure.job_runner import DailyScript
 from p6ri.infrastructure.webhook_server import PATH, create_server
+from p6ri.presentation import contact_page
 from p6ri.intelligence.consensus import ConsensusChooser
 from p6ri.orchestration.ask import AskPipeline
 from p6ri.orchestration.conversation import ConversationEngine
@@ -313,7 +314,8 @@ def serve_line(args: list[str]) -> None:
         questions=questions, daily=daily_round(root, database))
     keep_daily_timer(gateway)
     bot = build_line_bot(root, gateway, database=database, audio_url=url, identities=questions)
-    server = create_server(bot.receive, bot.process, audio=audio.read if audio else None)
+    server = create_server(bot.receive, bot.process, audio=audio.read if audio else None,
+                           pages={"/contact": lambda: contact_page.load(PROJECT_ROOT / "config" / "contact.json")})
     if speech:
         settings = ConfigService(SqliteConfigStore(database), ai_policy().models)
         warm_up(speech, settings.snapshot()[1]["voice.name"])
