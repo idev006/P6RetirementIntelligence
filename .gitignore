@@ -37,3 +37,4 @@ models/
 python_modules/
 node_modules/
 .claude/settings.local.json
+.venv-ocr/
