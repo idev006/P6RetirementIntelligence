@@ -13,7 +13,7 @@ from p6ri.application.engines.calculator import TRIAL_WARNING, CalculatorEngine
 from p6ri.composition import team_code
 from p6ri.gateway.api import Gateway
 from p6ri.orchestration.core import CoreEngine
-from p6ri.presentation.calc_server import create_server
+from p6ri.presentation.calc_server import CALLS_PER_MINUTE, WRONG_CODES, WRONG_WINDOW, CalcApi, create_server
 
 ROOT = Path(__file__).resolve().parents[1]
 INPUTS = {"rule": "CAL-02", "inputs": {"last_salary": "30000", "years": "20"}}
@@ -68,3 +68,32 @@ def test_bad_requests_are_refused_and_only_the_built_files_are_served(site):
 def test_the_team_code_is_made_once(tmp_path):
     first = team_code(tmp_path / "calc" / "code.txt")
     assert len(first) >= 10 and team_code(tmp_path / "calc" / "code.txt") == first
+
+
+def api_with_clock(tmp_path):
+    now = [0.0]
+    gateway = Gateway(CoreEngine([CalculatorEngine(load_rules(ROOT))]))
+    return CalcApi(gateway, tmp_path, "team-code", clock=lambda: now[0]), now
+
+
+def test_one_caller_cannot_ask_without_end_and_others_are_not_affected(tmp_path):
+    api, now = api_with_clock(tmp_path)
+    assert all(api.post("/api/calculators", {}, "a")[0] == 200 for _ in range(CALLS_PER_MINUTE))
+    assert api.post("/api/calculators", {}, "a")[0] == 429 and api.post("/api/calculators", {}, "b")[0] == 200
+    now[0] = 61
+    assert api.post("/api/calculators", {}, "a")[0] == 200
+
+
+def test_guessing_the_team_code_shuts_the_caller_out_for_a_while_even_with_the_right_one(tmp_path):
+    api, now = api_with_clock(tmp_path)
+    for n in range(WRONG_CODES):
+        assert api.post("/api/calculators", {"code": f"guess{n}"}, "a")[0] == 200
+    assert api.post("/api/calculators", {"code": "team-code"}, "a")[0] == 429
+    assert api.post("/api/calculators", {"code": "team-code"}, "b")[1]["trial"]
+    now[0] = WRONG_WINDOW + 1
+    assert api.post("/api/calculators", {"code": "team-code"}, "a")[1]["trial"]
+
+
+def test_health_answers_for_the_start_script(site):
+    with urllib.request.urlopen(site + "/health", timeout=5) as response:
+        assert response.read() == b"ok"
