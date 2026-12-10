@@ -63,6 +63,7 @@ from p6ri.domain.voices import CLOUD_VOICES, is_cloud
 from p6ri.gateway.api import Gateway
 from p6ri.gateway.line import LineWebhook
 from p6ri.infrastructure.job_runner import DailyScript
+from p6ri.infrastructure import wsgi
 from p6ri.infrastructure.webhook_server import PATH, create_server
 from p6ri.presentation import contact_page
 from p6ri.intelligence.consensus import ConsensusChooser
@@ -170,14 +171,14 @@ def keep_daily_timer(gateway: Gateway, every: float = 30.0) -> threading.Event:
 
 
 def build_chooser(models: str, api_key: str, ledger: BudgetLedger,
-                  timeout: float = 6.0) -> Chooser:
+                  timeout: float = 6.0, parallel: bool = True) -> Chooser:
     """One approved model, or "first,second" to require that two models agree."""
     policy = ai_policy()
     choosers = [OpenRouterChooser(api_key, policy.approved(m), ledger, timeout=timeout)
                 for m in models.split(",")]
     if len(choosers) > 2:
         raise ValueError("use one or two models")
-    return choosers[0] if len(choosers) == 1 else ConsensusChooser(*choosers)
+    return choosers[0] if len(choosers) == 1 else ConsensusChooser(*choosers, parallel=parallel)
 
 
 def build_line_bot(root: Path, gateway: Gateway, config=None, reply=None,
@@ -224,13 +225,13 @@ def budget_ledger(database: Database, clock: Clock | None = None) -> SqliteBudge
                               lambda: settings.snapshot()[1]["ai.monthly_budget_usd"])
 
 
-def configured_choosers(root: Path, ledger: BudgetLedger):
+def configured_choosers(root: Path, ledger: BudgetLedger, parallel: bool = True):
     """Build the chooser for the models named in the configuration, once per choice."""
     cache: dict[tuple[str, ...], Chooser] = {}
 
     def chooser_for(models: tuple[str, ...]) -> Chooser:
         if models not in cache:
-            cache[models] = build_chooser(",".join(models), load_api_key(root), ledger)
+            cache[models] = build_chooser(",".join(models), load_api_key(root), ledger, parallel=parallel)
         return cache[models]
 
     return chooser_for
@@ -296,6 +297,35 @@ def warm_up(speech: VoiceSpeech, voice: str) -> None:
     threading.Thread(target=run, daemon=True).start()
 
 
+def line_runtime(root: Path, knowledge_file: str, url: str = "", threads: bool = True) -> dict:
+    """Everything the LINE bot needs, apart from the server that listens.
+
+    threads=False is for a host that allows none: the two AI models are asked one after the other,
+    and there is no daily timer and no search by meaning (both need threads).
+    """
+    database = Database(root / DATABASE_FILE)
+    clock = BangkokClock()
+    speech = live_speech(root)
+    audio = (AudioCatalog(Path(knowledge_file), root / AUDIO_FOLDER, speech)
+             if knowledge_file.endswith(".db") else None)
+    questions = SqliteQuestions(database, clock)
+    knowledge = open_knowledge(knowledge_file, preview=True)
+    meaning = meaning_search(root, knowledge) if threads else None
+    if meaning and ConfigService(SqliteConfigStore(database), ai_policy().models).snapshot()[1]["retrieval.meaning"]:
+        meaning.prepare()  # build the index before the first question
+    gateway = build_gateway(
+        knowledge, clock, preview=True, meaning=meaning,
+        config_store=SqliteConfigStore(database), sessions=SqliteSessions(database, clock),
+        gaps=SqliteGaps(database, clock),
+        chooser_for=configured_choosers(root, budget_ledger(database, clock), parallel=threads), audio=audio,
+        questions=questions, daily=daily_round(root, database))
+    if threads:
+        keep_daily_timer(gateway)
+    return {"bot": build_line_bot(root, gateway, database=database, audio_url=url, identities=questions),
+            "database": database, "speech": speech, "audio": audio.read if audio else None,
+            "pages": {"/contact": lambda: contact_page.load(PROJECT_ROOT / "config" / "contact.json")}}
+
+
 def serve_line(args: list[str]) -> None:
     """--line FILE [--public-url URL]: answer listed testers from this computer.
 
@@ -303,27 +333,10 @@ def serve_line(args: list[str]) -> None:
     """
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     root = Path.cwd()
-    database = Database(root / DATABASE_FILE)
-    clock = BangkokClock()
     url = args[args.index("--public-url") + 1] if "--public-url" in args[:-1] else ""
-    speech = live_speech(root)
-    audio = (AudioCatalog(Path(args[0]), root / AUDIO_FOLDER, speech)
-             if args[0].endswith(".db") else None)
-    questions = SqliteQuestions(database, clock)
-    knowledge = open_knowledge(args[0], preview=True)
-    meaning = meaning_search(root, knowledge)
-    if meaning and ConfigService(SqliteConfigStore(database), ai_policy().models).snapshot()[1]["retrieval.meaning"]:
-        meaning.prepare()  # build the index before the first question
-    gateway = build_gateway(
-        knowledge, clock, preview=True, meaning=meaning,
-        config_store=SqliteConfigStore(database), sessions=SqliteSessions(database, clock),
-        gaps=SqliteGaps(database, clock),
-        chooser_for=configured_choosers(root, budget_ledger(database, clock)), audio=audio,
-        questions=questions, daily=daily_round(root, database))
-    keep_daily_timer(gateway)
-    bot = build_line_bot(root, gateway, database=database, audio_url=url, identities=questions)
-    server = create_server(bot.receive, bot.process, audio=audio.read if audio else None,
-                           pages={"/contact": lambda: contact_page.load(PROJECT_ROOT / "config" / "contact.json")})
+    runtime = line_runtime(root, args[0], url)
+    bot, database, speech = runtime["bot"], runtime["database"], runtime["speech"]
+    server = create_server(bot.receive, bot.process, audio=runtime["audio"], pages=runtime["pages"])
     if speech:
         settings = ConfigService(SqliteConfigStore(database), ai_policy().models)
         warm_up(speech, settings.snapshot()[1]["voice.name"])
@@ -331,6 +344,25 @@ def serve_line(args: list[str]) -> None:
         server.pending.put_nowait(message)
     print(f"รับ webhook ที่ http://127.0.0.1:{server.server_port}{PATH}  (Ctrl+C เพื่อหยุด)")
     server.serve_forever()
+
+
+def web_app(root: Path, threads: bool = False):
+    """The LINE bot and the calculator as one WSGI application, for a web host (PythonAnywhere).
+
+    The host's public address comes from P6RI_PUBLIC_URL (in .env); without it answers stay text only.
+    """
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    root = Path(root)
+    runtime = line_runtime(root, str(root / KNOWLEDGE_FILE),
+                           load_settings(root).get("P6RI_PUBLIC_URL", ""), threads)
+    bot = runtime["bot"]
+    for message in SqliteInbox(runtime["database"]).recover():
+        bot.process(message)
+    calculator = calc_server.CalcApi(
+        Gateway(CoreEngine([CalculatorEngine(load_rules(PROJECT_ROOT))])),
+        PROJECT_ROOT / "web" / "dist-calc", team_code(root / "data" / "calc" / "trial_code.txt"))
+    return wsgi.line_app(bot.receive, bot.process, calc_server.wsgi_app(calculator),
+                         audio=runtime["audio"], pages=runtime["pages"])
 
 
 def team_code(path: Path) -> str:

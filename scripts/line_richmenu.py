@@ -1,7 +1,8 @@
 """The menu at the bottom of the LINE chat. Installing or removing it changes the LINE channel for everyone.
 
   line_richmenu.py status                 which menus the channel has (made through the API)
-  line_richmenu.py install [--dry-run]    create it from config/menu.json, send the picture, show it to everyone;
+  line_richmenu.py install [--dry-run] [--base https://NAME.pythonanywhere.com]
+                                          create it from config/menu.json, send the picture, show it to everyone;
                                           earlier menus of the same name made by this script are then deleted
   line_richmenu.py remove                 delete the menus this script made
 
@@ -31,9 +32,19 @@ NAME = "p6ri-main"
 WIDTH, HEIGHT = 2500, 1686  # the large menu size LINE accepts
 
 
-def links(root: Path = ROOT) -> dict[str, str]:
-    """Where the web pages are right now, from what the start scripts wrote; only the ones known."""
+def links(root: Path = ROOT, base: str = "") -> dict[str, str]:
+    """Where the web pages are right now, from what the start scripts wrote; only the ones known.
+
+    base: the fixed address of a web host that serves both pages (docs/runbooks/PYTHONANYWHERE.md).
+    """
     found = {}
+    if base:
+        base = base.rstrip("/")
+        found["contact"] = base + "/contact"
+        code = root / "data" / "calc" / "trial_code.txt"
+        if code.is_file():
+            found["calculator"] = f"{base}/#/?team={code.read_text(encoding='utf-8-sig').strip()}"
+        return found
     log = root / "data" / "state" / "tunnel.log"
     if log.is_file():
         addresses = re.findall(r"https://(?!api\.)[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com",
@@ -71,7 +82,8 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     config = json.loads((ROOT / "config" / "menu.json").read_text(encoding="utf-8"))
-    addresses = links()
+    base = argv[argv.index("--base") + 1] if "--base" in argv[:-1] else ""
+    addresses = links(base=base)
     menu, image = definition(config, addresses), (ROOT / config["image"]).read_bytes()
     print("web pages linked:", ", ".join(sorted(addresses)) or "none")
     if "--dry-run" in argv:

@@ -14,6 +14,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
+from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -95,6 +96,48 @@ class CalcApi:
         return 200, TYPES[wanted.suffix], wanted.read_bytes()
 
 
+def headers(kind: str, data: bytes) -> list[tuple[str, str]]:
+    return [("Content-Type", kind), ("Content-Length", str(len(data))), ("Cache-Control", "no-store"),
+            ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
+            ("Content-Security-Policy", POLICY)]
+
+
+def parse_body(content_type: str, raw: bytes) -> dict:
+    """Raises ValueError. A page of another web site cannot send this content type without being allowed to."""
+    if content_type.split(";")[0].strip().lower() != "application/json":
+        raise ValueError
+    body = json.loads(raw.decode("utf-8"))
+    if not isinstance(body, dict):
+        raise ValueError
+    return body
+
+
+def wsgi_app(api: CalcApi) -> Callable:
+    """The same pages and calls for a web host that runs WSGI."""
+    def app(environ: dict, start_response: Callable) -> list[bytes]:
+        def send(status: int, kind: str, data: bytes) -> list[bytes]:
+            start_response(f"{status} {HTTPStatus(status).phrase}", headers(kind, data))
+            return [data]
+
+        method, path = environ["REQUEST_METHOD"], environ.get("PATH_INFO") or "/"
+        if method in ("GET", "HEAD"):
+            return send(*api.file(path))
+        if method != "POST":
+            return send(404, "text/plain", b"not found")
+        try:
+            length = int(environ.get("CONTENT_LENGTH") or 0)
+            if not 0 < length <= BODY_LIMIT:
+                raise ValueError
+            body = parse_body(environ.get("CONTENT_TYPE", ""), environ["wsgi.input"].read(length))
+        except ValueError:
+            return send(400, "application/json", b'{"code":"bad_request"}')
+        # the host's front end puts the visitor's address in X-Real-IP
+        status, reply = api.post(path, body, environ.get("HTTP_X_REAL_IP") or environ.get("REMOTE_ADDR", ""))
+        return send(status, "application/json; charset=utf-8", json.dumps(reply, ensure_ascii=False).encode())
+
+    return app
+
+
 def create_server(gateway: Gateway, port: int, static: Path, trial_code: str = "",
                   host: str = "127.0.0.1") -> ThreadingHTTPServer:
     api = CalcApi(gateway, static, trial_code)
@@ -107,12 +150,8 @@ def create_server(gateway: Gateway, port: int, static: Path, trial_code: str = "
 
         def _send(self, status: int, kind: str, data: bytes) -> None:
             self.send_response(status)
-            self.send_header("Content-Type", kind)
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Content-Security-Policy", POLICY)
+            for name, value in headers(kind, data):
+                self.send_header(name, value)
             self.end_headers()
             self.wfile.write(data)
 
@@ -128,12 +167,9 @@ def create_server(gateway: Gateway, port: int, static: Path, trial_code: str = "
         def do_POST(self) -> None:
             try:
                 length = int(self.headers.get("Content-Length") or 0)
-                # a page of another web site cannot send this content type without being allowed to
-                if not 0 < length <= BODY_LIMIT or self.headers.get_content_type() != "application/json":
+                if not 0 < length <= BODY_LIMIT:
                     raise ValueError
-                body = json.loads(self.rfile.read(length).decode("utf-8"))
-                if not isinstance(body, dict):
-                    raise ValueError
+                body = parse_body(self.headers.get("Content-Type", ""), self.rfile.read(length))
             except ValueError:
                 self.close_connection = True
                 return self._send(400, "application/json", b'{"code":"bad_request"}')

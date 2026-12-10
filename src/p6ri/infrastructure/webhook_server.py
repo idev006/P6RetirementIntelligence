@@ -15,6 +15,14 @@ MAX_BODY = 256 * 1024
 AUDIO = re.compile(r"/audio/([0-9a-f]{32}\.m4a)")
 
 
+def byte_range(asked: str, size: int) -> tuple[int, int] | None:
+    """The part of a file a Range header asks for, or None for the whole file."""
+    found = re.fullmatch(r"bytes=(\d+)-(\d*)", asked)
+    if not found or int(found[1]) > size - 1:
+        return None
+    return int(found[1]), min(int(found[2] or size - 1), size - 1)
+
+
 def create_server(receive: Callable, process: Callable, host: str = "127.0.0.1",
                   port: int = 8788, audio: Callable | None = None,
                   pages: dict[str, Callable[[], bytes | None]] | None = None) -> ThreadingHTTPServer:
@@ -61,10 +69,9 @@ def create_server(receive: Callable, process: Callable, host: str = "127.0.0.1",
         def _file(self, data: bytes | None) -> None:
             if data is None:
                 return self._end(404)
-            start, end = 0, len(data) - 1
-            asked = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
-            if asked and int(asked[1]) <= end:  # players on phones ask for ranges
-                start, end = int(asked[1]), min(int(asked[2] or end), end)
+            asked = byte_range(self.headers.get("Range", ""), len(data))  # players on phones ask for ranges
+            start, end = asked or (0, len(data) - 1)
+            if asked:
                 self.send_response(206)
                 self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
             else:
