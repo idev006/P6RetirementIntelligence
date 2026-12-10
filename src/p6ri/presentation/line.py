@@ -1,6 +1,6 @@
 """LINE UI: one of the shells over the gateway. Formats for LINE; no business rules.
 
-Only listed testers reach the engine while content is unreviewed.
+Only listed testers and invited people reach the engine, unless the administrator has opened the bot to all.
 """
 
 from __future__ import annotations
@@ -74,7 +74,8 @@ class LineBot:
     def __init__(self, webhook: LineWebhook, gateway: Gateway,
                  reply: Callable[[str, list[str]], None], tester_ids: Iterable[str],
                  inbox=None, outbox=None, audio_url: str = "", identities=None,
-                 guests=None) -> None:
+                 guests=None, open_to_all: Callable[[], bool] = lambda: False) -> None:
+        self._open_to_all = open_to_all  # asked for every message, so a change takes effect at once
         self._webhook = webhook
         self._gateway = gateway
         self._reply = reply
@@ -127,14 +128,13 @@ class LineBot:
         """The text to answer, or None for someone not let in. A code is never passed on."""
         if user_key in self._testers:
             return text
-        if self._guests is None:
-            return None
-        if self._guests.admitted(user_key):
-            return text
-        if self._guests.redeem(text, user_key):
-            log.info("a new user was let in by an invitation code")
-            return "สวัสดี"
-        return None
+        if self._guests is not None:
+            if self._guests.admitted(user_key):
+                return text
+            if self._guests.redeem(text, user_key):  # even when open: a code is never passed on
+                log.info("a new user was let in by an invitation code")
+                return "สวัสดี"
+        return text if self._open_to_all() else None
 
     def process(self, message) -> None:
         """Handle each event once: the outbox is claimed before anything is sent."""

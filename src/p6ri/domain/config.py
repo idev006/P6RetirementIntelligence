@@ -76,6 +76,7 @@ SCHEMA = {s.key: s for s in (
     Setting("studio.port", "CFG-02", "พอร์ตหน้าจัดการ FAQ (มีผลเมื่อเปิดใหม่)", 8765,
             _number(1024, 65535, int), change="restart"),
     Setting("studio.title", "CFG-02", "ชื่อหัวหน้าจัดการ FAQ", "จัดการ FAQ", _text(40)),
+    Setting("line.open_to_all", "CFG-02", "ใครเพิ่มบอทก็ใช้ได้ (ปิด = เฉพาะรายชื่อผู้ทดสอบหรือมีรหัสเชิญ)", False, _flag),
     Setting("voice.enabled", "CFG-02", "ส่งเสียงประกอบคำตอบ", False, _flag),
     Setting("voice.test_drafts", "CFG-02", "อ่านร่างทดสอบข้อสั้น (ยังไม่ได้ตรวจ) ออกเสียง", False, _flag),
     Setting("voice.live", "CFG-02", "สร้างเสียงสดตอนตอบ (ไม่มีคนฟังตรวจก่อน)", False, _flag),

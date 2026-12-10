@@ -188,10 +188,12 @@ def build_line_bot(root: Path, gateway: Gateway, config=None, reply=None,
     inbox = SqliteInbox(database) if database else InMemoryInbox()
     key = pseudonym_key(root) if database else secrets.token_bytes(32)
     webhook = LineWebhook(config.channel_secret.encode(), key, inbox)
+    settings = ConfigService(SqliteConfigStore(database), ai_policy().models) if database else None
     return LineBot(webhook, gateway, reply or LineClient(config.access_token).reply,
                    config.tester_ids, inbox if database else None,
                    SqliteOutbox(database) if database else None, audio_url, identities,
-                   SqliteGuests(database) if database else None)
+                   SqliteGuests(database) if database else None,
+                   (lambda: bool(settings.snapshot()[1]["line.open_to_all"])) if settings else lambda: False)
 
 
 def pseudonym_key(root: Path) -> bytes:

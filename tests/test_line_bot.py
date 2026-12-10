@@ -127,3 +127,17 @@ def test_an_invitation_code_lets_one_new_person_in_and_is_never_passed_on(tmp_pa
     assert guests.count() == 1 and guests.revoke() == 1
     assert CLOSED in say("สวัสดี", first, 6)
 
+
+
+def test_when_the_administrator_opens_the_bot_anyone_is_answered(tmp_path):
+    from p6ri.presentation.line import LineBot
+    opened = {"yes": False}
+    bot = LineBot(_Pseudonyms(), None, None, (), open_to_all=lambda: opened["yes"])
+    assert bot._admit("someone", "สวัสดี") is None
+    opened["yes"] = True  # takes effect on the next message, without a restart
+    assert bot._admit("someone", "สวัสดี") == "สวัสดี"
+
+
+class _Pseudonyms:
+    def pseudonym(self, user_id):
+        return user_id
