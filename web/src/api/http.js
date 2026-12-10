@@ -36,6 +36,8 @@ export function createHttpApi(base = '') {
     users: () => request('/api/users'),
     unmet: ({ days = 30, kind = 'no_faq' } = {}) =>
       request(`/api/unmet?${new URLSearchParams({ days, kind })}`),
+    lessons: () => request('/api/lessons'),
+    decideLesson: (key, decision) => post('/api/lesson', { key, decision }),
     userAction: (action, fields) => post(`/api/users/${action}`, fields),
     list: ({ q = '', stage = '', category = '', page = 1, size = 25 } = {}) =>
       request(`/api/list?${new URLSearchParams({ q, stage, category, page, size })}`),

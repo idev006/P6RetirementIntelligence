@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS sessions(user_key TEXT PRIMARY KEY, version INTEGER N
   updated TEXT, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS gaps(id INTEGER PRIMARY KEY, day TEXT NOT NULL, code TEXT NOT NULL,
   topic TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS lesson_dismissals(key TEXT PRIMARY KEY, by TEXT NOT NULL, day TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS questions(id INTEGER PRIMARY KEY, day TEXT NOT NULL,
   conversation TEXT NOT NULL, text TEXT NOT NULL, code TEXT NOT NULL, faq_ids TEXT NOT NULL,
   user_key TEXT NOT NULL DEFAULT '', at TEXT NOT NULL DEFAULT '', reply TEXT NOT NULL DEFAULT '');
@@ -304,6 +305,15 @@ class SqliteQuestions:
         with self._db.transaction() as c:
             return c.execute("SELECT day,conversation,text,code,faq_ids FROM questions "
                              "ORDER BY id").fetchall()
+
+    def dismissed(self) -> set[str]:
+        with self._db.transaction() as c:
+            return {row[0] for row in c.execute("SELECT key FROM lesson_dismissals")}
+
+    def dismiss(self, key: str, by: str) -> None:
+        with self._db.transaction() as c:
+            c.execute("INSERT OR REPLACE INTO lesson_dismissals VALUES(?,?,?)",
+                      (key, by, self._clock.today().isoformat()))
 
     def unmet(self, codes: tuple[str, ...], days: int) -> list[tuple[str, str]]:
         """(day, text) of turns that ended with one of these codes. No user key, no identity."""

@@ -62,6 +62,14 @@ class QuestionInsight(Protocol):
     def unmet(self, codes: tuple[str, ...], days: int) -> list[tuple[str, str]]:
         """(day, text) of questions that ended with one of these codes; never who asked."""
 
+    def rows(self) -> list[tuple[str, str, str, str, str]]:
+        """(day, conversation, text, code, faq ids) in the order they happened; never who asked."""
+
+    def dismissed(self) -> set[str]:
+        """Keys of the lessons staff turned down."""
+
+    def dismiss(self, key: str, by: str) -> None: ...
+
 
 class DocumentFiles(Protocol):
     def save(self, document_id: str, text: str) -> str:

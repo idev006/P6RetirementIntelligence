@@ -4,6 +4,7 @@ import faq from '../../contract/faq.json'
 import documents from '../../contract/documents.json'
 import users from '../../contract/users.json'
 import unmet from '../../contract/unmet.json'
+import lessons from '../../contract/lessons.json'
 import queue from '../../contract/queue.json'
 import daily from '../../contract/daily.json'
 
@@ -110,6 +111,18 @@ export function createStubApi({ setup = false } = {}) {
       if (action === 'disable') { if (last) return no('ต้องมีหัวหน้าผู้ตรวจอย่างน้อย 1 คน'); account.active = false; return ok('ปิดบัญชีแล้ว') }
       account.active = true
       return ok('เปิดบัญชีแล้ว')
+    },
+    async lessons() {
+      if (!state.user) return no('กรุณาเข้าสู่ระบบ', 'auth')
+      const data = copy(lessons.data)
+      data.lessons = data.lessons.filter((x) => !(state.decided || []).includes(x.key))
+      return ok('', data)
+    },
+    async decideLesson(key, decision) {
+      const denied = guard('lesson')
+      if (denied) return denied
+      state.decided = [...(state.decided || []), key]
+      return ok(decision === 'accept' ? 'บอทจำแล้ว ครั้งหน้าถามแบบนี้จะเจอข้อนี้' : 'ไม่ใช้ข้อนี้แล้ว')
     },
     async unmet({ days = 30, kind = 'no_faq' } = {}) {
       if (!state.user) return no('กรุณาเข้าสู่ระบบ', 'auth')

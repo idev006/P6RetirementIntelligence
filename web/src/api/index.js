@@ -9,4 +9,5 @@ export function createApi() {
 }
 
 export const METHODS = ['meta', 'onAuthLost', 'login', 'setup', 'logout', 'password', 'users', 'userAction', 'unmet',
+  'lessons', 'decideLesson',
   'list', 'faq', 'documents', 'addDocument', 'daily', 'dailyRun', 'queue', 'resolve', 'save', 'act']

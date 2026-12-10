@@ -283,6 +283,23 @@ describe('questions nobody answered', () => {
   })
 })
 
+describe('learning from what users picked', () => {
+  it('a reviewer sees the wording and the FAQ picked, and accepting removes it from the list', async () => {
+    const { wrapper } = await openScreen('/lessons', REVIEWER)
+    expect(wrapper.text()).toContain('ลูกเรียนได้ถึงกี่ขวบถึงเบิกค่าหมอได้')
+    expect(wrapper.text()).toContain('บุตรใช้สิทธิรักษาพยาบาลได้ถึงอายุเท่าไร')
+    await press(wrapper, 'ให้บอทจำ').trigger('click')
+    await settle()
+    expect(wrapper.text()).toContain('ยังไม่มีบทเรียนใหม่')
+  })
+
+  it('a writer can read them but not decide', async () => {
+    const { wrapper } = await openScreen('/lessons', WRITER)
+    expect(wrapper.text()).toContain('ผู้ตรวจเป็นผู้ตัดสิน')
+    expect(press(wrapper, 'ให้บอทจำ')).toBeUndefined()
+  })
+})
+
 describe('adding a legal document', () => {
   const LONG = 'มาตรา 1 ข้อความสมมติสำหรับทดสอบ ใช้กับตัวอย่างเท่านั้น และไม่ใช่กฎหมายจริงแต่อย่างใด'
 

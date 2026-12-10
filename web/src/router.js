@@ -4,6 +4,7 @@ import { useSession } from './stores/session.js'
 import AccountView from './views/AccountView.vue'
 import DocumentsView from './views/DocumentsView.vue'
 import EditView from './views/EditView.vue'
+import LessonsView from './views/LessonsView.vue'
 import ListView from './views/ListView.vue'
 import DailyView from './views/DailyView.vue'
 import QueueView from './views/QueueView.vue'
@@ -22,6 +23,7 @@ export function createAppRouter(pinia) {
       { path: '/daily', name: 'daily', component: DailyView, meta: { needs: 'daily_run', wide: true } },
       { path: '/queue', name: 'queue', component: QueueView, meta: { wide: true } },
       { path: '/unmet', name: 'unmet', component: UnmetView },
+      { path: '/lessons', name: 'lessons', component: LessonsView },
       { path: '/users', name: 'users', component: UsersView, meta: { needs: 'users', wide: true } },
       { path: '/password', name: 'password', component: AccountView },
       { path: '/login', name: 'login', component: LoginView },

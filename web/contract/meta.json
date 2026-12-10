@@ -19,7 +19,7 @@
     "remove": "reviewer",
     "restore": "reviewer",
     "open_evidence": "reviewer",
-    "resolve": "reviewer",
+    "resolve": "reviewer", "lesson": "reviewer",
     "daily_run": "head",
     "publish": "head",
     "certify": "head",

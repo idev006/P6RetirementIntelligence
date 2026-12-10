@@ -107,6 +107,8 @@ class StudioApi:
             return self._json(self._call("studio.queue", role, page=query.get("page", ""), size=query.get("size", "")))
         if path == "/api/unmet":
             return self._json(self._call("studio.unmet", role, days=query.get("days", ""), kind=query.get("kind", "")))
+        if path == "/api/lessons":
+            return self._json(self._call("studio.lessons", role))
         if path == "/api/users":
             return self._json(self._call("staff.list", role))
         return self._refuse("ไม่พบ", 404)
@@ -154,6 +156,9 @@ class StudioApi:
                                          issuer=str(body.get("issuer", "")), text=str(body.get("text", ""))))
         if action == "daily_run":
             return self._json(self._call("daily.run", role, by=name))
+        if action == "lesson":
+            return self._json(self._call("studio.lesson", role, by=name, key=str(body.get("key", "")),
+                                         decision=str(body.get("decision", ""))))
         if action == "resolve":
             return self._json(self._call("studio.resolve", role, by=name, finding=str(body.get("finding", "")),
                                          resolution=str(body.get("resolution", ""))))

@@ -116,6 +116,8 @@ def test_the_samples_the_app_is_built_on_have_the_shape_of_the_real_api(desk):
     group = unmet["data"]["groups"][0]
     assert keys(group) == keys(sample("unmet")["data"]["groups"][0])
     assert "u1" not in json.dumps(unmet)
+    lessons = head.api("/api/lessons")[1]
+    assert keys(sample("lessons")) <= keys(lessons) and keys(lessons["data"]) == keys(sample("lessons")["data"])
     users = head.api("/api/users")[1]
     assert keys(sample("users")) <= keys(users) and keys(users["data"]) == keys(sample("users")["data"])
     assert keys(users["data"]["users"][0]) == keys(sample("users")["data"]["users"][0])
@@ -135,7 +137,7 @@ def test_nothing_is_open_without_signing_in_and_the_meta_says_what_to_show(desk)
     before = base.counts()
     meta = anyone.api("/api/meta")[1]
     assert meta["user"] is None and meta["csrf"] == "" and "categories" not in meta
-    for path in ("/api/list", "/api/faq?id=x", "/api/documents", "/api/users", "/api/unmet", "/api/queue", "/api/daily"):
+    for path in ("/api/list", "/api/faq?id=x", "/api/documents", "/api/users", "/api/unmet", "/api/lessons", "/api/queue", "/api/daily"):
         assert anyone.api(path)[0] == 401
     assert anyone.api("/api/save", {"question": "x"})[0] == 401
     assert anyone.login("หัวหน้า", "ผิดผิดผิดผิด")["code"] == "bad_login"
