@@ -27,6 +27,9 @@ class Policy:
     max_options: int = 3
     # Without an external verdict, only a match at least this similar is answered outright.
     sure: float = 0.60
+    # With an external verdict, a match less similar than this is still confirmed with the user
+    # first: the models agreeing is not enough to answer. 0 trusts the verdict alone.
+    ai_sure: float = 0.40
     # Below this similarity a question is not worth offering when nothing was chosen.
     min_offer: float = 0.20
     # Compound terms that name a different right than their shorter parts. A question
@@ -55,7 +58,8 @@ class AskPipeline:
         policy = replace(self._policy,
                          min_score=config.get("retrieval.min_score", self._policy.min_score),
                          margin=config.get("retrieval.margin", self._policy.margin),
-                         sure=config.get("retrieval.sure_score", self._policy.sure))
+                         sure=config.get("retrieval.sure_score", self._policy.sure),
+                         ai_sure=config.get("retrieval.ai_sure_score", self._policy.ai_sure))
         chooser = self._chooser
         if not chooser and self._chooser_for and config.get("ai.enabled"):
             chooser = self._chooser_for(tuple(config["ai.models"]))
@@ -132,6 +136,12 @@ class AskPipeline:
         same_topic = top.faq_id in command.payload.get("on_topic", "").split(",")
         if not choice and top.score < policy.sure and not same_topic:
             offered = strong[: policy.max_options]
+            options = "\n".join(f"{i}) {c.question}" for i, c in enumerate(offered, 1))
+            lead = "ต้องการถามข้อนี้ใช่หรือไม่" if len(offered) == 1 else "หมายถึงข้อใด (พิมพ์เลขข้อ)"
+            return stop(Kind.CLARIFY, "unsure", f"{lead}\n{options}", offered)
+        if choice and top.score < policy.ai_sure:
+            others = [c for c in relevant if c.faq_id != top.faq_id and c.score >= policy.min_offer]
+            offered = [top, *others][: policy.max_options]
             options = "\n".join(f"{i}) {c.question}" for i, c in enumerate(offered, 1))
             lead = "ต้องการถามข้อนี้ใช่หรือไม่" if len(offered) == 1 else "หมายถึงข้อใด (พิมพ์เลขข้อ)"
             return stop(Kind.CLARIFY, "unsure", f"{lead}\n{options}", offered)
