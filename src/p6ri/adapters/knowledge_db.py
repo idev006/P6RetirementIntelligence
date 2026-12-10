@@ -485,6 +485,24 @@ class KnowledgeBase:
                             (faq_id,)).fetchone()
         return tuple(row) if row else ("", "", "self")
 
+    def add_drafted_phrasings(self, pairs: list[tuple[str, str]]) -> int:
+        """Ways of asking written by an assistant, (faq id, text); marked as drafts, not as a person's."""
+        with self._db.transaction() as c:
+            added = sum(c.execute("INSERT OR IGNORE INTO phrasings(faq_id,text,source) VALUES(?,?,'ai_draft')",
+                                  pair).rowcount for pair in pairs)
+            if added:  # recorded, so that a running bot notices and searches the new wordings
+                self._audit(c, "AI", "add_phrasings", "phrasings", str(added))
+            return added
+
+    def remove_drafted_phrasings(self, pairs: list[tuple[str, str]]) -> int:
+        """Undo of add_drafted_phrasings; what a person wrote or confirmed stays."""
+        with self._db.transaction() as c:
+            removed = sum(c.execute("DELETE FROM phrasings WHERE faq_id=? AND text=? AND source='ai_draft' "
+                                    "AND confirmed_by=''", pair).rowcount for pair in pairs)
+            if removed:
+                self._audit(c, "AI", "remove_phrasings", "phrasings", str(removed))
+            return removed
+
     def phrasings(self) -> dict[str, list[str]]:
         with self._db.transaction() as c:
             found: dict[str, list[str]] = {}

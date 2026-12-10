@@ -1,6 +1,6 @@
 """Round 1 of docs/project/CEO_TEST_PLAN.md: ask each question, then try every button the bot offers (one tap).
 
-  ceo_round.py QUESTIONS.jsonl RESULTS.jsonl [--cap 0.05]
+  ceo_round.py QUESTIONS.jsonl RESULTS.jsonl [--cap 0.05] [--db ANOTHER_KNOWLEDGE.db]
 
 Runs with the AI chooser on, on a COPY of the knowledge database, with the hard money cap of ai_trial.py. For a reply
 without an answer, each offered button is tried by a new person who first asks the same question. A case that expects
@@ -60,7 +60,8 @@ def main(argv: list[str]) -> int:
 
     key, policy, ledger = load_api_key(ROOT), ai_policy(), CapLedger(cap)
     chooser = ConsensusChooser(*[OpenRouterChooser(key, policy.approved(m), ledger, timeout=15.0) for m in MODELS])
-    base = KnowledgeBase(copy_database(ROOT / KNOWLEDGE_FILE, COPY))
+    source = Path(argv[argv.index("--db") + 1]) if "--db" in argv else ROOT / KNOWLEDGE_FILE
+    base = KnowledgeBase(copy_database(source, COPY))
     gateway = build_gateway(KnowledgeRepository(base, True), preview=True, chooser=chooser)
     stages = {r["faq_id"]: r["stage"] for r in base.listing()}
     cases = [json.loads(line) for line in Path(argv[0]).read_text(encoding="utf-8-sig").splitlines() if line.strip()]
