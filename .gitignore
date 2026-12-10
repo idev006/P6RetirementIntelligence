@@ -32,6 +32,7 @@ models/
 .wrangler/
 .venv-workers/
 .venv-voice/
+.venv-embed/
 .venv-pdf/
 python_modules/
 node_modules/
