@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 
 from p6ri.application.ports import (change_token, Clock, Engine, GapLog, QuestionLog, SearchCatalog,
                                     SessionStore)
-from p6ri.domain.dialogue import (BACK_TO_SELF, MAX_QUESTION, is_follow_up, JOINERS, PERSONAL_AMOUNT, PERSONAL_DATA,
+from p6ri.domain.dialogue import (BACK_TO_SELF, MAX_QUESTION, OFF_MENU_BENEFIT, is_follow_up, JOINERS, PERSONAL_AMOUNT, PERSONAL_DATA,
                                   TOPIC_LEAD, Reading, plain_reply, read)
 from p6ri.domain.faq import SearchEntry
 from p6ri.domain.messages import Candidate, Choice, Command, Kind, Reply
@@ -31,6 +31,7 @@ _NO = {"ไม่", "ไม่ใช่", "ไม่เป็น", "ไม่ไ
 _MEMBERSHIP = re.compile(
     r"(?:จำผิด|ขอแก้|ที่จริง)? ?(?:ผม|ฉัน|ดิฉัน)?(ไม่ได้เป็น|ไม่เป็น|ไม่ใช่|เป็น)สมาชิก ?(?:กบข)?")
 _HISTORY_LIMIT = 20
+_NOT_THIS = "ไม่ใช่เรื่องนี้"  # said to a question that named the FAQ it was about
 _WHY_NOT_MEMBER = ("เพราะท่านแจ้งไว้ว่าไม่เป็นสมาชิก กบข. ข้อมูลชุดนี้เป็นของสมาชิก กบข. "
                    "ถ้าแจ้งผิด พิมพ์ เป็น หรือพิมพ์ เริ่มใหม่")
 _DIGITS = re.compile(r"[0-9๐-๙](?:[ -]?[0-9๐-๙]){4,}")  # ids, accounts, phones
@@ -217,7 +218,8 @@ class ConversationEngine:
                     if reply.answers[0].key and not reply.data.get("full") else ())
             return more + tuple(Choice(f"ถามต่อข้อ {i}", e.question) for i, e in enumerate(found, 1))
         if reply.code == "missing:gpf_member":
-            return Choice("เป็น", "เป็น"), Choice("ไม่เป็น", "ไม่เป็น")
+            other = (Choice(_NOT_THIS, _NOT_THIS),) if reply.data.get("confirming") else ()
+            return (Choice("เป็น", "เป็น"), Choice("ไม่เป็น", "ไม่เป็น"), *other)
         if reply.kind is not Kind.CLARIFY or not reply.candidates:
             # No dead ends: whatever was not answered still offers somewhere to go.
             return () if reply.answers else self._topic_buttons()
@@ -228,6 +230,12 @@ class ConversationEngine:
     def _pending(self, question: str, session: Session) -> Turn | None:
         """Statements about oneself and replies to what the system just asked."""
         text = plain_reply(question)
+        if session.waiting_field and normalize(question) == _NOT_THIS:
+            others = [self._entries[f] for f in session.options if f in self._entries]
+            if not others:
+                return Turn(say(Kind.INFO, "rephrase"), self._cleared(session))
+            return Turn(clarify_between(others, "pick_one", "หมายถึงข้อใด"),
+                        replace(self._cleared(session), options=tuple(e.faq_id for e in others)))
         if session.retry_faq and text in _YES:
             facts = {**session.facts, "gpf_member": "yes"}
             return self._deliver([session.retry_faq], self._cleared(session, facts))
@@ -495,7 +503,11 @@ class ConversationEngine:
             # No pension topic is named: it may be about medical care or children's education, which
             # have no topic menu. Ordinary search first; the menu is only for what search cannot place.
             found = self._search(reading.text, reading, session)
-            if found.reply.answers:
+            # When the message names a benefit the menu does not have, the menu cannot help: show
+            # what search found to pick from (for one's own family, not for someone else's case).
+            offers = (reading.subject != "third_party" and bool(OFF_MENU_BENEFIT.search(reading.text))
+                      and found.reply.kind is Kind.CLARIFY and bool(found.reply.candidates))
+            if found.reply.answers or offers:
                 if found.reply.code.startswith("missing:") and reading.subject == "third_party":
                     return Turn(say(Kind.ABSTAIN, "no_match_for_subject"), session)
                 return found
@@ -572,7 +584,8 @@ class ConversationEngine:
         reply = self._explain(reply)
         if reply.code.startswith("missing:"):
             faq_id = faq_id or reply.candidates[0].faq_id
-            session = replace(session, waiting_field=reply.code.partition(":")[2],
+            others = tuple(c.faq_id for c in reply.candidates[1:]) if reply.data.get("confirming") else ()
+            session = replace(session, waiting_field=reply.code.partition(":")[2], options=others,
                               waiting_faq=faq_id, topic=self._topic_of(faq_id, session))
         elif reply.code == "not_applicable" and session.facts.get("gpf_member") == "no":
             # Say why, and let a wrong earlier answer be corrected with one tap.

@@ -30,6 +30,9 @@ PERSONAL_AMOUNT = re.compile(
 
 JOINERS = re.compile(r"และ|แล้วก็|พร้อมทั้ง")  # more than one thing is being asked
 
+# Benefits that the topic menu (which is about pension money) does not list.
+OFF_MENU_BENEFIT = re.compile(r"รักษา|พยาบาล|หาหมอ|ค่าหมอ|ค่าเล่าเรียน|ค่าเทอม|การศึกษา")
+
 # First match wins, so the order is part of the rule.
 _ACTS = (
     ("greeting", r"^(?:สวัสดี|หวัดดี|ดีครับ$|ดีค่ะ$|hello|hi$)"),

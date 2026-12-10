@@ -65,6 +65,19 @@ class AskPipeline:
             chooser = self._chooser_for(tuple(config["ai.models"]))
         return policy, chooser
 
+    def _ask_fact(self, command: Command, top: Candidate, offered: list[Candidate], trace: list[str],
+                  why: str) -> Reply | None:
+        """When the FAQ that needs confirming also needs a fact about the user, one question does
+        both: it names the FAQ and asks for the fact. Nothing is answered until the user replies."""
+        if not self._answer:
+            return None
+        facts = {k: v for k, v in command.payload.items() if k.startswith("fact.")}
+        gate = self._answer.handle(Command("answer.get", {"faq_ids": top.faq_id, **facts}))
+        if not gate.code.startswith("missing:"):
+            return None
+        return replace(gate, text=f"เรื่อง: {top.question}\n{gate.text}", candidates=tuple(offered),
+                       data={**gate.data, "confirming": "1"}, trace=(*trace, why, gate.code))
+
     def handle(self, command: Command) -> Reply:
         policy, chooser = self._configured(command.config)
         trace: list[str] = []
@@ -129,6 +142,8 @@ class AskPipeline:
             options = "\n".join(f"{i}) {c.question}" for i, c in enumerate(close, 1))
             return stop(Kind.CLARIFY, "ambiguous", f"หมายถึงข้อใด\n{options}", close)
         if _NEGATION.search(text) and not _NEGATION.search(normalize(top.question)):
+            if asked := self._ask_fact(command, top, [top], trace, "negation"):
+                return asked
             return stop(Kind.CLARIFY, "negation",
                         f"คำถามมีคำปฏิเสธ ต้องการถามว่า \"{top.question}\" ใช่หรือไม่", [top])
         # Similar letters are not the same meaning. With nobody to confirm a weak match, ask the
@@ -142,6 +157,8 @@ class AskPipeline:
         if choice and top.score < policy.ai_sure:
             others = [c for c in relevant if c.faq_id != top.faq_id and c.score >= policy.min_offer]
             offered = [top, *others][: policy.max_options]
+            if asked := self._ask_fact(command, top, offered, trace, "unsure"):
+                return asked
             options = "\n".join(f"{i}) {c.question}" for i, c in enumerate(offered, 1))
             lead = "ต้องการถามข้อนี้ใช่หรือไม่" if len(offered) == 1 else "หมายถึงข้อใด (พิมพ์เลขข้อ)"
             return stop(Kind.CLARIFY, "unsure", f"{lead}\n{options}", offered)
