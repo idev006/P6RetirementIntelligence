@@ -67,7 +67,7 @@ from p6ri.intelligence.consensus import ConsensusChooser
 from p6ri.orchestration.ask import AskPipeline
 from p6ri.orchestration.conversation import ConversationEngine
 from p6ri.orchestration.core import CoreEngine
-from p6ri.presentation import shell, studio
+from p6ri.presentation import calc_server, shell, studio
 from p6ri.presentation.line import LineBot
 
 BANGKOK = timezone(timedelta(hours=7))  # Thailand has no daylight saving time
@@ -82,6 +82,7 @@ def open_knowledge(path: str, preview: bool = False):
         return KnowledgeRepository(KnowledgeBase(Path(path)), preview)
     return PocFileRepository(path)
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+CALC_PORT = 8770
 PSEUDONYM_VARIABLE = "LINE_PSEUDONYM_KEY"
 
 
@@ -307,6 +308,31 @@ def serve_line(args: list[str]) -> None:
     server.serve_forever()
 
 
+def team_code(path: Path) -> str:
+    """The code that opens trial mode: made once, kept in a file that Git ignores."""
+    if not path.is_file():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(secrets.token_urlsafe(9), encoding="utf-8")
+    return path.read_text(encoding="utf-8").strip()
+
+
+def serve_calculator(args: list[str]) -> None:
+    """--calc [--port N] [--no-browser]: the benefit calculator web app, on this computer only."""
+    port = int(args[args.index("--port") + 1]) if "--port" in args[:-1] else CALC_PORT
+    code = team_code(Path.cwd() / "data" / "calc" / "trial_code.txt")
+    gateway = Gateway(CoreEngine([CalculatorEngine(load_rules(PROJECT_ROOT))]))
+    server = calc_server.create_server(gateway, port, PROJECT_ROOT / "web" / "dist-calc", code)
+    url = f"http://127.0.0.1:{port}/"
+    print(f"เครื่องคำนวณ: {url}")
+    print(f"โหมดทดลองของทีมงาน: {url}#/?team={code}")
+    if "--no-browser" not in args:
+        webbrowser.open(f"{url}#/?team={code}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        server.server_close()
+
+
 def serve_studio(args: list[str]) -> None:
     """--studio [FILE.db] [--no-browser]: the staff's FAQ screen, on this computer only."""
     files = [a for a in args if a.endswith(".db")]
@@ -350,6 +376,9 @@ def main(argv: list[str] | None = None) -> None:
               "config.profile name=standard | config.rollback | theme.publish name=navy | "
               "resource.show [group=RES-03] | daily.status | daily.run | config.set daily.time=06:00 daily.enabled=true")
         shell.run(gateway, sys.stdin, sys.stdout, role=SYSTEM_ADMIN)
+        return
+    if args[:1] == ["--calc"]:
+        serve_calculator(args[1:])
         return
     if args[:1] == ["--studio"]:
         serve_studio(args[1:])

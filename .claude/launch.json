@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "calculator",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", ".\\calc.cmd", "--no-browser"],
+      "port": 8770
+    }
+  ]
+}
