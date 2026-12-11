@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>แบบจำลอง: สิทธิของฉัน</title>
+<style>
+  :root { --bg:#f3f4f8; --card:#fff; --ink:#14213d; --soft:#44506b; --line:#d8dbe6; --navy:#14213d; --gold:#b7791f;
+          --warn-bg:#fff4d6; --warn-ink:#6b4a00; --yes:#136f3a; --no:#a12626; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#10141f; --card:#1a2030; --ink:#f1f3f9; --soft:#c2c9da; --line:#323a4f; --navy:#9fb4ff; --gold:#f0c46a;
+            --warn-bg:#3a2e0c; --warn-ink:#ffe39a; --yes:#7fe0a5; --no:#ff9d9d; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:18px/1.6 "Bai Jamjuree","Leelawadee UI",sans-serif; }
+  .phone { max-width:430px; margin:0 auto; padding-bottom:40px; }
+  .warn { position:sticky; top:0; z-index:5; background:var(--warn-bg); color:var(--warn-ink); padding:10px 16px; font-size:16px; font-weight:600; }
+  header { padding:18px 16px 4px; }
+  h1 { font-size:26px; margin:0; line-height:1.35; }
+  h2 { font-size:21px; margin:28px 16px 10px; }
+  p { margin:6px 0; }
+  .soft { color:var(--soft); }
+  .tabs { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; padding:12px 16px; }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  .tab { min-height:56px; border:2px solid var(--line); border-radius:12px; background:var(--card); font-size:16px; line-height:1.3; padding:6px; }
+  .tab[aria-selected="true"] { border-color:var(--navy); border-width:3px; font-weight:700; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; margin:10px 16px; padding:16px; }
+  .choice { border:2px solid var(--navy); }
+  .money { font-size:34px; font-weight:700; line-height:1.2; font-variant-numeric:tabular-nums; }
+  .money small { font-size:18px; font-weight:500; color:var(--soft); }
+  .or { text-align:center; font-weight:700; color:var(--gold); }
+  .me { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  .me button, .link { min-height:48px; border:1px solid var(--line); border-radius:10px; background:transparent; padding:6px 14px; }
+  details { border-top:1px solid var(--line); margin-top:12px; }
+  summary { min-height:48px; padding-top:10px; font-weight:600; color:var(--navy); cursor:pointer; }
+  dl { margin:0; display:grid; grid-template-columns:auto 1fr; gap:4px 12px; }
+  dt { font-weight:600; } dd { margin:0; color:var(--soft); }
+  .wait { font-style:italic; }
+  .when { margin:24px 16px 4px; font-weight:700; color:var(--gold); font-size:19px; }
+  .row { display:flex; justify-content:space-between; gap:12px; align-items:baseline; }
+  .row b { white-space:nowrap; font-size:22px; font-variant-numeric:tabular-nums; }
+  table { width:100%; border-collapse:collapse; font-size:17px; }
+  td, th { padding:10px 4px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  td:not(:first-child), th:not(:first-child) { text-align:center; width:72px; }
+  .yes { color:var(--yes); font-weight:700; } .no { color:var(--no); font-weight:700; }
+  .big { display:block; width:calc(100% - 32px); margin:12px 16px; min-height:56px; border-radius:14px; border:0; background:var(--ink); color:var(--card); font-weight:700; }
+  ol.steps { padding-left:22px; margin:8px 0; }
+  .view[hidden] { display:none; }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="warn">⚠️ แบบจำลองหน้าจอ · ตัวเลขเป็นตัวอย่าง · สูตรยังไม่ผ่านผู้เชี่ยวชาญ</div>
+  <header>
+    <h1>สิทธิของฉัน</h1>
+    <p class="soft">ได้อะไร · ได้เท่าไร · ต้องทำอย่างไร</p>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-view="work">ฉันยังรับราชการ</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="retired">ฉันรับบำนาญแล้ว</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="family">ครอบครัว<br>ผู้เสียชีวิต</button>
+  </div>
+
+  <!-- ยังรับราชการ -->
+  <section class="view" id="work">
+    <div class="card me">
+      <div><b>สมาชิก กบข.</b> · รับราชการ 32 ปี<br><span class="soft">เงินเดือน 47,000 · เฉลี่ย 5 ปีท้าย 45,000</span></div>
+      <button>แก้ไข</button>
+    </div>
+
+    <h2>เกษียณแล้ว เลือกได้ทางเดียว</h2>
+    <div class="card choice">
+      <b>บำนาญ — รับทุกเดือน ตลอดชีวิต</b>
+      <div class="money">28,800 <small>บาท/เดือน</small></div>
+    </div>
+    <div class="or">หรือ</div>
+    <div class="card choice">
+      <b>บำเหน็จ — รับก้อนเดียว แล้วจบ</b>
+      <div class="money">1,504,000 <small>บาท</small></div>
+    </div>
+    <p class="soft" style="margin:0 16px">ระบบไม่แนะนำว่าควรเลือกแบบใด ควรถามเจ้าหน้าที่ก่อนตัดสินใจ</p>
+
+    <h2>สองทางนี้ได้สิทธิไม่เท่ากัน</h2>
+    <div class="card">
+      <table>
+        <tr><th>สิทธิ</th><th>บำนาญ</th><th>บำเหน็จ</th></tr>
+        <tr><td>เงินในบัญชี กบข. ของท่าน</td><td class="yes">ได้</td><td class="yes">ได้</td></tr>
+        <tr><td>เงินชดเชยจาก กบข.</td><td class="yes">ได้</td><td class="no">ไม่ได้</td></tr>
+        <tr><td>ค่ารักษาพยาบาล ตัวเองและครอบครัว</td><td class="yes">ได้</td><td class="no">ไม่ได้</td></tr>
+        <tr><td>ค่าเล่าเรียนบุตร</td><td class="yes">ได้</td><td class="no">ไม่ได้</td></tr>
+        <tr><td>เงินก้อนที่ขอเบิกก่อนได้</td><td class="yes">ได้</td><td class="no">ไม่ได้</td></tr>
+        <tr><td>เงินให้ครอบครัวเมื่อเสียชีวิต</td><td class="yes">ได้</td><td class="no">ไม่ได้</td></tr>
+      </table>
+    </div>
+
+    <h2>ถ้าเลือกบำนาญ จะได้ตามลำดับนี้</h2>
+    <div class="when">● วันเกษียณ</div>
+    <div class="card">
+      <div class="row"><span>เงินก้อนเบิกก่อนได้<br><span class="soft">บำเหน็จดำรงชีพ</span></span><b>200,000</b></div>
+      <p class="soft">ไม่ใช่เงินแถม จะถูกหักจากเงินที่ครอบครัวได้เมื่อท่านเสียชีวิต</p>
+      <details><summary>ต้องทำอย่างไร</summary>
+        <dl><dt>ยื่นที่</dt><dd class="wait">รอผู้เชี่ยวชาญระบุ</dd><dt>เอกสาร</dt><dd class="wait">รอผู้เชี่ยวชาญระบุ</dd><dt>ภายใน</dt><dd class="wait">รอผู้เชี่ยวชาญระบุ</dd></dl>
+      </details>
+    </div>
+    <div class="when">● ทุกเดือน</div>
+    <div class="card">
+      <div class="row"><span>บำนาญ</span><b>28,800</b></div>
+      <div class="row soft"><span>เงินช่วยค่าครองชีพ (ช.ค.บ.)</span><span>ยังไม่คำนวณ</span></div>
+      <details><summary>ต้องทำอย่างไร</summary>
+        <dl><dt>ยื่นที่</dt><dd class="wait">รอผู้เชี่ยวชาญระบุ</dd><dt>เอกสาร</dt><dd class="wait">รอผู้เชี่ยวชาญระบุ</dd><dt>เงินเข้า</dt><dd class="wait">รอผู้เชี่ยวชาญระบุ</dd></dl>
+      </details>
+    </div>
+    <div class="when">● อายุ 65 ปี</div>
+    <div class="card"><div class="row"><span>เบิกก้อนล่วงหน้าเพิ่มได้</span><b>200,000</b></div></div>
+    <div class="when">● อายุ 70 ปี</div>
+    <div class="card"><div class="row"><span>เบิกก้อนล่วงหน้าเพิ่มได้</span><b>32,000</b></div></div>
+    <div class="when">● เมื่อเสียชีวิต ครอบครัวได้</div>
+    <div class="card">
+      <div class="row"><span>บำเหน็จตกทอด<br><span class="soft">หลังหักที่เบิกก่อนครบแล้ว</span></span><b>432,000</b></div>
+      <div class="row"><span>เงินช่วยพิเศษ<br><span class="soft">บำนาญ 3 เดือน</span></span><b>86,400</b></div>
+      <button class="link" data-go="family">ครอบครัวต้องทำอะไร →</button>
+    </div>
+
+    <button class="big">ส่งสรุปนี้ให้ครอบครัวทาง LINE</button>
+  </section>
+
+  <!-- รับบำนาญแล้ว -->
+  <section class="view" id="retired" hidden>
+    <div class="card me"><div><b>บำนาญเดือนละ 28,800</b> · อายุ 62 ปี<br><span class="soft">เคยเบิกก้อนล่วงหน้าแล้ว 200,000</span></div><button>แก้ไข</button></div>
+    <h2>ตอนนี้ท่านมีสิทธิอะไร</h2>
+    <div class="card"><div class="row"><span>บำนาญทุกเดือน</span><b>28,800</b></div></div>
+    <div class="card">
+      <div class="row"><span>เบิกก้อนล่วงหน้าเพิ่มได้เมื่ออายุ 65</span><b>200,000</b></div>
+      <p class="soft">อีก 3 ปี</p>
+    </div>
+    <div class="card"><b>ค่ารักษาพยาบาล</b> ตัวเองและครอบครัว
+      <details><summary>ใช้อย่างไร</summary><p class="wait soft">รอผู้เชี่ยวชาญระบุ</p></details></div>
+    <div class="card"><b>ค่าเล่าเรียนบุตร</b>
+      <details><summary>เบิกอย่างไร</summary><p class="wait soft">รอผู้เชี่ยวชาญระบุ</p></details></div>
+    <button class="big" data-go="family">เตรียมให้ครอบครัว: ถ้าฉันเสียชีวิต</button>
+  </section>
+
+  <!-- ครอบครัว -->
+  <section class="view" id="family" hidden>
+    <h2>ครอบครัวจะได้อะไร</h2>
+    <p class="soft" style="margin:0 16px">กรณีผู้เสียชีวิตรับบำนาญอยู่ (กรณีเสียชีวิตขณะรับราชการยังคำนวณไม่ได้)</p>
+    <div class="card"><div class="row"><span>บำเหน็จตกทอด</span><b>432,000</b></div>
+      <details><summary>แบ่งให้ใครเท่าไร (ตัวอย่าง: คู่สมรส บุตร 2 คน แม่)</summary>
+        <dl><dt>บุตร</dt><dd>2 ส่วน = คนละ 108,000</dd><dt>คู่สมรส</dt><dd>1 ส่วน = 108,000</dd><dt>แม่</dt><dd>1 ส่วน = 108,000</dd></dl>
+      </details></div>
+    <div class="card"><div class="row"><span>เงินช่วยพิเศษ 3 เดือน</span><b>86,400</b></div></div>
+    <h2>ทำตามนี้ทีละข้อ</h2>
+    <div class="card">
+      <ol class="steps">
+        <li>ขอใบมรณบัตร</li>
+        <li>ติดต่อหน่วยที่จ่ายบำนาญ <span class="wait soft">(ชื่อและเบอร์: รอผู้เชี่ยวชาญระบุ)</span></li>
+        <li>เตรียมเอกสาร <span class="wait soft">(รายการ: รอผู้เชี่ยวชาญระบุ)</span></li>
+        <li>ยื่นเรื่องภายในกำหนด <span class="wait soft">(กี่วัน: รอผู้เชี่ยวชาญระบุ)</span></li>
+      </ol>
+    </div>
+    <button class="big">โทรหาเจ้าหน้าที่</button>
+  </section>
+</div>
+<script>
+  function show(name) {
+    document.querySelectorAll('.view').forEach(v => v.hidden = v.id !== name);
+    document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t.dataset.view === name));
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => show(b.dataset.view)));
+  document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => show(b.dataset.go)));
+</script>
+</body>
+</html>
