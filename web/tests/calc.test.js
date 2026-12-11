@@ -153,3 +153,26 @@ test('a slow answer without the code never closes a page the team link has opene
   expect(wrapper.text()).not.toContain('ยังไม่เปิดใช้')
   expect(wrapper.find('form').exists()).toBe(true)
 })
+
+test('all rights on one screen: tapping a box shows what that case receives, for each group', async () => {
+  const { wrapper, router } = await start('/?team=abc')
+  expect(wrapper.find('[data-testid="all-rights"]').attributes('href')).toBe('/all')
+  router.push('/all')
+  await flushPromises()
+  expect(wrapper.findAll('[data-cell]')).toHaveLength(28)
+  await wrapper.find('[data-cell="retire-3"]').trigger('click')
+  let detail = wrapper.find('[data-testid="detail"]').text()
+  for (const words of ['ได้บำนาญ', 'เฉลี่ย 60 เดือน', 'ค่ารักษาพยาบาล', 'ถ้าเลือกบำเหน็จแทน']) expect(detail).toContain(words)
+  await wrapper.find('[data-member="no"]').trigger('click')
+  detail = wrapper.find('[data-testid="detail"]').text()
+  expect(detail).toContain('เงินเดือนเดือนสุดท้าย')
+  expect(detail).not.toContain('กบข.')
+  await wrapper.find('[data-cell="resign-1"]').trigger('click')
+  expect(wrapper.find('[data-testid="detail"]').text()).toContain('ไม่มีสิทธิบำเหน็จบำนาญ')
+})
+
+test('all rights stays closed without the team code', async () => {
+  const { wrapper } = await start('/all')
+  expect(wrapper.text()).toContain('ยังไม่เปิดใช้')
+  expect(wrapper.findAll('[data-cell]')).toHaveLength(0)
+})

@@ -29,6 +29,16 @@ const isOpen = (calculator) => Boolean(store.byCode[calculator.code]?.open)
     </p>
 
     <component
+      :is="store.byCode['CAL-07']?.open ? RouterLink : 'div'" :to="store.byCode['CAL-07']?.open ? '/all' : undefined"
+      data-testid="all-rights" :aria-disabled="!store.byCode['CAL-07']?.open"
+      class="block rounded-box border-2 border-primary bg-base-100 p-5 shadow-lg"
+      :class="store.byCode['CAL-07']?.open ? 'transition hover:-translate-y-0.5' : 'opacity-50'"
+    >
+      <strong class="block text-xl text-primary">ออกจากราชการแล้ว ได้อะไร →</strong>
+      <span class="text-neutral/70">ภาพรวมทุกกรณีในตารางเดียว</span>
+    </component>
+
+    <component
       :is="store.byCode['CAL-07']?.open ? RouterLink : 'div'" :to="store.byCode['CAL-07']?.open ? '/me' : undefined"
       data-testid="my-rights" :aria-disabled="!store.byCode['CAL-07']?.open"
       class="block rounded-box border-2 border-secondary bg-base-100 p-5 shadow-lg"
