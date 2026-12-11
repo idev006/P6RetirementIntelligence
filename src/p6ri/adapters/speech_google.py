@@ -29,9 +29,31 @@ MAX_REQUEST_CHARS = 1_500  # Google accepts 5,000 bytes a request and a Thai let
 SENTENCE_CHARACTERS = 110  # Google refuses a "sentence" that is too long, and Thai text has no full stops
 
 
+# Where a long run of Thai may take a breath: before a word that starts a new part of the thought.
+_BEFORE = ("หรือ", "และ", "ซึ่ง", "แต่", "โดย", "ตาม", "เพื่อ")
+
+
+def breathe(phrase: str, limit: int) -> list[str]:
+    """A phrase too long to be one sentence, cut before a joining word. One with no such word stays whole."""
+    parts = []
+    while len(phrase) > limit:
+        cut = max(phrase.rfind(word, limit // 3, limit) for word in _BEFORE)
+        if cut <= 0:
+            break
+        parts.append(phrase[:cut])
+        phrase = phrase[cut:]
+    return [*parts, phrase]
+
+
 def sentences(spoken: str) -> str:
-    """Mark where a Thai phrase may end with a full stop (at the spaces between phrases), so no sentence is too long."""
-    return ". ".join(chunks(spoken, SENTENCE_CHARACTERS))
+    """Mark where a Thai phrase may end with a full stop, so no sentence is too long: at real line breaks,
+    and otherwise at the spaces between phrases."""
+    ready = []
+    for line in spoken.split("\n"):
+        if line.strip():
+            words = " ".join(part for word in line.split() for part in breathe(word, SENTENCE_CHARACTERS))
+            ready += chunks(words, SENTENCE_CHARACTERS)
+    return ". ".join(ready)
 
 
 def load_api_key(root: Path, environ=None) -> str:

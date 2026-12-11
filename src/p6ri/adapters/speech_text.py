@@ -117,8 +117,31 @@ def speech_parts(written: str) -> list[Part]:
     return parts
 
 
+# A line that starts like this begins something new; any other line break comes from the page of the
+# printed law, often in the middle of a word ("...เฉลี่ยหก / สิบเดือน"), and must not be heard.
+_NEW_LINE = re.compile(r"\(|-|•|\d|มาตรา|ข้อ\s|ในกรณี|เมื่อ|ถ้า|สำหรับ|ทั้งนี้|เว้นแต่")
+_THAI = re.compile(r"[ก-๎]")
+
+
+def unwrap(text: str) -> str:
+    """Join the lines of a sentence that was cut by the width of a page. Real breaks stay."""
+    out = ""
+    for line in (part.strip() for part in text.split("\n")):
+        if not line:
+            continue
+        if not out:
+            out = line
+        elif _NEW_LINE.match(line) or out.endswith(":"):
+            out += "\n" + line
+        else:
+            gap = "" if _THAI.match(out[-1]) and _THAI.match(line[0]) else " "
+            out += gap + line
+    return out
+
+
 def _prepare(written: str) -> str:
-    text = written.translate(_THAI_TO_ARABIC)
+    # "ํ" + "า" (as copied from a PDF) is the one letter "ำ"; a voice reads the pair wrongly
+    text = unwrap(written.replace("\u0e4d\u0e32", "\u0e33").translate(_THAI_TO_ARABIC))
     text = re.sub(r"(?<!\d)\*|\*(?!\d)", " ", text)  # footnote marks of the law texts, not words
     text = re.sub(r"ภ\.\s*(?=\d)", "ตำรวจภูธรภาค ", text)
     text = _abbreviations(text)
