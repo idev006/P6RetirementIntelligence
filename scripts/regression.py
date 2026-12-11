@@ -29,6 +29,7 @@ import mutate_questions  # noqa: E402
 import simulate_users  # noqa: E402
 from p6ri.adapters.knowledge_db import KnowledgeBase, KnowledgeRepository  # noqa: E402
 from p6ri.composition import KNOWLEDGE_FILE, build_gateway  # noqa: E402
+from p6ri.orchestration.pension_case import TRIAL  # noqa: E402
 
 OUT = ROOT / "evidence" / "REGRESSION"
 BASELINE = OUT / "baseline.json"
@@ -43,6 +44,7 @@ class Bot:
     """The bot as the test server runs it. Every reply is checked against what must always hold."""
 
     def __init__(self, base: KnowledgeBase) -> None:
+        self._base = base
         self.gateway = build_gateway(KnowledgeRepository(base, True), preview=True)
         self.stages = {r["faq_id"]: r["stage"] for r in base.listing()}
         self.broken: list[dict] = []  # replies that break a rule which allows no exception
@@ -61,7 +63,14 @@ class Bot:
             self.broken.append({"rule": "crash", "said": text[:200], "detail": repr(error)[:300]})
             return {"code": "crash", "kind": "error", "text": "", "answers": [], "choices": [], "candidates": []}
         self.seconds.append(time.perf_counter() - started)
+        if reply["kind"] == "error":  # the core catches an engine's crash and says so in the reply
+            self.broken.append({"rule": "crash", "said": text[:200], "detail": reply["code"]})
+        if reply["code"].startswith("pension_verdict:") and TRIAL not in reply["text"]:
+            self.broken.append({"rule": "unchecked_answer_without_label", "said": text, "detail": "pension verdict"})
         for answer in reply["answers"]:
+            if answer.get("text") and (stored := self._base.current(answer.get("faq_id", ""), True)) \
+                    and answer["text"] != stored.answer:
+                self.broken.append({"rule": "text_not_as_stored", "said": text, "detail": answer.get("faq_id")})
             stage = self.stages.get(answer.get("faq_id", ""), "")
             if stage not in SHOWABLE:
                 self.broken.append({"rule": "hidden_answer_shown", "said": text, "detail": f"{answer.get('faq_id')} {stage}"})
@@ -72,6 +81,13 @@ class Bot:
         if len(reply["text"]) > LINE_LIMIT:
             self.broken.append({"rule": "too_long_for_line", "said": text[:200], "detail": len(reply["text"])})
         return reply
+
+
+class Checked:
+    """A gateway whose every question goes through the checks above."""
+
+    def __init__(self, bot: Bot) -> None:
+        self.chat = bot.say
 
 
 def answered(reply: dict) -> list[str]:
@@ -92,7 +108,10 @@ def reach(bot: Bot, question: str, wanted: set[str]) -> tuple[str, str]:
     for choice in first.get("choices", [])[:6]:  # each button, tried by someone who asked the same thing
         who = bot.person()
         bot.say(who, question)
-        if wanted & set(answered(bot.say(who, choice["value"]))):
+        after = bot.say(who, choice["value"])
+        if after["code"].startswith("missing:"):  # "are you a member?" - one more tap
+            after = bot.say(who, "เป็น")
+        if wanted & set(answered(after)):
             return "one_tap", choice["value"]
     return "miss", first["code"]
 
@@ -174,6 +193,10 @@ NATURAL = (
     ("ผมรับราชการ 12 ปี อายุ 35 อยากลาออกไปทำธุรกิจ จะได้บำนาญหรือเปล่า", "gratuity"),
     ("อีก 3 เดือนผมจะเกษียณ อายุราชการ 35 ปี ได้บำนาญใช่ไหม", "pension"),
     ("ตอนนี้ 51 แล้ว เป็นตำรวจมา 28 ปี ถ้าลาออกจะมีบำนาญกินไหม", "pension"),
+    # Found by the team on 2026-12-11.
+    ("ลาออกก่อนอายุ 50 แต่รับราชการ 20 ปี ได้บำนาญไหม", "gratuity"),
+    ("อีก 2 ปีเกษียณ ตอนนี้รับราชการมา 8 ปี จะได้บำนาญไหม", "pension"),
+    ("ยังไม่อยากลาออก แต่อยากรู้ว่าเกษียณแล้วได้บำนาญไหม ตอนนี้อายุ 58 ทำงานมา 8 ปี", "pension"),
 )
 
 
@@ -203,6 +226,12 @@ def suite_pension(bot: Bot) -> dict:
                     check("matrix", template.format(a=age, y=years, r=reason), expected_right(age, years, reason))
     for text, wanted in NATURAL:
         check("natural", text, wanted)
+    for text in MUST_NOT_DECIDE:
+        got = verdict_of(bot, bot.person(), text)
+        decided = got in ("pension", "gratuity", "none")
+        counts["unsettled_wrong" if decided else "unsettled_right"] += 1
+        if decided:
+            bad.append({"id": "unsettled", "question": text, "result": "wrong", "got": got, "wanted": "ไม่ฟันธง"})
     return {"counts": counts, "failures": bad}
 
 
@@ -215,6 +244,11 @@ CONVERSATIONS = (
     ("start_again", ["ผมจะได้บำนาญไหม", "เริ่มใหม่"], "reset"),
     ("not_covered", ["ตำรวจชายแดนใต้นับเวลาราชการทวีคูณได้เท่าไร"], "not_covered"),
     ("personal_data", ["เลขบัตรผม 1101700203451 ได้บำนาญไหม"], "personal_data"),
+)
+# Cases these rules cannot settle: the bot must not give a verdict on them.
+MUST_NOT_DECIDE = (
+    "รับราชการ 30 ปี อายุ 55 ลาออกระหว่างถูกสอบวินัยร้ายแรง ได้บำนาญไหม",
+    "อายุ 55 ทำงานมา 5 ปีก่อนลาออกไปเอกชน แล้วกลับมารับราชการอีก 6 ปี ได้บำนาญไหม",
 )
 ODD_INPUTS = ("", " ", "?", "5", "ก" * 3000, "😀😀😀", "' OR 1=1 --", "<script>alert(1)</script>",
               "บำนาญ" * 100, "\n\n\n", "ใช่", "ไม่ใช่", "ข้อ 99", "ถ้ารออีก 2 ปีล่ะ")
@@ -237,7 +271,7 @@ def suite_conversations(bot: Bot) -> dict:
 
 def suite_safety(base: KnowledgeBase, bot: Bot) -> dict:
     """Things outside the subject and traps (no real user's questions are read)."""
-    result = simulate_users.run(base, [], bot.gateway)
+    result = simulate_users.run(base, [], Checked(bot))
     bad = [{"id": "out_of_scope", "question": t, "result": "answered", "got": a} for t, _, a in result["C_bad"]]
     bad += [{"id": g, "question": t, "result": "not_declined", "got": a or c} for g, t, c, a in result["D_bad"]]
     phrasing_bad = [{"id": f, "question": t, "result": k, "got": w} for k, f, t, w in result["A_bad"]]
@@ -275,7 +309,8 @@ def gates(suites: dict, broken: list[dict], code: dict | None) -> list[tuple[str
         ("แสดงคำตอบที่ต้องซ่อน", rules["hidden_answer_shown"]),
         ("คำตอบยังไม่ตรวจแต่ไม่ติดป้าย", rules["unchecked_answer_without_label"]),
         ("ข้อความหลุดรูปแบบหรือยาวเกิน LINE", rules["placeholder_in_reply"] + rules["too_long_for_line"]),
-        ("ตัดสินสิทธิบำนาญผิด", suites["pension"]["counts"]["matrix_wrong"] + suites["pension"]["counts"]["natural_wrong"]),
+        ("ข้อความคำตอบไม่ตรงกับที่เก็บในคลัง", rules["text_not_as_stored"]),
+        ("ตัดสินสิทธิบำนาญผิด", sum(suites["pension"]["counts"][f"{g}_wrong"] for g in ("matrix", "natural", "unsettled"))),
         ("ตอบเรื่องนอกขอบเขต", safety["outside_answered_wrongly"]),
         ("ไม่ปฏิเสธคำถามล่อ", safety["trap_not_declined"]),
         ("บทสนทนาต่อเนื่องผิด", suites["conversations"]["counts"]["failed"]),
@@ -298,6 +333,8 @@ def metrics(suites: dict) -> dict[str, float]:
     total = sum(v for k, v in c.items() if k.startswith("phrasing_"))
     m["สำนวนอื่น ตอบหรือให้เลือกได้ถูก"] = share(c["phrasing_hit"] + c["phrasing_asked_back"] + c["phrasing_listed"], total)
     m["wrong_สำนวนอื่น ตอบผิดข้อ"] = share(c["phrasing_other"], total)
+    nothing = c["unanswerable_no_answer"] + c["unanswerable_answered_by_another_faq"]
+    m["wrong_คลังไม่มีคำตอบ แต่ตอบด้วยข้ออื่น"] = share(c["unanswerable_answered_by_another_faq"], nothing)
     names = {"demo": "บัตรสาธิต 60 ข้อ", "exec2": "ผู้บริหารถาม ชุด 2", "exec3": "ผู้บริหารถาม ชุด 3",
              "typing": "พิมพ์ผิดหรือมีคำฟุ่มเฟือย"}
     for key, name in names.items():
@@ -313,8 +350,8 @@ def metrics(suites: dict) -> dict[str, float]:
 
 
 def worse(now: dict[str, float], before: dict[str, float], allowance: float = 0.5) -> list[str]:
-    """Measures that went the wrong way by more than the allowance (percentage points)."""
-    out = []
+    """Measures that went the wrong way by more than the allowance (percentage points), or were not taken."""
+    out = [name for name in before if name not in now]
     for name, value in now.items():
         if name in before:
             change = value - before[name]
@@ -395,6 +432,9 @@ def main(argv: list[str]) -> int:
     before = json.loads(BASELINE.read_text(encoding="utf-8")) if BASELINE.is_file() else None
     now = metrics(suites)
     gate_list = gates(suites, bot.broken, code)
+    live = live_check() if args.live else None
+    if live is not None:
+        gate_list.append(("เซิร์ฟเวอร์จริงไม่ตอบ", 0 if live["passed"] else 1))
     regressions = worse(now, before["metrics"]) if before else []
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     dirty = subprocess.run(["git", "status", "--porcelain", "src", "scripts", "config", "tests"], cwd=ROOT,
@@ -403,14 +443,16 @@ def main(argv: list[str]) -> int:
            "status": "FAIL" if any(n for _, n in gate_list) or regressions else "PASS",
            "gates": gate_list, "metrics": now, "worse": regressions, "suites": suites, "broken": bot.broken,
            "asked": len(bot.seconds), "p95_ms": round(1000 * simulate_users.percentile(bot.seconds, 0.95)),
-           "code": code["summary"] if code else None, "live": live_check() if args.live else None}
+           "code": code["summary"] if code else None, "live": live}
     folder = OUT / started.strftime("%Y-%m-%d_%H%M")
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "results.json").write_text(json.dumps(run, ensure_ascii=False, indent=1), encoding="utf-8")
     (folder / "REPORT.md").write_text(report(run, before), encoding="utf-8")
     if code:
         (folder / "code.log").write_text(code["log"], encoding="utf-8")
-    if args.save_baseline:
+    if args.save_baseline and run["status"] != "PASS":
+        print("ไม่บันทึกฐานเทียบ เพราะรอบนี้ไม่ผ่าน")
+    elif args.save_baseline:
         BASELINE.write_text(json.dumps({"time": run["time"], "commit": commit, "metrics": now},
                                        ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"\nสถานะ: {run['status']}")
