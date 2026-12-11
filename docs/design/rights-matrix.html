@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ภาพรวมสิทธิเมื่อออกจากราชการ</title>
+<style>
+  :root { --bg:#f3f4f8; --card:#fff; --ink:#14213d; --soft:#44506b; --line:#d8dbe6; --warn-bg:#fff4d6; --warn-ink:#6b4a00;
+          --pen-bg:#d7f2e1; --pen-ink:#0f5c30; --gra-bg:#fdecc8; --gra-ink:#7a4a00; --no-bg:#eceef3; --no-ink:#5b6478; --fam-bg:#e3e4fb; --fam-ink:#2c2f86; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#10141f; --card:#1a2030; --ink:#f1f3f9; --soft:#c2c9da; --line:#323a4f; --warn-bg:#3a2e0c; --warn-ink:#ffe39a;
+            --pen-bg:#123d27; --pen-ink:#9df0bd; --gra-bg:#453008; --gra-ink:#ffd98a; --no-bg:#252c3e; --no-ink:#aab3c7; --fam-bg:#25285a; --fam-ink:#c7caff; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.55 "Bai Jamjuree","Leelawadee UI",sans-serif; }
+  main { max-width:640px; margin:0 auto; padding:0 12px 40px; }
+  .warn { background:var(--warn-bg); color:var(--warn-ink); padding:8px 14px; font-size:15px; font-weight:600; }
+  h1 { font-size:23px; margin:16px 0 4px; line-height:1.35; }
+  h2 { font-size:19px; margin:22px 0 8px; }
+  p { margin:4px 0; } .soft { color:var(--soft); }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  .groups { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+  .group { min-height:52px; border:2px solid var(--line); border-radius:12px; background:var(--card); font-weight:600; }
+  .group[aria-pressed="true"] { border:3px solid var(--ink); }
+  table { width:100%; border-collapse:separate; border-spacing:3px; table-layout:fixed; }
+  th { font-size:14px; font-weight:600; vertical-align:bottom; padding:2px; line-height:1.3; }
+  th.why { text-align:left; width:31%; vertical-align:middle; }
+  th.why small { display:block; font-weight:400; color:var(--soft); }
+  td { padding:0; }
+  .cell { width:100%; min-height:52px; border:2px solid transparent; border-radius:8px; font-size:14px; font-weight:700; line-height:1.25; padding:4px 2px; }
+  .pen { background:var(--pen-bg); color:var(--pen-ink); } .gra { background:var(--gra-bg); color:var(--gra-ink); }
+  .no { background:var(--no-bg); color:var(--no-ink); font-weight:500; } .fam { background:var(--fam-bg); color:var(--fam-ink); }
+  .cell[aria-pressed="true"] { border-color:var(--ink); box-shadow:0 0 0 2px var(--ink); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-top:10px; }
+  .card h3 { margin:0 0 6px; font-size:18px; }
+  ul { list-style:none; padding:0; margin:0; }
+  li { padding:8px 0; border-top:1px solid var(--line); display:flex; gap:10px; }
+  li b.tag { flex:0 0 52px; } .y { color:var(--pen-ink); } .n { color:var(--no-ink); }
+  li small { display:block; color:var(--soft); }
+</style>
+</head>
+<body>
+<div class="warn">⚠️ แบบจำลอง ร่างจากตัวบท ผู้เชี่ยวชาญยังไม่ได้ตรวจ</div>
+<main>
+  <h1>ออกจากราชการแล้ว ได้อะไร</h1>
+  <p class="soft">ดูได้ทุกกรณีในตารางเดียว แตะช่องที่ตรงกับท่าน</p>
+  <div class="groups">
+    <button class="group" data-group="m" aria-pressed="true">เป็นสมาชิก กบข.</button>
+    <button class="group" data-group="n" aria-pressed="false">ไม่เป็นสมาชิก</button>
+  </div>
+
+  <h2>รับราชการมานานแค่ไหน →</h2>
+  <table>
+    <thead><tr><th class="why">ออกเพราะอะไร ↓</th><th>ไม่ถึง<br>1 ปี</th><th>1 ถึง<br>ไม่ถึง 10</th><th>10 ถึง<br>ไม่ถึง 25</th><th>25 ปี<br>ขึ้นไป</th></tr></thead>
+    <tbody id="grid"></tbody>
+  </table>
+
+  <div id="detail" aria-live="polite"></div>
+</main>
+<script>
+const WHY = [
+  { name: 'เกษียณ', note: 'อายุ 60', law: 'ม.13', cells: ['no','gra','pen','pen'] },
+  { name: 'ลาออก', note: 'อายุ 50 ขึ้นไป', law: 'ม.13', cells: ['no','gra','pen','pen'] },
+  { name: 'ลาออก', note: 'อายุไม่ถึง 50', law: 'ม.14, 17', cells: ['no','no','gra','pen'] },
+  { name: 'ทุพพลภาพ', note: 'ป่วยจนทำงานต่อไม่ได้', law: 'ม.12', cells: ['no','gra','pen','pen'] },
+  { name: 'ยุบตำแหน่ง', note: 'ให้ออกโดยไม่ผิด', law: 'ม.11', cells: ['no','gra','pen','pen'] },
+  { name: 'ถูกไล่ออก', note: 'มีความผิด', law: 'ม.8', cells: ['no','no','no','no'] },
+  { name: 'เสียชีวิต', note: 'ขณะรับราชการ', law: 'ม.48', cells: ['fam','fam','fam','fam'] },
+];
+const YEARS = ['ไม่ถึง 1 ปี', '1 ถึงไม่ถึง 10 ปี', '10 ถึงไม่ถึง 25 ปี', '25 ปีขึ้นไป'];
+const LABEL = { pen: 'บำนาญ', gra: 'บำเหน็จ', no: 'ไม่ได้', fam: 'ทายาท<br>ได้' };
+let group = 'm', picked = [0, 3];
+
+const item = (ok, title, sub) => `<li><b class="tag ${ok ? 'y' : 'n'}">${ok ? 'ได้' : 'ไม่ได้'}</b><span>${title}${sub ? `<small>${sub}</small>` : ''}</span></li>`;
+
+function rights(kind, dismissed) {
+  const member = group === 'm';
+  const out = [];
+  if (kind === 'pen') {
+    out.push(item(true, 'บำนาญ ทุกเดือนตลอดชีวิต', member ? 'เงินเดือนเฉลี่ย 60 เดือน × ปีราชการ ÷ 50 ไม่เกิน 70%' : 'เงินเดือนเดือนสุดท้าย × ปีราชการ ÷ 50'));
+    if (member) out.push(item(true, 'เงินสะสม สมทบ ชดเชย จาก กบข.', 'ยอดดูได้ในแอป กบข.'));
+    out.push(item(true, 'ค่ารักษาพยาบาล ตัวเองและครอบครัว'));
+    out.push(item(true, 'ค่าการศึกษาบุตร'));
+    out.push(item(true, 'เงินก้อนเบิกก่อนได้ (บำเหน็จดำรงชีพ)', 'ไม่เกิน 15 เท่าของบำนาญ ตามช่วงอายุ'));
+    out.push(item(true, 'เงินช่วยค่าครองชีพ (ช.ค.บ.)', 'ถ้าบำนาญรวมไม่ถึง 11,000 ได้เติมให้ครบ'));
+    out.push(item(true, 'เมื่อเสียชีวิต ครอบครัวได้บำเหน็จตกทอด', member ? '30 เท่าของบำนาญ หักที่เบิกก่อนแล้ว' : '30 เท่าของบำนาญรวม ช.ค.บ. หักที่เบิกก่อนแล้ว'));
+    out.push(item(true, 'เมื่อเสียชีวิต เงินช่วยพิเศษ 3 เดือน'));
+  } else if (kind === 'gra') {
+    out.push(item(true, 'บำเหน็จ เงินก้อนครั้งเดียว', 'เงินเดือนเดือนสุดท้าย × ปีราชการ'));
+    if (member) {
+      out.push(item(true, 'เงินสะสมและเงินสมทบจาก กบข.'));
+      out.push(item(false, 'เงินชดเชยจาก กบข.'));
+    }
+    ['บำนาญรายเดือน', 'ค่ารักษาพยาบาลหลังออก', 'ค่าการศึกษาบุตร', 'บำเหน็จดำรงชีพ และ ช.ค.บ.', 'บำเหน็จตกทอดและเงินช่วยพิเศษ'].forEach(t => out.push(item(false, t)));
+  } else if (kind === 'no') {
+    out.push(item(false, 'บำเหน็จหรือบำนาญจากรัฐ'));
+    if (member) out.push(item(true, 'เงินสะสมและเงินสมทบจาก กบข.', dismissed ? 'กรณีถูกไล่ออก ให้ผู้เชี่ยวชาญยืนยัน' : 'เฉพาะผู้ที่ส่งเงินสะสม'));
+    out.push(item(false, 'ค่ารักษาพยาบาลและค่าการศึกษาบุตร'));
+  } else {
+    out.push(item(true, 'บำเหน็จตกทอด', 'เงินเดือนเดือนสุดท้าย × ปีราชการ แบ่งให้บุตร คู่สมรส บิดามารดา'));
+    if (member) out.push(item(true, 'เงินในกองทุน กบข.', 'จ่ายให้ทายาท'));
+    out.push(item(true, 'บำนาญพิเศษ ถ้าตายเพราะการทำหน้าที่', 'จ่ายให้ครอบครัวเพิ่ม'));
+  }
+  return out.join('');
+}
+
+function draw() {
+  document.getElementById('grid').innerHTML = WHY.map((w, r) =>
+    `<tr><th class="why">${w.name}<small>${w.note}</small></th>` +
+    w.cells.map((k, c) => `<td><button class="cell ${k}" data-r="${r}" data-c="${c}" aria-pressed="${picked[0] === r && picked[1] === c}">${LABEL[k]}</button></td>`).join('') +
+    '</tr>').join('');
+  const [r, c] = picked, w = WHY[r], kind = w.cells[c];
+  const title = { pen: 'ได้บำนาญ (หรือเลือกบำเหน็จแทน)', gra: 'ได้บำเหน็จ', no: 'ไม่มีสิทธิบำเหน็จบำนาญ', fam: 'ครอบครัวมีสิทธิ' }[kind];
+  document.getElementById('detail').innerHTML =
+    `<h2>${w.name} ${w.note} · ราชการ ${YEARS[c]}</h2>
+     <div class="card"><h3>${title}</h3><ul>${rights(kind, w.name === 'ถูกไล่ออก')}</ul>
+     <p class="soft" style="margin-top:8px">อ้าง พ.ร.บ.บำเหน็จบำนาญ 2494 ${w.law}${group === 'm' ? ' และ พ.ร.บ.กบข.' : ''}</p></div>` +
+    (kind === 'pen' ? `<div class="card"><h3>ถ้าเลือกบำเหน็จแทน</h3><p>ได้เงินก้อนครั้งเดียว แต่<b>เสียสิทธิ</b>ค่ารักษาพยาบาล ค่าการศึกษาบุตร และเงินให้ครอบครัวทั้งหมด${group === 'm' ? ' รวมทั้งเงินชดเชยจาก กบข.' : ''}</p></div>` : '');
+}
+
+document.addEventListener('click', e => {
+  const g = e.target.closest('[data-group]'), cell = e.target.closest('[data-r]');
+  if (g) { group = g.dataset.group; document.querySelectorAll('[data-group]').forEach(b => b.setAttribute('aria-pressed', b === g)); draw(); }
+  if (cell) { picked = [+cell.dataset.r, +cell.dataset.c]; draw(); document.getElementById('detail').scrollIntoView({ behavior: 'smooth' }); }
+});
+draw();
+</script>
+</body>
+</html>
