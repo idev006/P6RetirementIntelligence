@@ -7,7 +7,7 @@ import { createCalcRouter } from '../calc/src/router.js'
 import { CALCULATORS } from '../calc/src/calculators/index.js'
 import { groupDigits, isoFromThai } from '../calc/src/format.js'
 
-const rules = (open) => CALCULATORS.map((c) => ({ code: c.code, name: c.title, reference: 'มาตรา ทดสอบ', quote: 'ตัวบททดสอบ', url: 'https://example.test/law', open, approved: false }))
+const rules = (open) => [...CALCULATORS, { code: 'CAL-07', title: 'ภาพรวม' }].map((c) => ({ code: c.code, name: c.title, reference: 'มาตรา ทดสอบ', quote: 'ตัวบททดสอบ', url: 'https://example.test/law', open, approved: false }))
 
 async function start(path, { open = true, reply } = {}) {
   const sent = []
@@ -68,4 +68,29 @@ test('a calculation sends the plain numbers and shows the result, the working an
   for (const words of ['600,000.00', 'ขั้นที่หนึ่ง', 'ยังไม่รับรอง', 'ตัวบททดสอบ']) expect(wrapper.text()).toContain(words)
   await wrapper.find('input[name="years"]').setValue('21')
   expect(wrapper.text()).not.toContain('600,000.00') // an old result never stays beside new numbers
+})
+
+test('my rights: the home page leads there, and the two choices are shown side by side', async () => {
+  const reply = {
+    code: 'calculated', warning: 'ยังไม่รับรอง', disclaimer: 'ประมาณการ', steps: ['ขั้นที่หนึ่ง'], notes: [],
+    result: { gratuity: '1504000', pension: '28800', living_60: '200000', living_65: '200000', living_70: '32000', death: '432000', death_no_living: '864000', special_aid: '86400' },
+    extra: { eligible: true, rights: [{ label: 'ค่ารักษาพยาบาล', pension: true, gratuity: false, reference: 'มาตรา ทดสอบ' }] },
+  }
+  const { wrapper, router, sent } = await start('/?team=abc', { reply })
+  expect(wrapper.find('[data-testid="my-rights"]').attributes('href')).toBe('/me')
+  router.push('/me')
+  await flushPromises()
+  await wrapper.find('form').trigger('submit')
+  expect(wrapper.text()).toContain('กรุณาเลือกว่าเป็นสมาชิก')
+  await wrapper.find('[data-member="yes"]').trigger('click')
+  await wrapper.find('input[name="years"]').setValue('32')
+  await wrapper.find('input[name="last_salary"]').setValue('47000')
+  await wrapper.find('input[name="average_salary"]').setValue('45000')
+  await wrapper.find('form').trigger('submit')
+  await flushPromises()
+  expect(sent).toEqual([{ rule: 'CAL-07', inputs: { member: 'yes', years: '32', last_salary: '47000', average_salary: '45000' }, code: 'abc' }])
+  for (const words of ['28,800', '1,504,000', 'ค่ารักษาพยาบาล', 'อายุ 65', '864,000', 'ยังไม่รับรอง']) expect(wrapper.text()).toContain(words)
+  await wrapper.find('[data-member="no"]').trigger('click')
+  expect(wrapper.find('input[name="average_salary"]').exists()).toBe(false)
+  expect(wrapper.text()).not.toContain('28,800')
 })

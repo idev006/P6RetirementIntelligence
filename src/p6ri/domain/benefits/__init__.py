@@ -10,11 +10,12 @@ from __future__ import annotations
 from collections.abc import Mapping
 from decimal import Decimal
 
-from . import death_lumpsum, gratuity, heir_shares, living_lumpsum, pension_gpf, service_time
+from . import death_lumpsum, gratuity, heir_shares, living_lumpsum, overview, pension_gpf, service_time
 from .common import DISCLAIMER, IF_ENTITLED, Calculation, InvalidInput, NoRuleForCase, Rule, baht
 
 FORMULAS = {"CAL-01": service_time.calculate, "CAL-02": gratuity.calculate, "CAL-03": pension_gpf.calculate,
-            "CAL-04": living_lumpsum.calculate, "CAL-05": death_lumpsum.calculate, "CAL-06": heir_shares.calculate}
+            "CAL-04": living_lumpsum.calculate, "CAL-05": death_lumpsum.calculate, "CAL-06": heir_shares.calculate,
+            "CAL-07": overview.calculate}
 
 
 MIN_EXAMPLES = 10  # examples with known answers, given by a person, before a formula may be used

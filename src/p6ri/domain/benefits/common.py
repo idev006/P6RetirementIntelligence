@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
@@ -45,6 +45,7 @@ class Calculation:
     result: Mapping[str, Decimal]
     steps: tuple[str, ...]
     notes: tuple[str, ...] = ()
+    extra: Mapping[str, object] = field(default_factory=dict)  # for a screen that shows more than the working
 
 
 def baht(amount: Decimal) -> str:

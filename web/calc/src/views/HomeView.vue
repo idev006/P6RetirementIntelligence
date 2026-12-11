@@ -28,6 +28,16 @@ const isOpen = (calculator) => Boolean(store.byCode[calculator.code]?.open)
       เครื่องคำนวณยังไม่เปิดใช้ อยู่ระหว่างให้ผู้เชี่ยวชาญตรวจสูตร
     </p>
 
+    <component
+      :is="store.byCode['CAL-07']?.open ? RouterLink : 'div'" :to="store.byCode['CAL-07']?.open ? '/me' : undefined"
+      data-testid="my-rights" :aria-disabled="!store.byCode['CAL-07']?.open"
+      class="block rounded-box border-2 border-secondary bg-base-100 p-5 shadow-lg"
+      :class="store.byCode['CAL-07']?.open ? 'transition hover:-translate-y-0.5' : 'opacity-50'"
+    >
+      <strong class="block text-xl text-primary">สิทธิของฉันเมื่อเกษียณ →</strong>
+      <span class="text-neutral/70">ดูทั้งหมดในหน้าเดียว: ได้อะไร เท่าไร เมื่อไร</span>
+    </component>
+
     <section v-for="group in GROUPS" :key="group.title">
       <h2 class="mb-3 rounded-btn bg-base-100 px-4 py-2 font-bold text-primary shadow-sm">{{ group.title }}</h2>
       <div class="grid gap-3 sm:grid-cols-3">

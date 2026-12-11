@@ -40,7 +40,7 @@ def post(site, path, body, kind="application/json"):
 
 def test_without_the_code_every_calculator_is_closed(site):
     listed = post(site, "/api/calculators", {})
-    assert len(listed["rules"]) == 6 and not listed["trial"] and not any(r["open"] for r in listed["rules"])
+    assert len(listed["rules"]) == 7 and not listed["trial"] and not any(r["open"] for r in listed["rules"])
     for code in ("", "wrong", 5):
         assert post(site, "/api/compute", {**INPUTS, "code": code})["code"] == "calculator_not_approved"
 
