@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { createMemoryHistory } from 'vue-router'
+import { createMemoryHistory, createWebHashHistory } from 'vue-router'
 import { beforeEach } from 'vitest'
 import App from '../calc/src/App.vue'
 import { createCalcRouter } from '../calc/src/router.js'
@@ -133,4 +133,23 @@ test('my rights: without the salary average the rest is still shown, never a mad
   expect(sent[0].inputs).toEqual({ member: 'yes', years: '32', last_salary: '47000', average_unknown: '1' })
   expect(wrapper.find('[data-testid="choice-pension"]').text()).toContain('ยังคำนวณไม่ได้')
   expect(wrapper.text()).toContain('1,504,000')
+})
+
+test('a slow answer without the code never closes a page the team link has opened', async () => {
+  const waiting = []
+  const api = { calculators: (code) => new Promise((answer) => waiting.push({ code, answer })) }
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  window.history.replaceState({}, '', '#/me?team=abc')
+  const router = createCalcRouter(createWebHashHistory()) // as in a browser: the app starts before the link is read
+  const wrapper = mount(App, { global: { plugins: [pinia, router], provide: { api } } })
+  await router.isReady()
+  await flushPromises()
+  expect(waiting.map((w) => w.code)).toEqual(['', 'abc'])
+  waiting[1].answer({ rules: rules(true), trial: true })
+  await flushPromises()
+  waiting[0].answer({ rules: rules(false), trial: false }) // arrives late
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('ยังไม่เปิดใช้')
+  expect(wrapper.find('form').exists()).toBe(true)
 })

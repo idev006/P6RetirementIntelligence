@@ -18,15 +18,21 @@ export const useCalculators = defineStore('calculators', () => {
     state.value = 'idle'
   }
 
+  // The page may ask twice while opening (before and after the code is read from the link).
+  // Only the answer to the latest question counts, whichever arrives last.
+  let asked = 0
+
   async function load(api) {
+    const mine = ++asked
     state.value = 'loading'
     try {
       const data = await api.calculators(teamCode.value)
+      if (mine !== asked) return
       rules.value = data.rules
       trial.value = data.trial
       state.value = 'ready'
     } catch {
-      state.value = 'error'
+      if (mine === asked) state.value = 'error'
     }
   }
 
