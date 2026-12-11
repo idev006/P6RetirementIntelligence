@@ -30,6 +30,24 @@ PERSONAL_AMOUNT = re.compile(
 
 JOINERS = re.compile(r"และ|แล้วก็|พร้อมทั้ง")  # more than one thing is being asked
 
+# "I am (not) a member of the government pension fund", said inside a question. Normalised text.
+NOT_A_MEMBER = re.compile(r"(?:ไม่|มิ)(?:ได้)?(?:เป็น|ใช่|เข้า|สมัคร)(?:สมาชิก)?(?:กองทุน)?กบข")
+_A_MEMBER = re.compile(r"(?<!ไม่)(?<!ได้)เป็น(?:สมาชิก)?(?:กองทุน)?กบข")
+# What comes before shows it is about people in general or a case supposed ...
+_ABOUT_OTHERS = re.compile(r"(?:ผู้|คน|ใคร|ที่|กรณี|ถ้า|หาก|สมมติ|ต้อง|จะ|ราชการ)$")
+_ASKED = re.compile(r"^(?:ไหม|มั้ย|หรือ|รึ|ใช่ไหม)")  # ... and what follows, that it is a question
+
+
+def stated_membership(text: str) -> str:
+    """"yes" or "no" when the speaker says whether they are a member, "" when they only ask or say nothing."""
+    for pattern, answer in ((NOT_A_MEMBER, "no"), (_A_MEMBER, "yes")):
+        found = pattern.search(text)
+        if found:
+            about_self = not _ABOUT_OTHERS.search(text[:found.start()])
+            return answer if about_self and not _ASKED.search(text[found.end():]) else ""
+    return ""
+
+
 # "What does my family get?": broad, so no single FAQ answers it; a list to pick from does.
 _BROAD = re.compile(r"สวัสดิการ.*(?:อะไร|บ้าง|หรือไม่|ไหม|มั้ย)|(?:สิทธิ|สิทธิประโยชน์)(?:อะไร|ใด)บ้าง|ได้(?:รับ)?อะไรบ้าง")
 _NARROW = re.compile(r"รักษา|พยาบาล|หมอ|ค่าเทอม|เล่าเรียน|การศึกษา|ตกทอด|บำนาญ|บำเหน็จ|กบข|สหกรณ์|ฌาปนกิจ|บ้านพัก|เช่า")

@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 
 from p6ri.application.ports import (change_token, Clock, Engine, GapLog, QuestionLog, SearchCatalog,
                                     SessionStore)
-from p6ri.domain.dialogue import (BACK_TO_SELF, MAX_QUESTION, OFF_MENU_BENEFIT, family_overview, is_follow_up, JOINERS, PERSONAL_AMOUNT, PERSONAL_DATA,
+from p6ri.domain.dialogue import (BACK_TO_SELF, MAX_QUESTION, OFF_MENU_BENEFIT, family_overview, stated_membership, is_follow_up, JOINERS, PERSONAL_AMOUNT, PERSONAL_DATA,
                                   TOPIC_LEAD, Reading, plain_reply, read)
 from p6ri.domain.faq import SearchEntry
 from p6ri.domain.messages import Candidate, Choice, Command, Kind, Reply
@@ -291,6 +291,9 @@ class ConversationEngine:
             return turn
         wanted = (session.want_aspect, session.want_subject)
         session = self._cleared(session)  # a new message drops what was pending
+        member = stated_membership(normalize(question))  # "...เป็น กบข. บำนาญเท่าไร" says it: do not ask again
+        if member and reading.subject == "self" and not reading.hypothetical:
+            session = replace(session, facts={**session.facts, "gpf_member": member})
         # The user is naming the topic we asked for.
         if any(wanted) and reading.topics and not reading.aspect and reading.act == "question":
             asked = replace(reading, aspect=wanted[0], subject=wanted[1] or "self")

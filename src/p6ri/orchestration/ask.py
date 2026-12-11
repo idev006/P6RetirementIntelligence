@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from p6ri.application.ports import Chooser, Engine
-from p6ri.domain.dialogue import MAX_QUESTION, PERSONAL_AMOUNT, PERSONAL_DATA
+from p6ri.domain.dialogue import MAX_QUESTION, NOT_A_MEMBER, PERSONAL_AMOUNT, PERSONAL_DATA
 from p6ri.domain.messages import NONE, UNCLEAR, Candidate, Command, Kind, Reply
 from p6ri.domain.thai_text import normalize
 
@@ -121,6 +121,11 @@ class AskPipeline:
         trace.append("retrieve")
         named = [term for term in policy.key_terms if term in text]
         relevant = [c for c in found if all(term in normalize(c.question) for term in named)]
+        # A member is never offered what is written for non-members (another formula, another amount),
+        # unless that is what they ask about.
+        if command.payload.get("fact.gpf_member") == "yes" and not NOT_A_MEMBER.search(text):
+            relevant = [c for c in relevant if not NOT_A_MEMBER.search(normalize(c.question))]
+            found = [c for c in found if not NOT_A_MEMBER.search(normalize(c.question))]
         choice = None
         if text in policy.bare_terms:
             offered = [c for c in relevant if text in normalize(c.question)] or relevant
