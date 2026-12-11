@@ -17,7 +17,7 @@ from p6ri.adapters import faq_status
 from p6ri.adapters.sqlite_store import Transactions
 from p6ri.domain.faq import (PREVIEW_STATUS, Condition, Evidence, FaqVersion, SearchEntry, Topic,
                              content_hash)
-from p6ri.domain.publication import Authorship, publication_problems, stage
+from p6ri.domain.publication import HIDDEN_AUTHORS, Authorship, publication_problems, stage
 
 SCHEMA_REVISION = "0007"
 BACKUPS_KEPT = 30
@@ -431,9 +431,9 @@ class KnowledgeBase:
             if earlier:
                 return self._load(c, earlier[0], "withdrawn")
             if preview and not held:
-                draft = c.execute("SELECT id FROM faq_versions WHERE faq_id=? ORDER BY version DESC "
+                draft = c.execute("SELECT id,author FROM faq_versions WHERE faq_id=? ORDER BY version DESC "
                                   "LIMIT 1", (faq_id,)).fetchone()
-                if draft:
+                if draft and draft[1] not in HIDDEN_AUTHORS:
                     return self._load(c, draft[0], PREVIEW_STATUS)
         return None
 
