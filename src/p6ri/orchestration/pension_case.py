@@ -11,12 +11,14 @@ from dataclasses import asdict, replace
 
 from p6ri.domain.dialogue import Reading, stated_membership
 from p6ri.domain.eligibility import (Case, Verdict, answered, asks_whether_pension, decide, facts_in, missing,
-                                     what_if)
+                                     unsettled, what_if)
 from p6ri.domain.messages import Choice, Kind, Reply
 from p6ri.domain.session import Session
 from p6ri.domain.thai_text import normalize
 
 TRIAL = "⚠️ ผลทดลอง ผู้เชี่ยวชาญยังไม่ได้ตรวจกฎนี้ อย่าใช้ตัดสินใจ"
+_NEEDS_A_PERSON = ("กรณีนี้มีเงื่อนไขที่ระบบตัดสินไม่ได้ เช่น เรื่องวินัยหรือคดี หรือรับราชการหลายช่วง{p}\n"
+                   "กรุณาสอบถามฝ่ายกำลังพลต้นสังกัดก่อนตัดสินใจ")
 _ASK = {
     "reason": "จะออกจากราชการด้วยเหตุใด{p}",
     "years": "มีอายุราชการกี่ปี{p} (พิมพ์ตัวเลข)",
@@ -67,8 +69,15 @@ class PensionCase:
         case = Case(**stored) if stored or waiting else None  # nothing may be known yet
         member = stated_membership(text) or session.facts.get("gpf_member", "")
         waited = 0
-        if asks_whether_pension(text):
-            case = facts_in(text)
+        asked = asks_whether_pension(text)
+        said = facts_in(text)
+        # With the person's own figures it looks like their case; without them the library may explain the rule.
+        if unsettled(text) and (case or (asked and (said.years is not None or said.age is not None))):
+            return (Reply(Kind.ABSTAIN, _NEEDS_A_PERSON, "pension_staff",
+                          choices=(Choice("ติดต่อเจ้าหน้าที่", "ติดต่อเจ้าหน้าที่"), Choice("เริ่มใหม่", "เริ่มใหม่"))),
+                    replace(session, case={}, topic="", last=(), in_scope=True))
+        if asked:
+            case = said
         elif case and waiting:
             case = answered(case, waiting, reading.text)
         elif case and (changed := what_if(case, reading.text)):
@@ -79,7 +88,7 @@ class PensionCase:
             return None
         facts = {**session.facts, "gpf_member": member} if member else session.facts
         needed = missing(case, self._values)
-        state = {k: v for k, v in asdict(case).items() if v not in (None, "")}
+        state = {k: v for k, v in asdict(case).items() if v not in (None, "", 0) or k == "years" and v == 0}
         session = replace(session, facts=facts, case={**state, "waiting": needed} if needed else state,
                           topic="", last=(), in_scope=True)
         if needed:
@@ -91,8 +100,9 @@ class PensionCase:
 
     def _result(self, verdict: Verdict, member: str, waited: int) -> Reply:
         case = verdict.case
-        told = [f"อายุ {case.age} ปี" if case.age is not None else "",
-                f"อายุราชการ {case.years} ปี" if case.years is not None else "",
+        service = "อายุราชการเมื่อเกษียณ" if case.reason == "retire" else "อายุราชการ"
+        told = [f"อายุ {case.age} ปี" if case.age is not None else f"อายุไม่ถึง {case.under} ปี" if case.under else "",
+                f"{service} {case.years} ปี" if case.years is not None else "",
                 _REASON_NAMES[case.reason]]
         lines = [] if self._approved else [TRIAL, ""]
         if waited:

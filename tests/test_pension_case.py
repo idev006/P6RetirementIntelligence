@@ -154,3 +154,46 @@ def test_every_quote_is_in_the_law_as_stored():
 def test_every_path_cites_sections_that_exist():
     for path in RULES["paths"].values():
         assert set(path["member"] + path["non_member"]) <= set(RULES["sections"])
+
+
+# Wordings the team found being read wrongly on 2026-12-11.
+@pytest.mark.parametrize("question, code, shown", [
+    ("ลาออกก่อนอายุ 50 แต่รับราชการ 20 ปี ได้บำนาญไหม", "pension_verdict:gratuity", "อายุไม่ถึง 50 ปี"),
+    ("อายุยังไม่ถึง 50 รับราชการ 12 ปี ลาออกได้บำนาญไหม", "pension_verdict:gratuity", "อายุไม่ถึง 50 ปี"),
+    ("ลาออกก่อนอายุ 50 แต่รับราชการ 26 ปี ได้บำนาญไหม", "pension_verdict:pension", "อายุราชการ 26 ปี"),
+    ("อีก 2 ปีเกษียณ ตอนนี้รับราชการมา 8 ปี จะได้บำนาญไหม", "pension_verdict:pension", "อายุราชการเมื่อเกษียณ 10 ปี"),
+    ("ยังไม่อยากลาออก แต่อยากรู้ว่าเกษียณแล้วได้บำนาญไหม ตอนนี้อายุ 58 ทำงานมา 8 ปี",
+     "pension_verdict:pension", "อายุราชการเมื่อเกษียณ 10 ปี"),
+    ("อายุ 49 ปี ทำราชการมายี่สิบห้าปีแล้ว ลาออกได้บำนาญไหม", "pension_verdict:pension", "อายุราชการ 25 ปี"),
+])
+def test_wordings_that_were_read_wrongly(question, code, shown):
+    reply = say(build_gateway(preview=True), question)
+    assert reply["code"] == code and shown in reply["text"]
+    assert "รออีก" not in reply["text"] or "อายุไม่ถึง" not in reply["text"]  # no waiting time from an unknown age
+
+
+@pytest.mark.parametrize("question", [
+    "รับราชการ 30 ปี อายุ 55 ลาออกระหว่างถูกสอบวินัยร้ายแรง ได้บำนาญไหม",
+    "อายุ 55 ทำงานมา 5 ปีก่อนลาออกไปเอกชน แล้วกลับมารับราชการอีก 6 ปี ได้บำนาญไหม",
+    "รับราชการ 20 ปี ถูกปลดออก ได้บำนาญไหม",
+])
+def test_what_the_rules_do_not_cover_is_sent_to_a_person(question):
+    reply = say(build_gateway(preview=True), question)
+    assert reply["code"] == "pension_staff" and "ฝ่ายกำลังพล" in reply["text"] and "{p}" not in reply["text"]
+
+
+def test_a_complication_mentioned_later_withdraws_the_case():
+    bot = build_gateway(preview=True)
+    say(bot, "ผมจะได้บำนาญไหม")
+    assert say(bot, "ตอนนี้ถูกสอบวินัยอยู่")["code"] == "pension_staff"
+
+
+def test_years_in_words_answer_the_question_asked():
+    bot = build_gateway(preview=True)
+    say(bot, "ผมจะได้บำนาญไหม")
+    say(bot, "ลาออก")
+    assert say(bot, "ยี่สิบห้าปี")["code"] == "pension_verdict:pension"
+    other = build_gateway(preview=True)
+    say(other, "ผมจะได้บำนาญไหม")
+    say(other, "ลาออก")
+    assert say(other, "สามสิบ")["code"] == "pension_verdict:pension"

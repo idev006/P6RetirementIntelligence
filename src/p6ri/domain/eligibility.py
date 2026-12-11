@@ -25,6 +25,19 @@ _SERVICE = re.compile(
     r"(\d{1,2})(?!\d)(?: ?ปี)?(?: ?(\d{1,2}) ?เดือน)?")
 _BARE_NUMBER = re.compile(r"^(?:ประมาณ ?)?(\d{1,2})(?: ?ปี)?(?: ?(\d{1,2}) ?เดือน)?(?:แล้ว)?$")
 _WAIT = re.compile(r"อีก ?(\d{1,2}) ?ปี")
+# "ลาออกก่อนอายุ 50": the age is below this, not equal to it.
+_BELOW_AGE = re.compile(r"(?:ก่อน(?:จะ)?(?:ครบ)?(?:อายุ)?|อายุ(?:ผม|ฉัน)?(?:ยัง)?ไม่(?:ถึง|ครบ)) ?(\d{2})(?!\d)(?: ?ปี)?")
+# "อีก 2 ปีเกษียณ": the service goes on that much longer before the retirement asked about.
+_UNTIL_RETIREMENT = re.compile(r"อีก ?(\d{1,2}) ?ปี(?:ก็|จะ|ผม|ฉัน|ถึง|ข้างหน้า)*เกษียณ|เกษียณ(?:ใน)?อีก ?(\d{1,2}) ?ปี")
+# "ยังไม่อยากลาออก" is not a resignation.
+_NOT_RESIGNING = re.compile(r"(?:ยัง)?ไม่(?:ได้|อยาก|คิด|ต้องการ|คิดจะ|อยากจะ|จะ)?ลาออก")
+# Circumstances these rules do not cover: no verdict may be given, only a person can say.
+_UNSETTLED = re.compile(
+    r"สอบวินัย|ทางวินัย|กรรมการสอบ|คดี|ปลดออก|พักราชการ|กลับ(?:เข้า)?(?:มา)?(?:รับ)?ราชการ|สองช่วง|หลายช่วง")
+_UNITS = {"หนึ่ง": 1, "เอ็ด": 1, "สอง": 2, "สาม": 3, "สี่": 4, "ห้า": 5, "หก": 6, "เจ็ด": 7, "แปด": 8, "เก้า": 9}
+_WORD_NUMBER = re.compile(
+    r"(?:(?P<tens>ยี่|สาม|สี่|ห้า|หก)?(?P<ten>สิบ)(?P<one>เอ็ด|สอง|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า)?"
+    r"|(?P<single>หนึ่ง|สอง|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า))(?= ?ปี|$)")
 # First match wins: "ลาออกก่อนเกษียณ" is a resignation, not a retirement.
 _REASONS = (
     ("dismissed", r"ไล่ออก"),
@@ -40,6 +53,8 @@ class Case:
     age: int | None = None
     years: int | None = None  # of service
     reason: str = ""
+    under: int | None = None  # the age is only known to be below this
+    ahead: int = 0  # years still to serve before the retirement asked about
 
 
 @dataclass(frozen=True)
@@ -50,8 +65,23 @@ class Verdict:
     wait: int = 0  # more years of service until a resignation would bring a pension
 
 
+def digits(text: str) -> str:
+    """Numbers of years written as words ("ยี่สิบห้าปี") as figures."""
+    def figure(found: re.Match) -> str:
+        if found["single"]:
+            return str(_UNITS[found["single"]])
+        tens = 2 if found["tens"] == "ยี่" else _UNITS.get(found["tens"] or "", 1)
+        return str(10 * tens + _UNITS.get(found["one"] or "", 0))
+    return _WORD_NUMBER.sub(figure, text)
+
+
 def reason_in(text: str) -> str:
+    text = _NOT_RESIGNING.sub("", text)
     return next((name for name, pattern in _REASONS if re.search(pattern, text)), "")
+
+
+def unsettled(text: str) -> bool:
+    return bool(_UNSETTLED.search(text))
 
 
 def _years(found: re.Match | None) -> int | None:
@@ -62,8 +92,17 @@ def _years(found: re.Match | None) -> int | None:
 
 
 def facts_in(text: str) -> Case:
-    age = _AGE.search(text)
-    return Case(int(age[1]) if age else None, _years(_SERVICE.search(text)), reason_in(text))
+    text = digits(text)
+    reason = reason_in(text)
+    ahead = _UNTIL_RETIREMENT.search(text)
+    if ahead:
+        text = _UNTIL_RETIREMENT.sub(" ", text)
+    below = _BELOW_AGE.search(text)
+    rest = _BELOW_AGE.sub(" ", text)
+    age = _AGE.search(rest)
+    return Case(int(age[1]) if age else None, _years(_SERVICE.search(rest)), reason,
+                int(below[1]) if below and not age else None,
+                int(ahead[1] or ahead[2]) if ahead and reason == "retire" else 0)
 
 
 def asks_whether_pension(text: str) -> bool:
@@ -80,6 +119,7 @@ def answered(case: Case, waiting: str, text: str) -> Case | None:
     """The reply to the one thing that was asked; None when the message is about something else."""
     if _OTHER_MATTER.search(text):
         return None
+    text = digits(text)
     said = facts_in(text)
     bare = _BARE_NUMBER.match(text)
     if bare and waiting == "years":
@@ -93,6 +133,7 @@ def answered(case: Case, waiting: str, text: str) -> Case | None:
 
 def what_if(case: Case, text: str) -> tuple[Case, int] | None:
     """"What if I wait two more years?" / "what if I retire instead?" -> the new case and the years waited."""
+    text = digits(text)
     if _OTHER_MATTER.search(text) or len(text) > 40:
         return None
     waited = _WAIT.search(text)
@@ -108,8 +149,9 @@ def what_if(case: Case, text: str) -> tuple[Case, int] | None:
 
 
 def _updated(case: Case, said: Case) -> Case:
-    return Case(case.age if said.age is None else said.age,
-                case.years if said.years is None else said.years, said.reason or case.reason)
+    age = case.age if said.age is None else said.age
+    return Case(age, case.years if said.years is None else said.years, said.reason or case.reason,
+                None if age is not None else said.under or case.under, said.ahead or case.ahead)
 
 
 def missing(case: Case, values: Mapping[str, int]) -> str:
@@ -120,7 +162,9 @@ def missing(case: Case, values: Mapping[str, int]) -> str:
         return ""
     if case.years is None:
         return "years"
-    if case.reason == "resign" and case.years < values["long_service_years"] and case.age is None:
+    known_young = case.under is not None and case.under <= values["resign_age"]
+    if (case.reason == "resign" and case.years < values["long_service_years"] and case.age is None
+            and not known_young):
         return "age"
     return ""
 
@@ -133,9 +177,11 @@ def decide(case: Case, values: Mapping[str, int]) -> Verdict:
     old_enough = age is not None and age >= values["resign_age"]
     minimum = values["pension_min_years"]
     if case.reason == "retire":
-        if age is not None and age < values["retire_age"]:  # the service goes on until then
-            years += values["retire_age"] - age
-            case = Case(values["retire_age"], years, case.reason)
+        # The service goes on until then.
+        more = case.ahead if age is None else max(values["retire_age"] - age, 0)
+        if more:
+            years += more
+            case = Case(None if age is None else values["retire_age"], years, case.reason)
         path = "aged"
     elif case.reason != "resign":
         path = case.reason
@@ -145,7 +191,8 @@ def decide(case: Case, values: Mapping[str, int]) -> Verdict:
         path = "aged"
     else:
         # Either old enough with enough service, or long service, whichever comes first.
-        wait = min(max(values["resign_age"] - age, minimum - years), values["long_service_years"] - years)
+        wait = 0 if age is None else min(max(values["resign_age"] - age, minimum - years),
+                                         values["long_service_years"] - years)
         return Verdict("gratuity" if years >= minimum else "none", "early", case, wait)
     if years >= minimum:
         return Verdict("pension", path, case)
