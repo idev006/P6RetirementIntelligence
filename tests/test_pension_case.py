@@ -30,7 +30,7 @@ KNOWLEDGE = PROJECT_ROOT / "data" / "knowledge" / "knowledge.db"
     (Case(None, 9, "retire"), "gratuity", "aged", 0),
     (Case(None, 12, "disability"), "pension", "disability", 0),
     (Case(None, 3, "abolished"), "gratuity", "abolished", 0),
-    (Case(None, 0, "disability"), "staff", "disability", 0),
+    (Case(None, 0, "disability"), "none", "short", 0),
     (Case(None, None, "dismissed"), "none", "dismissed", 0),
 ])
 def test_the_rules(case, outcome, path, wait):

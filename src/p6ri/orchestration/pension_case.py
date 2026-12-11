@@ -31,7 +31,6 @@ _OUTCOMES = {
     "pension": "✅ เข้าเกณฑ์ได้บำนาญ (รายเดือน) หรือจะเลือกรับบำเหน็จแทนก็ได้",
     "gratuity": "❌ ยังไม่เข้าเกณฑ์บำนาญ แต่มีสิทธิได้บำเหน็จ (เงินก้อนครั้งเดียว)",
     "none": "❌ ไม่เข้าเกณฑ์ทั้งบำเหน็จและบำนาญ",
-    "staff": "กฎที่มีอยู่ยังตัดสินกรณีนี้ไม่ได้ กรุณาสอบถามฝ่ายกำลังพลต้นสังกัด",
 }
 _GROUNDS = {"aged": "เหตุสูงอายุ", "disability": "เหตุทุพพลภาพ", "abolished": "เหตุทดแทน"}
 
@@ -41,6 +40,8 @@ def _why(verdict: Verdict, values: Mapping[str, int]) -> str:
     minimum = values["pension_min_years"]
     if verdict.path == "dismissed":
         return "ผู้ถูกไล่ออกจากราชการไม่มีสิทธิได้รับบำเหน็จบำนาญ"
+    if verdict.path == "short":
+        return f"อายุราชการยังไม่ครบ {values['gratuity_min_years']} ปี"
     if verdict.path == "long_service":
         return f"มีอายุราชการครบ {long_service} ปีแล้ว ลาออกโดยรับบำนาญได้"
     if verdict.path == "early":

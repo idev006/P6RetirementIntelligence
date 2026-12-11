@@ -16,7 +16,8 @@
   "disability": {"member": ["gpf50", "gpf53"], "non_member": ["act12", "act15"]},
   "abolished": {"member": ["gpf51", "gpf53"], "non_member": ["act11", "act15"]},
   "early": {"member": ["gpf47"], "non_member": ["act17"]},
-  "dismissed": {"member": ["gpf54"], "non_member": ["act8"]}
+  "dismissed": {"member": ["gpf54"], "non_member": ["act8"]},
+  "short": {"member": ["gpf53"], "non_member": ["act8short"]}
  },
  "sections": {
   "gpf47": {"law": "พ.ร.บ.กบข. มาตรา 47", "document": "gpf-act-2539-revised", "number": "47",
@@ -35,6 +36,8 @@
    "quote": "สมาชิกซึ่งถูกไล่ออกจากราชการ"},
   "act8": {"law": "พ.ร.บ.บำเหน็จบำนาญ 2494 มาตรา 8", "document": "pension-act-2494", "number": "8",
    "quote": "ซึ่งถูกไล่ออกจากราชการเพราะมีความผิด"},
+  "act8short": {"law": "พ.ร.บ.บำเหน็จบำนาญ 2494 มาตรา 8", "document": "pension-act-2494", "number": "8",
+   "quote": "ผู้ซึ่งมีเวลาราชการสำหรับคำนวณบำเหน็จบำนาญไม่ครบหนึ่งปีบริบูรณ์"},
   "act11": {"law": "พ.ร.บ.บำเหน็จบำนาญ 2494 มาตรา 11", "document": "pension-act-2494", "number": "11",
    "quote": "บำเหน็จบำนาญเหตุทดแทนนั้น ให้แก่ข้าราชการซึ่งออกจากประจำการเพราะเลิก หรือยุบตำแหน่ง หรือซึ่งมีคำสั่งให้ออกโดยไม่มีความผิด"},
   "act12": {"law": "พ.ร.บ.บำเหน็จบำนาญ 2494 มาตรา 12", "document": "pension-act-2494", "number": "12",

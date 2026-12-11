@@ -44,7 +44,7 @@ class Case:
 
 @dataclass(frozen=True)
 class Verdict:
-    outcome: str  # pension, gratuity, none or staff (the rules here do not settle it)
+    outcome: str  # pension, gratuity or none
     path: str  # which ground applies
     case: Case  # the figures the verdict is about
     wait: int = 0  # more years of service until a resignation would bring a pension
@@ -150,5 +150,5 @@ def decide(case: Case, values: Mapping[str, int]) -> Verdict:
     if years >= minimum:
         return Verdict("pension", path, case)
     if years < values["gratuity_min_years"]:
-        return Verdict("staff", path, case)
+        return Verdict("none", "short", case)  # under a year: nothing, whatever the ground
     return Verdict("gratuity", path, case, minimum - years if case.reason == "resign" else 0)
