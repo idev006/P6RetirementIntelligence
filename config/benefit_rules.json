@@ -107,11 +107,12 @@
       "uses": [
        "CAL-03",
        "CAL-04",
-       "CAL-05"
+       "CAL-05", "CAL-06"
       ],
       "min_years_for_pension": 10,
       "non_member_divisor": "50",
       "special_aid_months": "3",
+      "min_years_for_gratuity": 1,
       "rights": [
        {
         "label": "เงินสะสม เงินสมทบ และผลประโยชน์ จากบัญชี กบข.",

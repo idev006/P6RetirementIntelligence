@@ -45,3 +45,28 @@ def test_it_asks_for_what_is_missing_and_stays_closed_without_approval():
     assert ask(member="", years=30, last_salary=1).code == "invalid_input"
     assert ask(member="yes", years=30, last_salary=40000).code == "invalid_input"  # needs the 60-month average
     assert ask(role="", member="no", years=30, last_salary=40000).code == "calculator_not_approved"
+
+
+def test_a_pensioner_sees_what_is_still_coming():
+    reply = ask(status="retired", monthly_pension=28800, age=62, living_received=200000)
+    assert amounts(reply) == {k: Decimal(v) for k, v in {
+        "pension": 28800, "living_now": 0, "death": 664000, "special_aid": 86400}.items()}
+    assert [(x["age"], Decimal(x["amount"]), x["years"]) for x in reply.data["extra"]["later"]] == [
+        (65, 200000, 3), (70, 32000, 8)]
+
+
+def test_a_family_sees_the_lump_sum_and_each_share():
+    reply = ask(status="family", monthly_pension=28800, living_received=432000, children=2, spouse=1, parents=1)
+    assert amounts(reply) == {"death": Decimal(432000), "special_aid": Decimal(86400)}
+    assert {s["label"]: Decimal(s["each"]) for s in reply.data["extra"]["shares"]} == {
+        "บุตร": 108000, "คู่สมรส": 108000, "บิดามารดา": 108000}
+    assert ask(status="family", monthly_pension=28800).data["extra"]["shares"] == []
+
+
+def test_a_member_without_the_average_still_sees_the_gratuity():
+    reply = ask(member="yes", years=32, last_salary=47000, average_unknown=1)
+    assert amounts(reply) == {"gratuity": 1504000} and reply.data["extra"]["pension_unknown"]
+
+
+def test_under_a_year_there_is_nothing_to_show():
+    assert ask(member="no", years="0.5", last_salary=30000).code == "no_rule_for_case"

@@ -94,3 +94,43 @@ test('my rights: the home page leads there, and the two choices are shown side b
   expect(wrapper.find('input[name="average_salary"]').exists()).toBe(false)
   expect(wrapper.text()).not.toContain('28,800')
 })
+
+test('my rights: a pensioner and a family have their own questions and answers', async () => {
+  const reply = {
+    code: 'calculated', warning: 'ยังไม่รับรอง', disclaimer: 'ประมาณการ', steps: [], notes: [],
+    result: { death: '432000', special_aid: '86400' },
+    extra: { status: 'family', shares: [{ label: 'บุตร', people: 2, each: '108000' }] },
+  }
+  const { wrapper, sent } = await start('/me?team=abc', { reply })
+  await wrapper.find('[data-who="family"]').trigger('click')
+  expect(wrapper.find('input[name="years"]').exists()).toBe(false)
+  await wrapper.find('form').trigger('submit')
+  expect(wrapper.text()).toContain('กรุณากรอกบำนาญเดือนละ')
+  await wrapper.find('input[name="monthly_pension"]').setValue('28800')
+  await wrapper.find('input[name="children"]').setValue('2')
+  await wrapper.find('form').trigger('submit')
+  await flushPromises()
+  expect(sent).toEqual([{ rule: 'CAL-07', inputs: { status: 'family', monthly_pension: '28800', children: '2' }, code: 'abc' }])
+  for (const words of ['432,000', '86,400', 'บุตร 2 คน ได้คนละ 108,000', 'ใบมรณบัตร', 'ยังไม่รับรอง']) expect(wrapper.text()).toContain(words)
+  await wrapper.find('[data-who="retired"]').trigger('click')
+  expect(wrapper.find('input[name="age"]').exists()).toBe(true)
+  expect(wrapper.text()).not.toContain('432,000') // the family's result does not stay under the pensioner's form
+})
+
+test('my rights: without the salary average the rest is still shown, never a made-up pension', async () => {
+  const reply = {
+    code: 'calculated', warning: '', disclaimer: '', steps: [], notes: [], result: { gratuity: '1504000' },
+    extra: { status: 'working', eligible: true, pension_unknown: true, rights: [] },
+  }
+  const { wrapper, sent } = await start('/me?team=abc', { reply })
+  await wrapper.find('[data-member="yes"]').trigger('click')
+  await wrapper.find('[data-testid="average-unknown"]').setValue(true)
+  expect(wrapper.find('input[name="average_salary"]').exists()).toBe(false)
+  await wrapper.find('input[name="years"]').setValue('32')
+  await wrapper.find('input[name="last_salary"]').setValue('47000')
+  await wrapper.find('form').trigger('submit')
+  await flushPromises()
+  expect(sent[0].inputs).toEqual({ member: 'yes', years: '32', last_salary: '47000', average_unknown: '1' })
+  expect(wrapper.find('[data-testid="choice-pension"]').text()).toContain('ยังคำนวณไม่ได้')
+  expect(wrapper.text()).toContain('1,504,000')
+})

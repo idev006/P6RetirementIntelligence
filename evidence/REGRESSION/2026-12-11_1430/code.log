@@ -1,0 +1,51 @@
+time: 2026-12-11T14:30:19+07:00
+commit: f97e12567481fffb42922666f0c6a276ed970002 (with uncommitted changes)
+platform: Windows AMD64, Python 3.12.10
+--- python scripts/check_secrets.py
+OK: no secret patterns found
+exit=0
+--- python scripts/check_imports.py
+OK: import boundaries respected
+exit=0
+--- python scripts/validate_ssot.py --check
+GAP   ไม่มี use case อ้างถึง: R03, R06, R07, R08, R09, R12, R13, R15
+GAP   จับคู่แบบยกกลุ่ม (ทุกข้อในกลุ่มเหมือนกัน): conversation, context, language, eligibility, evidence, decision, procedure, exceptions
+GAP   ADR-016 อนุมัติแล้วแต่ไม่มีไฟล์ใน docs/adr
+errors=0 gaps=3
+exit=0
+--- python scripts/kanban.py check
+OK: 42 cards
+exit=0
+--- python -m pytest -q -p no:cacheprovider
+........................................................................ [  8%]
+........................................................................ [ 16%]
+........................................................................ [ 24%]
+........................................................................ [ 32%]
+........................................................................ [ 40%]
+........................................................................ [ 48%]
+........................................................................ [ 56%]
+........................................................................ [ 64%]
+........................................................................ [ 72%]
+........................................................................ [ 80%]
+........................................................................ [ 88%]
+........................................................................ [ 96%]
+...............................                                          [100%]
+895 passed in 82.95s (0:01:22)
+exit=0
+--- npm test
+
+
+ Test Files  2 passed (2)
+      Tests  50 passed (50)
+   Start at  14:31:49
+   Duration  9.04s (tests 53%, environment 33%, transform 7%, import 6%)
+exit=0
+--- npm run build
+computing gzip size...
+dist-calc/index.html                   0.84 kB │ gzip:  0.48 kB
+dist-calc/assets/index-BQf7JIs4.css   62.09 kB │ gzip: 10.37 kB
+dist-calc/assets/index-COFJv1ay.js   141.11 kB │ gzip: 50.09 kB
+
+[32m✓ built in 1.23s[39m
+exit=0
+RESULT: OK
