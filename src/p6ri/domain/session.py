@@ -28,3 +28,5 @@ class Session:
     consent: str = ""  # "yes"/"no": whether the user agreed to be identified
     in_scope: bool = False  # the last message was about retirement benefits even though nothing could be answered
     retry_faq: str = ""  # refused because of what the user said earlier; "เป็น" corrects it
+    # "Will I get a pension?" being discussed: age, years, reason and the fact still "waiting" for.
+    case: Mapping = field(default_factory=dict)

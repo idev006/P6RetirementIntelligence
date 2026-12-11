@@ -69,6 +69,7 @@ from p6ri.presentation import contact_page
 from p6ri.intelligence.consensus import ConsensusChooser
 from p6ri.orchestration.ask import AskPipeline
 from p6ri.orchestration.conversation import ConversationEngine
+from p6ri.orchestration.pension_case import PensionCase
 from p6ri.orchestration.core import CoreEngine
 from p6ri.presentation import calc_server, shell, studio
 from p6ri.presentation.line import LineBot
@@ -124,6 +125,17 @@ def not_covered_topics(root: Path) -> list:
     return json.loads(path.read_text(encoding="utf-8"))["topics"] if path.is_file() else []
 
 
+def pension_case(root: Path, today: date, preview: bool) -> PensionCase | None:
+    """"Will I get a pension?" (config/eligibility_rules.json). Unapproved rules work in test mode only."""
+    path = root / "config" / "eligibility_rules.json"
+    if not path.is_file():
+        return None
+    rules = json.loads(path.read_text(encoding="utf-8"))
+    approved = bool(rules["approved_by"] and rules["approved_on"] and rules["valid_until"]
+                    and today.isoformat() <= rules["valid_until"])
+    return PensionCase(rules, approved) if approved or preview else None
+
+
 def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
                   preview: bool = False, chooser: Chooser | None = None,
                   gaps: GapLog | None = None,
@@ -141,7 +153,8 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
     ask = AskPipeline(retrieval, answer, chooser=chooser, chooser_for=chooser_for)
     conversation = ConversationEngine(ask, answer, repository, sessions or InMemorySessions(),
                                       clock, gaps or InMemoryGaps(), DEFAULTS["communication.contact"],
-                                      questions, menu_sections(PROJECT_ROOT), not_covered_topics(PROJECT_ROOT))
+                                      questions, menu_sections(PROJECT_ROOT), not_covered_topics(PROJECT_ROOT),
+                                      pension_case(PROJECT_ROOT, clock.today(), preview))
     engines = [answer, retrieval, CalculatorEngine(load_rules(PROJECT_ROOT)), ask, conversation, ThemeEngine(settings),
                ConfigEngine(settings, load_defaults()["profiles"]), VoiceEngine(audio),
                ResourceEngine(resources)]

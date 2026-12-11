@@ -20,6 +20,7 @@ from p6ri.domain.messages import Candidate, Choice, Command, Kind, Reply
 from p6ri.domain.session import RETENTION_DAYS, Session
 from p6ri.domain.thai_text import normalize
 from p6ri.domain.voices import DEFAULT_VOICE, PARTICLE, particle
+from p6ri.orchestration.pension_case import PensionCase
 
 _RESET = {"reset", "เริ่มใหม่", "เริ่มเรื่องใหม่", "ลืมข้อมูลก่อนหน้า", "เริ่มเรื่องใหม่ลืมข้อมูลก่อนหน้า"}
 _MUTE, _UNMUTE = "ปิดเสียง", "เปิดเสียง"
@@ -86,7 +87,8 @@ class ConversationEngine:
     def __init__(self, ask: Engine, answer: Engine, catalog: SearchCatalog,
                  sessions: SessionStore, clock: Clock, gaps: GapLog, contact: str,
                  questions: QuestionLog | None = None, sections: dict | None = None,
-                 not_covered: list | None = None) -> None:
+                 not_covered: list | None = None, pension: PensionCase | None = None) -> None:
+        self._pension = pension  # None: its rules are not usable here
         # Subjects there are no rules for (config/not_covered.json).
         self._not_covered = not_covered or []
         # What the channel's menu buttons say -> {"title": ..., "questions": [FAQ ids]}.
@@ -308,6 +310,9 @@ class ConversationEngine:
             if reading.act == "compare" or self._entries[exact].aspect == "comparison":
                 return Turn(turn.reply, replace(turn.session, compared=(exact,)))
             return turn
+        if self._pension and (found := self._pension.handle(question, reading, session)):
+            reply, after = found
+            return Turn(reply, replace(self._cleared(after), case=after.case))
         wanted = (session.want_aspect, session.want_subject)
         session = self._cleared(session)  # a new message drops what was pending
         member = stated_membership(normalize(question))  # "...เป็น กบข. บำนาญเท่าไร" says it: do not ask again
@@ -667,4 +672,4 @@ class ConversationEngine:
 
     def _cleared(self, session: Session, facts=None) -> Session:
         return replace(session, options=(), waiting_field="", waiting_faq="", want_aspect="", retry_faq="",
-                       want_subject="", facts=session.facts if facts is None else facts)
+                       want_subject="", case={}, facts=session.facts if facts is None else facts)
