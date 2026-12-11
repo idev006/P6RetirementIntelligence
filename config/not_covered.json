@@ -1,0 +1,15 @@
+{
+ "_comment": "Subjects the library has no official rules for. A question that has a word from every group is told so and sent to staff, instead of being offered rules that look close. Remove an entry once its rules are in the library and approved.",
+ "topics": [
+  {
+   "id": "southern_double_time",
+   "all": [
+    ["ชายแดนใต้", "ชายแดนภาคใต้", "จังหวัดชายแดน", "สามจังหวัด", "3 จังหวัด"],
+    ["ทวีคูณ", "เวลาราชการ", "อายุราชการ"]
+   ],
+   "message": "เรื่องการนับเวลาราชการทวีคูณของผู้ปฏิบัติราชการในจังหวัดชายแดนภาคใต้ ระบบยังไม่มีหลักเกณฑ์ฉบับทางการ จึงยังตอบให้ไม่ได้{p}\nกรุณาสอบถามฝ่ายกำลังพลหรือฝ่ายการเงินต้นสังกัด",
+   "general": "C01-014",
+   "general_label": "ดูหลักทั่วไปเรื่องทวีคูณ"
+  }
+ ]
+}

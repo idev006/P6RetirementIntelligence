@@ -118,6 +118,12 @@ def menu_sections(root: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))["sections"] if path.is_file() else {}
 
 
+def not_covered_topics(root: Path) -> list:
+    """Subjects the bot must say it cannot answer (config/not_covered.json); none when the file is not there."""
+    path = root / "config" / "not_covered.json"
+    return json.loads(path.read_text(encoding="utf-8"))["topics"] if path.is_file() else []
+
+
 def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
                   preview: bool = False, chooser: Chooser | None = None,
                   gaps: GapLog | None = None,
@@ -135,7 +141,7 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
     ask = AskPipeline(retrieval, answer, chooser=chooser, chooser_for=chooser_for)
     conversation = ConversationEngine(ask, answer, repository, sessions or InMemorySessions(),
                                       clock, gaps or InMemoryGaps(), DEFAULTS["communication.contact"],
-                                      questions, menu_sections(PROJECT_ROOT))
+                                      questions, menu_sections(PROJECT_ROOT), not_covered_topics(PROJECT_ROOT))
     engines = [answer, retrieval, CalculatorEngine(load_rules(PROJECT_ROOT)), ask, conversation, ThemeEngine(settings),
                ConfigEngine(settings, load_defaults()["profiles"]), VoiceEngine(audio),
                ResourceEngine(resources)]

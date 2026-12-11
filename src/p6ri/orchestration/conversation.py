@@ -85,7 +85,10 @@ class ConversationEngine:
 
     def __init__(self, ask: Engine, answer: Engine, catalog: SearchCatalog,
                  sessions: SessionStore, clock: Clock, gaps: GapLog, contact: str,
-                 questions: QuestionLog | None = None, sections: dict | None = None) -> None:
+                 questions: QuestionLog | None = None, sections: dict | None = None,
+                 not_covered: list | None = None) -> None:
+        # Subjects there are no rules for (config/not_covered.json).
+        self._not_covered = not_covered or []
         # What the channel's menu buttons say -> {"title": ..., "questions": [FAQ ids]}.
         self._sections = {normalize(k): v for k, v in (sections or {}).items()}
         self._questions = questions
@@ -203,6 +206,8 @@ class ConversationEngine:
             section = self._sections.get(normalize(f"ภาพรวม{whose}"))
         if section:
             return self._section(user, section, session, today)
+        if gap := self._gap_in(normalize(question)):
+            return self._say_not_covered(user, gap, session, today)
 
         if normalize(question) in (_MUTE, _UNMUTE):
             muted = normalize(question) == _MUTE
@@ -226,6 +231,20 @@ class ConversationEngine:
                                           updated=today))
         return Reply(Kind.CLARIFY, f"{section.get('title', '')}\n{lines}".strip(), "menu_section",
                      choices=choices or self._topic_buttons())
+
+    def _gap_in(self, text: str) -> dict | None:
+        return next((t for t in self._not_covered
+                     if all(any(normalize(word) in text for word in group) for group in t["all"])), None)
+
+    def _say_not_covered(self, user: str, gap: dict, session: Session, today) -> Reply:
+        """Say plainly that there is no answer: rules that merely look close would mislead."""
+        self._gaps.record("not_covered", gap["id"])
+        self._sessions.save(user, replace(self._cleared(session), updated=today))
+        general = self._entries.get(gap.get("general", ""))
+        choices = (Choice("ติดต่อเจ้าหน้าที่", "ติดต่อเจ้าหน้าที่"),)
+        if general:
+            choices += (Choice(gap["general_label"], general.question),)
+        return Reply(Kind.ABSTAIN, gap["message"], "not_covered", choices=choices)
 
     def _choices(self, reply: Reply) -> tuple[Choice, ...]:
         """What the user can tap next, matching what _pending understands when typed."""
