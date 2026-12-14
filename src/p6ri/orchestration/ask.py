@@ -36,6 +36,13 @@ class Policy:
     # first, then the closest others down to fill_score. More buttons, fewer dead ends.
     choices: int = 5
     fill_score: float = 0.10
+    # Without a helper, a doubtful match is offered as up to this many questions, filled with the next
+    # closest down to offer_score. Inside the bot's subject that also replaces "no answer" when the
+    # closest is under min_score. An offer_score not under min_score fills nothing and offers nothing
+    # more: with offers=3 that is the behaviour of before 2026-12-14. What is answered outright is
+    # decided by sure alone.
+    offers: int = 5
+    offer_score: float = 0.20
     # Compound terms that name a different right than their shorter parts. A question
     # that mentions one may only be answered by an FAQ whose question mentions it too.
     key_terms: tuple[str, ...] = ("บำเหน็จดำรงชีพ", "บำเหน็จตกทอด", "เงินช่วยพิเศษ")
@@ -63,7 +70,9 @@ class AskPipeline:
                          min_score=config.get("retrieval.min_score", self._policy.min_score),
                          margin=config.get("retrieval.margin", self._policy.margin),
                          sure=config.get("retrieval.sure_score", self._policy.sure),
-                         ai_sure=config.get("retrieval.ai_sure_score", self._policy.ai_sure))
+                         ai_sure=config.get("retrieval.ai_sure_score", self._policy.ai_sure),
+                         offers=config.get("retrieval.offers", self._policy.offers),
+                         offer_score=config.get("retrieval.offer_score", self._policy.offer_score))
         chooser = self._chooser
         if not chooser and self._chooser_for and config.get("ai.enabled"):
             chooser = self._chooser_for(tuple(config["ai.models"]))
@@ -91,6 +100,15 @@ class AskPipeline:
         have = {c.faq_id for c in first}
         others = [c for c in relevant if c.faq_id not in have and c.score >= policy.fill_score]
         return [*first, *others][: max(policy.choices, len(first))]
+
+    @staticmethod
+    def _offered(first: list[Candidate], relevant: list[Candidate], policy: Policy, helper: bool) -> list[Candidate]:
+        """What is shown to tap when nothing was chosen: with a helper as before, without one wider."""
+        if helper:
+            return first[: policy.max_options]
+        low = policy.offer_score < policy.min_score
+        others = [c for c in relevant if low and c not in first and c.score >= policy.offer_score]
+        return [*first, *others][: policy.offers]
 
     def handle(self, command: Command) -> Reply:
         policy, chooser = self._configured(command.config)
@@ -157,10 +175,18 @@ class AskPipeline:
         else:
             strong = [c for c in relevant if c.score >= policy.min_score]
         if not strong:
+            # Nothing is close enough to answer with. Inside the bot's subject (the caller says so) the
+            # closest questions are still worth a tap; anything else is declined as before.
+            low = [] if chooser or not command.payload.get("in_domain") else self._offered([], relevant, policy, False)
+            if low:
+                options = "\n".join(f"{i}) {c.question}" for i, c in enumerate(low, 1))
+                lead = "ต้องการถามข้อนี้ใช่หรือไม่" if len(low) == 1 else "หมายถึงข้อใด (พิมพ์เลขข้อ)"
+                return stop(Kind.CLARIFY, "unsure", f"{lead}\n{options}", low)
             return stop(Kind.ABSTAIN, "no_match", "ยังไม่มีคำตอบที่ตรงกับคำถามนี้", found[:1])
         top: Candidate = strong[0]
-        close = [c for c in strong if top.score - c.score < policy.margin][: policy.max_options]
+        close = [c for c in strong if top.score - c.score < policy.margin]
         if len(close) > 1:
+            close = self._offered(close, relevant, policy, bool(chooser))
             options = "\n".join(f"{i}) {c.question}" for i, c in enumerate(close, 1))
             return stop(Kind.CLARIFY, "ambiguous", f"หมายถึงข้อใด\n{options}", close)
         if _NEGATION.search(text) and not _NEGATION.search(normalize(top.question)):
@@ -172,7 +198,7 @@ class AskPipeline:
         # user, unless they named the topic this FAQ is filed under.
         same_topic = top.faq_id in command.payload.get("on_topic", "").split(",")
         if not choice and top.score < policy.sure and not same_topic:
-            offered = strong[: policy.max_options]
+            offered = self._offered(strong, relevant, policy, bool(chooser))
             options = "\n".join(f"{i}) {c.question}" for i, c in enumerate(offered, 1))
             lead = "ต้องการถามข้อนี้ใช่หรือไม่" if len(offered) == 1 else "หมายถึงข้อใด (พิมพ์เลขข้อ)"
             return stop(Kind.CLARIFY, "unsure", f"{lead}\n{options}", offered)

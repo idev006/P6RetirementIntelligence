@@ -17,7 +17,7 @@
     {"uc": "UC14", "turns": [["เงินสามแสนคืออะไร", {"kind": "clarify", "code": "which_money", "ids": []}]]},
     {"uc": "UC15", "turns": [["ใกล้เกษียณแล้วไม่รู้จะเริ่มตรงไหน", {"code": "menu", "has": "บำนาญ"}]]},
     {"uc": "UC16", "turns": [["ผมมีสิทธิไหม", {"code": "which_topic", "ids": []}], ["บำนาญคืออะไร", {}], ["ผมมีสิทธิไหม", {"ids": ["PEN-ELIG"]}]]},
-    {"uc": "UC17", "turns": [["แม่ผมใช้สิทธิได้ไหม", {"code": "which_topic", "ids": []}], ["ค่ารักษา", {"ids": ["MED-PARENT"]}]]},
+    {"uc": "UC17", "turns": [["แม่ผมใช้สิทธิได้ไหม", {"code": "unsure", "ids": []}], ["2", {"ids": ["MED-PARENT"]}]]},
     {"uc": "UC18", "turns": [["เพื่อนผมลาออกมีสิทธิไหม", {"code": "which_topic", "ids": []}], ["บำนาญ", {"code": "no_match_for_subject", "ids": []}]]},
     {"uc": "UC19", "turns": [["บำนาญคืออะไร", {}], ["ผมจะได้เงินเท่าไร", {"code": "calculator_not_approved", "ids": []}], ["ใช่", {"ids": ["PEN-AMT"]}]]},
     {"uc": "UC20", "turns": [["ออกจากราชการด้วยเหตุอื่น", {"code": "no_match", "ids": []}]]},

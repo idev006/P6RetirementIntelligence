@@ -97,6 +97,11 @@ SCHEMA = {s.key: s for s in (
     Setting("retrieval.min_score", "CFG-08", "คะแนนค้นขั้นต่ำ", 0.30, _number(0.2, 0.9)),
     Setting("retrieval.margin", "CFG-08", "ระยะห่างที่ถือว่ากำกวม", 0.05, _number(0.02, 0.3)),
     Setting("retrieval.sure_score", "CFG-08", "คะแนนที่ตอบเลยได้เมื่อไม่มี AI ยืนยัน", 0.6, _number(0.3, 1.0, float)),
+    # Offered in doubt when no AI helper chose. 3 and 0.30 (= min_score) bring back the replies of before 2026-12-14.
+    Setting("retrieval.offers", "CFG-08", "จำนวนข้อสูงสุดที่ให้เลือกเมื่อไม่แน่ใจ (ค่าเดิม 3)", 5, _number(1, 5, int)),
+    Setting("retrieval.offer_score", "CFG-08",
+            "คะแนนต่ำสุดของข้อที่นำมาให้เลือก (เท่ากับคะแนนค้นขั้นต่ำ = ไม่เติมข้อใกล้เคียง แบบเดิม)", 0.20,
+            _number(0.2, 0.9)),
     Setting("retrieval.ai_sure_score", "CFG-08", "คะแนนที่ตอบเลยได้เมื่อ AI เลือกให้ (ต่ำกว่านี้ถามยืนยันก่อน, 0 = เชื่อ AI)", 0.40,
             _number(0.0, 1.0, float)),
     Setting("ai.enabled", "CFG-05", "ใช้ AI ภายนอกช่วยเลือกข้อ", False, _flag),

@@ -586,7 +586,9 @@ class ConversationEngine:
             found = self._search(reading.text, reading, session)
             # When the message names a benefit the menu does not have, the menu cannot help: show
             # what search found to pick from (for one's own family, not for someone else's case).
-            offers = (reading.subject != "third_party" and bool(OFF_MENU_BENEFIT.search(reading.text))
+            # With offers below the answering floor switched on, whatever search can offer is shown.
+            wide = self._config.get("retrieval.offer_score", 0.20) < self._config.get("retrieval.min_score", 0.30)
+            offers = (reading.subject != "third_party" and (wide or bool(OFF_MENU_BENEFIT.search(reading.text)))
                       and found.reply.kind is Kind.CLARIFY and bool(found.reply.candidates))
             if found.reply.answers or offers:
                 if found.reply.code.startswith("missing:") and reading.subject == "third_party":
@@ -622,12 +624,14 @@ class ConversationEngine:
         # A follow-up names no topic of its own: the one being discussed counts.
         topics = reading.topics or tuple(t for t in (session.topic,) if t)
         on_topic = ",".join(e.faq_id for e in self._entries.values() if e.topic in topics)
-        reply = self._ask.handle(Command("ask", {"q": question, "on_topic": on_topic, **facts},
+        # "แล้วถ้ารออีก 4 เดือนล่ะ": a short message inside a conversation belongs to that conversation.
+        continues = is_follow_up(reading.text) and bool(session.topic or session.last or session.in_scope)
+        # Only a message about the bot's subject may be offered questions that are too far to answer with.
+        inside = {"in_domain": "1"} if reading.in_domain or continues else {}
+        reply = self._ask.handle(Command("ask", {"q": question, "on_topic": on_topic, **inside, **facts},
                                          config=self._config))
         if reply.code == "no_match":
-            # "แล้วถ้ารออีก 4 เดือนล่ะ": a short message inside a conversation belongs to that conversation.
-            continues = is_follow_up(reading.text) and bool(session.topic or session.last or session.in_scope)
-            if not (reading.in_domain or continues):
+            if not inside:
                 return Turn(say(Kind.ABSTAIN, "out_of_scope"), replace(session, in_scope=False))
             return Turn(self._unanswered("no_match", session.topic), replace(session, in_scope=True))
         if reply.code == "calculator_not_approved":

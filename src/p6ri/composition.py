@@ -147,8 +147,9 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
     repository = faqs or demo_repository()
     clock = clock or BangkokClock()
     answer = AnswerEngine(repository, clock, preview)
-    # An external helper can only pick what it is shown: give it a wide shortlist.
-    retrieval = RetrievalEngine(repository, limit=15 if chooser or chooser_for else 5, meaning=meaning)
+    # A wide shortlist: an external helper can only pick what it is shown, and the questions offered
+    # to tap are filled from it.
+    retrieval = RetrievalEngine(repository, limit=15, meaning=meaning)
     settings = ConfigService(config_store or InMemoryConfigStore(), ai_policy().models)
     ask = AskPipeline(retrieval, answer, chooser=chooser, chooser_for=chooser_for)
     conversation = ConversationEngine(ask, answer, repository, sessions or InMemorySessions(),
