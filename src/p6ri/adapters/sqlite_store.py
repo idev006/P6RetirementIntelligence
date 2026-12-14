@@ -251,6 +251,7 @@ class SqliteSessions:
         data = json.loads(row[1])
         for name in ("options", "last", "compared"):
             data[name] = tuple(data[name])
+        data["related"] = tuple(data.get("related", ()))
         data["history"] = tuple(tuple(item) for item in data["history"])
         data["updated"] = date.fromisoformat(data["updated"]) if data["updated"] else None
         return Session(**{**data, "version": row[0]})

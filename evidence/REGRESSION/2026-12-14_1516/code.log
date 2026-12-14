@@ -1,0 +1,52 @@
+time: 2026-12-14T15:16:14+07:00
+commit: 0d4874f32f30618520f9a6ff8ef04277664ef88e (with uncommitted changes)
+platform: Windows AMD64, Python 3.12.10
+--- python scripts/check_secrets.py
+OK: no secret patterns found
+exit=0
+--- python scripts/check_imports.py
+OK: import boundaries respected
+exit=0
+--- python scripts/validate_ssot.py --check
+GAP   ไม่มี use case อ้างถึง: R03, R06, R07, R08, R09, R12, R13, R15
+GAP   จับคู่แบบยกกลุ่ม (ทุกข้อในกลุ่มเหมือนกัน): conversation, context, language, eligibility, evidence, decision, procedure, exceptions
+GAP   ADR-016 อนุมัติแล้วแต่ไม่มีไฟล์ใน docs/adr
+errors=0 gaps=3
+exit=0
+--- python scripts/kanban.py check
+OK: 42 cards
+exit=0
+--- python -m pytest -q -p no:cacheprovider
+........................................................................ [  7%]
+........................................................................ [ 15%]
+........................................................................ [ 22%]
+........................................................................ [ 30%]
+........................................................................ [ 38%]
+........................................................................ [ 45%]
+........................................................................ [ 53%]
+........................................................................ [ 60%]
+........................................................................ [ 68%]
+........................................................................ [ 76%]
+........................................................................ [ 83%]
+........................................................................ [ 91%]
+........................................................................ [ 98%]
+..........                                                               [100%]
+946 passed in 57.27s
+exit=0
+--- npm test
+
+
+ Test Files  2 passed (2)
+      Tests  57 passed (57)
+   Start at  15:17:15
+   Duration  3.00s (environment 46%, tests 45%, import 5%, transform 3%)
+exit=0
+--- npm run build
+computing gzip size...
+dist-calc/index.html                   0.84 kB │ gzip:  0.48 kB
+dist-calc/assets/index-BZIu7fXZ.css   64.81 kB │ gzip: 10.96 kB
+dist-calc/assets/index-DLYS_Ejb.js   161.85 kB │ gzip: 54.90 kB
+
+[32m✓ built in 488ms[39m
+exit=0
+RESULT: OK

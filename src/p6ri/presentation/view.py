@@ -65,6 +65,17 @@ def shown_text(answer: dict, full: bool) -> str:
     return answer["text"] if full or not answer.get("key") or not answer["text"] else answer["key"]
 
 
+def _squeezed(text: str) -> str:
+    return "".join(text.split())
+
+
+def reference_under(reference: str, shown: str) -> str:
+    """A quote the answer above already shows word for word is not printed again; document and place stay."""
+    parts = reference.split(" | ", 2)
+    quote = _squeezed(parts[-1]) if len(parts) == 3 else ""
+    return " | ".join(parts[:2]) if quote and quote in _squeezed(shown) else reference
+
+
 def components(result: dict) -> list[Component]:
     shown: list[Component] = []
     if any(a.get("unverified") for a in result["answers"]):
@@ -75,6 +86,7 @@ def components(result: dict) -> list[Component]:
         shown.append(Message(result["data"]["why"]))
     full = bool(result.get("data", {}).get("full"))
     for answer in result["answers"]:
+        text = ""
         if answer["text"]:
             text = shown_text(answer, full)
             if text != answer["text"]:
@@ -82,7 +94,7 @@ def components(result: dict) -> list[Component]:
             else:
                 shown.append(Answer(text))
         if answer["references"]:
-            shown.append(References(tuple(answer["references"])))
+            shown.append(References(tuple(reference_under(r, text) for r in answer["references"])))
     suggested = [c for c in result.get("choices", ()) if c["label"].startswith("ถามต่อ")]
     if suggested:
         names = "\n".join(f"{i}) {c['value']}" for i, c in enumerate(suggested, 1))

@@ -13,6 +13,7 @@ RETENTION_DAYS = 30  # proposed in the blueprint; needs agency approval
 class Session:
     facts: Mapping[str, str] = field(default_factory=dict)  # asserted by the user only
     options: tuple[str, ...] = ()  # FAQ ids offered and waiting for a pick
+    related: tuple[str, ...] = ()  # FAQ ids numbered under the answer just shown; a typed number picks one
     waiting_field: str = ""  # fact asked for and not yet answered
     waiting_faq: str = ""  # FAQ that needs that fact
     want_aspect: str = ""  # asked "which topic?": what to answer once it is named

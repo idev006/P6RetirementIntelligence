@@ -36,6 +36,10 @@ _NOT_THIS = "ไม่ใช่เรื่องนี้"  # said to a questio
 _WHY_NOT_MEMBER = ("เพราะท่านแจ้งไว้ว่าไม่เป็นสมาชิก กบข. ข้อมูลชุดนี้เป็นของสมาชิก กบข. "
                    "ถ้าแจ้งผิด พิมพ์ เป็น หรือพิมพ์ เริ่มใหม่")
 _DIGITS = re.compile(r"[0-9๐-๙](?:[ -]?[0-9๐-๙]){4,}")  # ids, accounts, phones
+_NEXT = "ถามต่อข้อ"  # button under an answer; the text lists the same questions by number
+_PICK = re.compile(r"(?:ถามต่อ)?(?:ข้อ(?:ที่)?)? ?(\d+)")  # "2", "ข้อ 2", "ถามต่อข้อ 2": what a numbered button says
+_UNSURE = "ไม่แน่ใจ"
+_IS_UNSURE = re.compile(r"(?:ผม|ฉัน|ดิฉัน)?(?:ก็)?(?:ยัง)?(?:ไม่แน่ใจ|ไม่รู้|ไม่ทราบ|จำไม่ได้)(?:เลย|เหมือนกัน)?(?:ว่า.*)?")
 
 TEXT = {
     "personal_data": "กรุณาอย่าส่งเลขบัตร เลขบัญชี หรือเบอร์โทรในแชต",
@@ -57,6 +61,8 @@ TEXT = {
     "no_plain_version": "ยังไม่มีฉบับอธิบายแบบง่ายที่รับรองไว้ ระบบจะไม่เรียบเรียงเอง กรุณาสอบถามเจ้าหน้าที่",
     "no_advice": "ระบบแสดงข้อมูลเปรียบเทียบได้ แต่ไม่แนะนำว่าท่านควรเลือกอะไร กรุณาปรึกษาเจ้าหน้าที่",
     "which_case": "หมายถึงออกจากงานกรณีใด (พิมพ์เลขข้อ)",
+    # Same words as web/calc/src/views/MyRightsView.vue.
+    "unsure_member": "ดูได้จากแอป กบข. (ถ้าเข้าใช้ได้แปลว่าเป็นสมาชิก) หรือถามฝ่ายการเงินต้นสังกัด",
     "voice_off": "ปิดเสียงแล้ว จะตอบเป็นข้อความอย่างเดียว พิมพ์ เปิดเสียง เมื่อต้องการฟังอีก",
     "voice_on": "เปิดเสียงแล้ว",
     "consent_yes": "ขอบคุณ{p} บันทึกความยินยอมแล้ว เริ่มถามได้เลย เลือกหัวข้อหรือพิมพ์คำถาม",
@@ -72,6 +78,12 @@ def clarify_between(entries: list[SearchEntry], code: str, lead: str) -> Reply:
     options = "\n".join(f"{i}) {e.question}" for i, e in enumerate(entries, 1))
     return Reply(Kind.CLARIFY, f"{lead}\n{options}", code,
                  candidates=tuple(Candidate(e.faq_id, e.question, 1.0) for e in entries))
+
+
+def picked(message: str, count: int) -> int | None:
+    """Index of the item that a typed "2", "ข้อ 2" or "ถามต่อข้อ 2" picks from a list of count."""
+    found = _PICK.fullmatch(plain_reply(message))
+    return int(found[1]) - 1 if found and 1 <= int(found[1]) <= count else None
 
 
 @dataclass(frozen=True)
@@ -203,6 +215,7 @@ class ConversationEngine:
                 self._sessions.save(user, Session(consent=session.consent, updated=today))
             return replace(say(Kind.INFO, "reset"), choices=self._topic_buttons())
 
+        question = self._asked_next(question, session)
         section = self._sections.get(normalize(question))
         if not section and (whose := family_overview(question)):
             section = self._sections.get(normalize(f"ภาพรวม{whose}"))
@@ -213,16 +226,25 @@ class ConversationEngine:
 
         if normalize(question) in (_MUTE, _UNMUTE):
             muted = normalize(question) == _MUTE
-            self._sessions.save(user, replace(session, muted=muted, updated=today))
+            self._sessions.save(user, replace(session, muted=muted, related=(), updated=today))
             reply = say(Kind.INFO, "voice_off" if muted else "voice_on")
             buttons = (Choice(_UNMUTE, _UNMUTE),) if muted else ()
             return replace(reply, choices=buttons + self._topic_buttons(),
                            data={"muted": "1"} if muted else {})
 
         turn = self._pending(question, session) or self._route(question, session)
-        self._sessions.save(user, replace(turn.session, updated=today))
         reply = replace(turn.reply, choices=turn.reply.choices or self._choices(turn.reply))
+        # The questions numbered under this answer: a typed number picks from them next turn.
+        listed = tuple(self._by_question.get(normalize(c.value), "") for c in reply.choices
+                       if c.label.startswith(_NEXT))
+        self._sessions.save(user, replace(turn.session, related=listed, updated=today))
         return replace(reply, data={**reply.data, "muted": "1"}) if session.muted else reply
+
+    def _asked_next(self, question: str, session: Session) -> str:
+        """A number typed under an answer becomes the question its button would have sent."""
+        pick = None if session.options else picked(question, len(session.related))
+        entry = self._entries.get(session.related[pick]) if pick is not None else None
+        return entry.question if entry else question
 
     def _section(self, user: str, section: dict, session: Session, today) -> Reply:
         """A menu button: the questions filed under it, to tap. Only ones that can be answered now."""
@@ -253,15 +275,16 @@ class ConversationEngine:
         if len(reply.answers) == 1 and reply.answers[0].text:  # suggest what to ask next
             others = (self._entries.get(f) for f in self._related(reply.answers[0].faq_id))
             found = [e for e in others if e]  # the text lists them under the same numbers
+            shown = reply.answers[0]  # a key that is the whole text leaves nothing more to read
             more = ((Choice("ดูตัวบทเต็ม", "ดูตัวบทเต็ม"),)
-                    if reply.answers[0].key and not reply.data.get("full") else ())
-            return more + tuple(Choice(f"ถามต่อข้อ {i}", e.question) for i, e in enumerate(found, 1))
+                    if shown.key and shown.key != shown.text and not reply.data.get("full") else ())
+            return more + tuple(Choice(f"{_NEXT} {i}", e.question) for i, e in enumerate(found, 1))
         if reply.code == "missing:gpf_member":
             other: tuple[Choice, ...] = ()
             if reply.data.get("confirming"):  # the other questions by number, or just a way out
                 other = tuple(Choice(f"ข้อ {i}", str(i)) for i in range(1, len(reply.candidates))) or (
                     Choice(_NOT_THIS, _NOT_THIS),)
-            return (Choice("เป็น", "เป็น"), Choice("ไม่เป็น", "ไม่เป็น"), *other)
+            return (Choice("เป็น", "เป็น"), Choice("ไม่เป็น", "ไม่เป็น"), *other, Choice(_UNSURE, _UNSURE))
         if reply.kind is not Kind.CLARIFY or not reply.candidates:
             # No dead ends: whatever was not answered still offers somewhere to go.
             return () if reply.answers else self._topic_buttons()
@@ -281,6 +304,8 @@ class ConversationEngine:
         if session.retry_faq and text in _YES:
             facts = {**session.facts, "gpf_member": "yes"}
             return self._deliver([session.retry_faq], self._cleared(session, facts))
+        if session.waiting_field == "gpf_member" and _IS_UNSURE.fullmatch(text):
+            return self._unsure_member(session)
         statement = _MEMBERSHIP.fullmatch(text)
         if statement and not session.waiting_field:
             facts = {**session.facts, "gpf_member": "yes" if statement[1] == "เป็น" else "no"}
@@ -290,8 +315,9 @@ class ConversationEngine:
             facts = {**session.facts, session.waiting_field: "yes" if yes else "no"}
             return self._deliver([session.waiting_faq], self._cleared(session, facts))
         if session.options:
-            if text.isdigit() and 1 <= int(text) <= len(session.options):
-                return self._deliver([session.options[int(text) - 1]], self._cleared(session))
+            pick = picked(question, len(session.options))
+            if pick is not None:
+                return self._deliver([session.options[pick]], self._cleared(session))
             if len(session.options) == 1 and text in _YES:
                 return self._deliver([session.options[0]], self._cleared(session))
             if text in _NO:
@@ -301,6 +327,13 @@ class ConversationEngine:
                 return Turn(clarify_between(entries, "pick_one", "กรุณาพิมพ์เลขข้อที่ต้องการ"),
                             session)
         return None
+
+    def _unsure_member(self, session: Session) -> Turn:
+        """Say where to find out and ask again. Membership is never guessed; what was pending stays."""
+        asked = self._gate([session.waiting_faq], session.facts)
+        if not asked.code.startswith("missing:"):  # the FAQ changed meanwhile
+            return self._remember(asked, self._cleared(session), session.waiting_faq)
+        return Turn(replace(asked, text=f"{TEXT['unsure_member']}\n{asked.text}"), session)
 
     def _route(self, question: str, session: Session) -> Turn:
         exact = self._by_question.get(normalize(question))
@@ -672,4 +705,4 @@ class ConversationEngine:
 
     def _cleared(self, session: Session, facts=None) -> Session:
         return replace(session, options=(), waiting_field="", waiting_faq="", want_aspect="", retry_faq="",
-                       want_subject="", case={}, facts=session.facts if facts is None else facts)
+                       want_subject="", case={}, related=(), facts=session.facts if facts is None else facts)

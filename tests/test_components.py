@@ -16,7 +16,7 @@ def chat():
 
 
 @pytest.mark.parametrize(("opening", "labels"), [
-    ("สมาชิกกู้เงินจากกองทุนได้ไหม", ["เป็น", "ไม่เป็น"]),
+    ("สมาชิกกู้เงินจากกองทุนได้ไหม", ["เป็น", "ไม่เป็น", "ไม่แน่ใจ"]),
     ("บำนาญ", None),
     ("สวัสดี", None),
     ("เงินตอนออกจากงานมีอะไรมั่ง", ["ข้อ 1", "ข้อ 2"]),
@@ -42,7 +42,7 @@ def test_answer_has_no_buttons_and_component_order_is_fixed():
 def test_line_buttons_are_message_actions_on_the_last_message():
     built = line.messages(chat()("สมาชิกกู้เงินจากกองทุนได้ไหม"))
     assert [(i["action"]["type"], i["action"]["text"]) for i in built[-1]["quickReply"]["items"]] == [
-        ("message", "เป็น"), ("message", "ไม่เป็น")]
+        ("message", "เป็น"), ("message", "ไม่เป็น"), ("message", "ไม่แน่ใจ")]
 
 
 def test_line_buttons_respect_limits():
