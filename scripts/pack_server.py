@@ -4,6 +4,10 @@
 
 The zip holds the keys and the chat history: upload it only to a host the Owner approved, then delete it.
 Databases are copied with SQLite's backup, so the bot may keep running. Nothing secret is printed.
+
+For a FIRST installation only. The zip carries this computer's data/state/p6ri.db: unpacking data/ over a
+server that is already live wipes its chat history. To send FAQs, documents and audio to a live server use
+pack_library.py, which packs the library alone.
 """
 
 from __future__ import annotations
@@ -65,3 +69,5 @@ if __name__ == "__main__":
     made, names = pack(ROOT, sys.argv[1])
     print(made, f"{made.stat().st_size / 1e6:.1f} MB")
     print("settings:", ", ".join(names))
+    print("WARNING: first installation only. On a live server unpacking data/ wipes its chat history; "
+          "to update the library use scripts/pack_library.py")
