@@ -130,6 +130,11 @@
        "reference": "พ.ร.บ.กบข. มาตรา 35"
       },
       "average_helper_years": 5,
+      "input_sanity": {
+       "_comment": "NOT law and not part of any formula. Input sanity limits chosen by the developers (2026-12-14) only to warn that a typed number looks mistyped; the figures are still worked out and shown unchanged. A last salary under lowest_plausible_salary (baht), or a 60-month average above highest_average_over_last times the last salary, adds a warning above the result.",
+       "lowest_plausible_salary": "5000",
+       "highest_average_over_last": "1.1"
+      },
       "counting": {
        "yes": {"whole_years_for_amount": false, "reference": "พ.ร.บ.กบข. มาตรา 66"},
        "no": {"whole_years_for_amount": true, "reference": "พ.ร.บ.บำเหน็จบำนาญข้าราชการ พ.ศ. 2494 มาตรา 29"}

@@ -60,6 +60,17 @@ def _average(data: Mapping[str, str], values: Mapping[str, object]) -> tuple[Dec
     return average, [f"เงินเดือนเฉลี่ย (ค่าประมาณ): เงินเดือน {len(yearly)} ปีสุดท้ายรวม {baht(total)} ÷ {len(yearly)} = {baht(average)} บาท"]
 
 
+def _looks_mistyped(last: Decimal, average: Decimal | None, values: Mapping[str, object]) -> list[str]:
+    """Warnings for the result, never a refusal: the limits are the developers' own ("input_sanity"), not law."""
+    limits, found = values["input_sanity"], []
+    if last < Decimal(str(limits["lowest_plausible_salary"])):
+        found.append(f"เงินเดือนเดือนสุดท้ายที่ใส่คือ {baht(last)} บาท น้อยผิดปกติ กรุณาตรวจตัวเลขอีกครั้ง")
+    if average is not None and average > last * Decimal(str(limits["highest_average_over_last"])):
+        found.append(f"เงินเดือนเฉลี่ยที่ใช้ ({baht(average)} บาท) สูงกว่าเงินเดือนเดือนสุดท้าย ({baht(last)} บาท) มาก "
+                     "กรุณาตรวจตัวเลขอีกครั้ง")
+    return found
+
+
 def _continuing(values: Mapping[str, object]) -> list[dict]:
     """Rights that go on with a pension, whoever the pensioner is."""
     return [{"label": r["label"], "reference": r["reference"]} for r in values["rights"] if not r.get("members_only")]
@@ -169,7 +180,8 @@ def _working(data: Mapping[str, str], values: Mapping[str, object]) -> Calculati
         notes = (f"เวลาราชการไม่ถึง {values['min_years_for_pension']} ปี ได้บำเหน็จเท่านั้น ไม่มีสิทธิบำนาญ", *notes)
     extra = {"status": "working", "member": member, "eligible": eligible, "pension_unknown": unknown, "rights": rights,
              "years_for_amount": years_text(years), "years_for_right": years_text(for_right),
-             "member_by_law": bool(left and left.member_by_law), "average_estimated": bool(estimated)}
+             "member_by_law": bool(left and left.member_by_law), "average_estimated": bool(estimated),
+             "input_warnings": _looks_mistyped(last, average, values)}
     if average is not None:
         extra["average_salary"] = f"{average:f}"
     if left:

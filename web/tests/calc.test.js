@@ -278,3 +278,119 @@ test('all rights stays closed without the team code', async () => {
   expect(wrapper.text()).toContain('ยังไม่เปิดใช้')
   expect(wrapper.findAll('[data-cell]')).toHaveLength(0)
 })
+
+// Second batch from the usability trial (2026-12-14).
+const FULL = {
+  code: 'calculated', warning: 'ยังไม่รับรอง', disclaimer: 'ประมาณการ', steps: [], notes: [],
+  result: { gratuity: '1504000', pension: '28800', living_60: '200000', living_65: '200000', living_70: '32000', death: '432000', death_no_living: '864000', special_aid: '86400' },
+  extra: { eligible: true, rights: [{ label: 'ค่ารักษาพยาบาล', pension: true, gratuity: false, reference: 'มาตรา ทดสอบ' }] },
+}
+const NO_STEPS = 'ยังไม่มีข้อมูลที่ผู้เชี่ยวชาญตรวจแล้ว'
+const count = (text, words) => text.split(words).length - 1
+
+async function fillWorking(wrapper) {
+  await wrapper.find('[data-member="yes"]').trigger('click')
+  await wrapper.find('[data-testid="by-years"]').trigger('click')
+  await wrapper.find('input[name="years"]').setValue('32')
+  await wrapper.find('input[name="last_salary"]').setValue('47000')
+  await wrapper.find('input[name="average_salary"]').setValue('45000')
+  await wrapper.find('form').trigger('submit')
+  await flushPromises()
+}
+
+test('a visitor without the team code is told to open the calculator from the LINE menu, and no code is hinted at', async () => {
+  const { wrapper } = await start('/')
+  expect(wrapper.text()).toContain('เปิดเครื่องคำนวณจากเมนูในแชต LINE')
+  expect(wrapper.text()).not.toMatch(/รหัส|team|code/i)
+  const open = await start('/?team=abc')
+  expect(open.wrapper.text()).not.toContain('เมนูในแชต LINE')
+})
+
+test('my rights: the two choices read as one or the other, not as a single option', async () => {
+  const { wrapper } = await start('/me?team=abc', { reply: FULL })
+  await fillWorking(wrapper)
+  expect(wrapper.text()).toContain('เลือกรับได้อย่างใดอย่างหนึ่ง')
+  expect(wrapper.text()).not.toContain('เลือกได้ทางเดียว')
+})
+
+test('my rights: not knowing the average sits with the average field, beside the helper', async () => {
+  const { wrapper } = await start('/me?team=abc', { reply: FULL })
+  await wrapper.find('[data-member="yes"]').trigger('click')
+  const box = wrapper.find('[data-testid="average-box"]')
+  for (const part of ['input[name="average_salary"]', '[data-testid="help-average"]', '[data-testid="average-unknown"]']) expect(box.find(part).exists()).toBe(true)
+  expect(box.find('input[name="last_salary"]').exists()).toBe(false)
+  await wrapper.find('[data-testid="help-average"]').trigger('click')
+  const helping = wrapper.find('[data-testid="average-box"]')
+  expect(helping.html().indexOf('data-testid="average-unknown"')).toBeLessThan(helping.html().indexOf('name="salary_1"')) // not under five more fields
+  await wrapper.find('[data-testid="average-unknown"]').setValue(true)
+  expect(wrapper.find('[data-testid="average-box"]').find('[data-testid="average-unknown"]').exists()).toBe(true)
+  expect(wrapper.find('input[name="salary_1"]').exists()).toBe(false)
+})
+
+test('my rights: what is missing is said beside the field it is about, and at the button too', async () => {
+  const { wrapper } = await start('/me?team=abc', { reply: FULL })
+  await wrapper.find('form').trigger('submit')
+  expect(wrapper.find('[data-problem="member"]').text()).toContain('กรุณาเลือกว่าเป็นสมาชิก')
+  await wrapper.find('[data-member="yes"]').trigger('click')
+  expect(wrapper.find('[data-problem]').exists()).toBe(false) // a change clears it
+  await wrapper.find('form').trigger('submit')
+  expect(wrapper.find('[data-problem="birth"]').text()).toContain('กรุณากรอกวันเกิด')
+  await wrapper.find('[data-testid="by-years"]').trigger('click')
+  await wrapper.find('form').trigger('submit')
+  expect(wrapper.find('[data-problem="years"]').text()).toContain('กรุณากรอกรับราชการกี่ปี')
+  await wrapper.find('input[name="years"]').setValue('32')
+  await wrapper.find('form').trigger('submit')
+  expect(wrapper.find('[data-problem="last_salary"]').text()).toContain('กรุณากรอกเงินเดือนเดือนสุดท้าย')
+  await wrapper.find('input[name="last_salary"]').setValue('47000')
+  await wrapper.find('form').trigger('submit')
+  expect(wrapper.find('[data-problem="average_salary"]').text()).toContain('กรุณากรอกเงินเดือนเฉลี่ย')
+  expect(wrapper.find('[data-testid="average-box"]').find('[data-problem="average_salary"]').exists()).toBe(true)
+  expect(wrapper.find('form > [role="alert"]').text()).toContain('กรุณากรอกเงินเดือนเฉลี่ย')
+  await wrapper.find('[data-testid="help-average"]').trigger('click')
+  await wrapper.find('form').trigger('submit')
+  expect(wrapper.find('[data-problem="average_salary"]').text()).toContain('กรุณาใส่เงินเดือนให้ครบทั้ง 5 ปี')
+})
+
+test('my rights: pressing the button while unsure about membership repeats how to find out', async () => {
+  const { wrapper, sent } = await start('/me?team=abc', { reply: FULL })
+  await wrapper.find('[data-member="unsure"]').trigger('click')
+  await wrapper.find('form').trigger('submit')
+  await flushPromises()
+  for (const where of ['[data-problem="member"]', 'form > [role="alert"]']) {
+    expect(wrapper.find(where).text()).toContain('กรุณาเลือกว่าเป็นสมาชิก')
+    expect(wrapper.find(where).text()).toContain('ดูได้จากแอป กบข. (ถ้าเข้าใช้ได้แปลว่าเป็นสมาชิก) หรือถามฝ่ายการเงินต้นสังกัด')
+  }
+  expect(sent).toHaveLength(0)
+})
+
+test('my rights: that the steps are not written yet is said once for the section, with no dead toggle on every card', async () => {
+  const working = await start('/me?team=abc', { reply: FULL })
+  await fillWorking(working.wrapper)
+  expect(working.wrapper.text()).toContain('อายุ 70') // the whole timeline is there
+  expect(count(working.wrapper.text(), NO_STEPS)).toBe(1)
+  expect(working.wrapper.findAll('details').filter((d) => d.text().includes(NO_STEPS))).toHaveLength(0)
+  const reply = { ...FULL, result: { pension: '28800', living_now: '200000', death: '664000', special_aid: '86400' },
+    extra: { status: 'retired', later: [], rights: [{ label: 'ค่ารักษาพยาบาล' }, { label: 'ค่าเล่าเรียนบุตร' }] } }
+  const retired = await start('/me?team=abc', { reply })
+  await retired.wrapper.find('[data-who="retired"]').trigger('click')
+  await retired.wrapper.find('input[name="monthly_pension"]').setValue('28800')
+  await retired.wrapper.find('input[name="age"]').setValue('62')
+  await retired.wrapper.find('form').trigger('submit')
+  await flushPromises()
+  expect(retired.wrapper.text()).toContain('ค่าเล่าเรียนบุตร')
+  expect(count(retired.wrapper.text(), NO_STEPS)).toBe(1)
+})
+
+test('my rights: a number the server finds odd is warned about above the figures, which stay', async () => {
+  const odd = { ...FULL, extra: { ...FULL.extra, input_warnings: ['เงินเดือนทดสอบน้อยผิดปกติ', 'เงินเดือนเฉลี่ยทดสอบสูงมาก'] } }
+  const { wrapper } = await start('/me?team=abc', { reply: odd })
+  await fillWorking(wrapper)
+  expect(wrapper.findAll('[data-testid="input-warning"]').map((w) => w.text())).toEqual(odd.extra.input_warnings)
+  const text = wrapper.text()
+  expect(text.indexOf('เงินเดือนเฉลี่ยทดสอบสูงมาก')).toBeLessThan(text.indexOf('28,800'))
+  expect(text.indexOf('เงินเดือนเฉลี่ยทดสอบสูงมาก')).toBeGreaterThan(text.indexOf('ดูสิทธิของฉัน'))
+  for (const figure of ['28,800', '1,504,000']) expect(text).toContain(figure)
+  const plain = await start('/me?team=abc', { reply: FULL })
+  await fillWorking(plain.wrapper)
+  expect(plain.wrapper.find('[data-testid="input-warning"]').exists()).toBe(false)
+})

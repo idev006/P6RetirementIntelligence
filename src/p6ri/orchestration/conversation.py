@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 
 from p6ri.application.ports import (change_token, Clock, Engine, GapLog, QuestionLog, SearchCatalog,
                                     SessionStore)
+from p6ri.domain.config import DEFAULTS
 from p6ri.domain.dialogue import (BACK_TO_SELF, MAX_QUESTION, OFF_MENU_BENEFIT, family_overview, stated_membership, is_follow_up, JOINERS, PERSONAL_AMOUNT, PERSONAL_DATA,
                                   TOPIC_LEAD, Reading, plain_reply, read)
 from p6ri.domain.faq import SearchEntry
@@ -39,6 +40,10 @@ _DIGITS = re.compile(r"[0-9๐-๙](?:[ -]?[0-9๐-๙]){4,}")  # ids, accounts,
 _NEXT = "ถามต่อข้อ"  # button under an answer; the text lists the same questions by number
 _PICK = re.compile(r"(?:ถามต่อ)?(?:ข้อ(?:ที่)?)? ?(\d+)")  # "2", "ข้อ 2", "ถามต่อข้อ 2": what a numbered button says
 _UNSURE = "ไม่แน่ใจ"
+_MEMBER_BUTTONS = (Choice("เป็น", "เป็น"), Choice("ไม่เป็น", "ไม่เป็น"))
+# Sections of the channel's menu (config/menu.json) on subjects that have no topic of their own.
+_MORE_SECTIONS = ("เมนูรักษาพยาบาล", "เมนูครอบครัวและทายาท")
+_COVERS = "ระบบนี้ตอบเรื่องสิทธิและสวัสดิการเมื่อเกษียณ"
 _IS_UNSURE = re.compile(r"(?:ผม|ฉัน|ดิฉัน)?(?:ก็)?(?:ยัง)?(?:ไม่แน่ใจ|ไม่รู้|ไม่ทราบ|จำไม่ได้)(?:เลย|เหมือนกัน)?(?:ว่า.*)?")
 
 TEXT = {
@@ -62,6 +67,7 @@ TEXT = {
     "no_advice": "ระบบแสดงข้อมูลเปรียบเทียบได้ แต่ไม่แนะนำว่าท่านควรเลือกอะไร กรุณาปรึกษาเจ้าหน้าที่",
     "which_case": "หมายถึงออกจากงานกรณีใด (พิมพ์เลขข้อ)",
     # Same words as web/calc/src/views/MyRightsView.vue.
+    "method_first": "ถ้าต้องการดูวิธีคำนวณ ขอทราบก่อนว่า",
     "unsure_member": "ดูได้จากแอป กบข. (ถ้าเข้าใช้ได้แปลว่าเป็นสมาชิก) หรือถามฝ่ายการเงินต้นสังกัด",
     "voice_off": "ปิดเสียงแล้ว จะตอบเป็นข้อความอย่างเดียว พิมพ์ เปิดเสียง เมื่อต้องการฟังอีก",
     "voice_on": "เปิดเสียงแล้ว",
@@ -99,7 +105,11 @@ class ConversationEngine:
     def __init__(self, ask: Engine, answer: Engine, catalog: SearchCatalog,
                  sessions: SessionStore, clock: Clock, gaps: GapLog, contact: str,
                  questions: QuestionLog | None = None, sections: dict | None = None,
-                 not_covered: list | None = None, pension: PensionCase | None = None) -> None:
+                 not_covered: list | None = None, pension: PensionCase | None = None,
+                 member_versions: list | None = None) -> None:
+        # The same question written for each group: (FAQ, "yes" | "no") -> the FAQ for that group.
+        self._versions = {(theirs, said): ours for member, other in member_versions or []
+                          for theirs, said, ours in ((member, "no", other), (other, "yes", member))}
         self._pension = pension  # None: its rules are not usable here
         # Subjects there are no rules for (config/not_covered.json).
         self._not_covered = not_covered or []
@@ -186,7 +196,9 @@ class ConversationEngine:
 
     def _handle(self, command: Command) -> Reply:
         self._config = command.config
-        self._contact = command.config.get("communication.contact", self._default_contact)
+        # A text the administrator has set wins; the untouched placeholder gives way to the contact file.
+        configured = command.config.get("communication.contact", "")
+        self._contact = configured if configured not in ("", DEFAULTS["communication.contact"]) else self._default_contact
         user = command.payload.get("user", "")
         question = command.payload.get("q", "").strip()
         self._identified = False
@@ -284,7 +296,7 @@ class ConversationEngine:
             if reply.data.get("confirming"):  # the other questions by number, or just a way out
                 other = tuple(Choice(f"ข้อ {i}", str(i)) for i in range(1, len(reply.candidates))) or (
                     Choice(_NOT_THIS, _NOT_THIS),)
-            return (Choice("เป็น", "เป็น"), Choice("ไม่เป็น", "ไม่เป็น"), *other, Choice(_UNSURE, _UNSURE))
+            return (*_MEMBER_BUTTONS, *other, Choice(_UNSURE, _UNSURE))
         if reply.kind is not Kind.CLARIFY or not reply.candidates:
             # No dead ends: whatever was not answered still offers somewhere to go.
             return () if reply.answers else self._topic_buttons()
@@ -313,7 +325,7 @@ class ConversationEngine:
         if session.waiting_field and (text in _YES or text in _NO or statement):
             yes = text in _YES or bool(statement and statement[1] == "เป็น")
             facts = {**session.facts, session.waiting_field: "yes" if yes else "no"}
-            return self._deliver([session.waiting_faq], self._cleared(session, facts))
+            return self._deliver([self._fitting(session.waiting_faq, facts)], self._cleared(session, facts))
         if session.options:
             pick = picked(question, len(session.options))
             if pick is not None:
@@ -327,6 +339,11 @@ class ConversationEngine:
                 return Turn(clarify_between(entries, "pick_one", "กรุณาพิมพ์เลขข้อที่ต้องการ"),
                             session)
         return None
+
+    def _fitting(self, faq_id: str, facts) -> str:
+        """The same question as written for the group the person says they are in, when there is one."""
+        other = self._versions.get((faq_id, facts.get("gpf_member", "")), "")
+        return other if other in self._entries else faq_id
 
     def _unsure_member(self, session: Session) -> Turn:
         """Say where to find out and ask again. Membership is never guessed; what was pending stays."""
@@ -366,20 +383,23 @@ class ConversationEngine:
 
     # ----- fixed replies -----
 
-    def _menu(self, code: str, lead: str) -> Reply:
-        labels = "\n".join(f"- {t.label}" for t in self._topics)
-        return Reply(Kind.CLARIFY, f"{lead}\n{labels}".rstrip(), code,
-                     choices=self._topic_buttons())
+    def _menu(self, code: str, lead: str, sections: bool = False) -> Reply:
+        """The topics to tap; with sections, also the menu sections on subjects that have no topic."""
+        buttons = self._topic_buttons() + (tuple(
+            Choice(name.removeprefix("เมนู"), name) for name in _MORE_SECTIONS
+            if normalize(name) in self._sections) if sections else ())
+        labels = "\n".join(f"- {b.label}" for b in buttons)
+        return Reply(Kind.CLARIFY, f"{lead}\n{labels}".rstrip(), code, choices=buttons)
 
     def _topic_buttons(self) -> tuple[Choice, ...]:
         return tuple(Choice(t.label, f"เรื่อง{t.keywords[0]}") for t in self._topics)
 
     def _act_greeting(self, reading: Reading, session: Session) -> Turn:
-        return Turn(self._menu("greeting", "สวัสดี{p} พิมพ์คำถามได้เลย เรื่องที่สอบถามได้:"), session)
+        return Turn(self._menu("greeting", f"สวัสดี{{p}} {_COVERS} พิมพ์คำถามได้เลย หรือเลือกเรื่อง:", True), session)
 
     def _act_help(self, reading: Reading, session: Session) -> Turn:
-        return Turn(self._menu("help", "พิมพ์คำถามเป็นภาษาไทย พิมพ์ \"เริ่มใหม่\" เพื่อล้างข้อมูล เรื่องที่สอบถามได้:"),
-                    session)
+        lead = f"{_COVERS} พิมพ์คำถามเป็นภาษาไทย พิมพ์ \"เริ่มใหม่\" เพื่อล้างข้อมูล เรื่องที่สอบถามได้:"
+        return Turn(self._menu("help", lead, True), session)
 
     def _act_lost(self, reading: Reading, session: Session) -> Turn:
         return Turn(self._menu("menu", "ต้องการเริ่มจากเรื่องใด (รายการนี้อาจไม่ครบทุกสิทธิ):"), session)
@@ -590,6 +610,13 @@ class ConversationEngine:
             wide = self._config.get("retrieval.offer_score", 0.20) < self._config.get("retrieval.min_score", 0.30)
             offers = (reading.subject != "third_party" and (wide or bool(OFF_MENU_BENEFIT.search(reading.text)))
                       and found.reply.kind is Kind.CLARIFY and bool(found.reply.candidates))
+            near = self._near(reading, session)
+            if near and not found.reply.answers and not found.reply.code.startswith("missing:"):
+                # "แล้วลูกล่ะ" after an answer: what is listed under that answer about this relative comes first.
+                rest = [self._entries[c.faq_id] for c in found.reply.candidates
+                        if found.reply.kind is Kind.CLARIFY and c.faq_id in self._entries]
+                both = list(dict.fromkeys(near + rest))[:self._config.get("retrieval.offers", 5)]
+                return self._remember(clarify_between(both, "unsure", "หมายถึงข้อใด (พิมพ์เลขข้อ)"), found.session)
             if found.reply.answers or offers:
                 if found.reply.code.startswith("missing:") and reading.subject == "third_party":
                     return Turn(say(Kind.ABSTAIN, "no_match_for_subject"), session)
@@ -607,6 +634,16 @@ class ConversationEngine:
         if reply.code.startswith("missing:"):
             reply = say(Kind.ABSTAIN, "no_match_for_subject")
         return Turn(reply, replace(session, topic=topic))
+
+    def _near(self, reading: Reading, session: Session) -> list[SearchEntry]:
+        """Questions about the relative this short follow-up names, among those suggested under the last answer
+        and those filed in the same section of the menu."""
+        if not (reading.contextual and session.last):
+            return []
+        last = session.last[-1]
+        filed = [f for s in self._sections.values() if last in s.get("questions", ()) for f in s["questions"]]
+        listed = (self._entries.get(f) for f in dict.fromkeys([*self._related(last), *filed]))
+        return [e for e in listed if e and read(e.question, self._topics).subject == reading.subject]
 
     def _follow_up(self, reading: Reading, session: Session) -> Turn:
         entry = self._find(session.topic, reading.aspect)
@@ -636,15 +673,29 @@ class ConversationEngine:
             return Turn(self._unanswered("no_match", session.topic), replace(session, in_scope=True))
         if reply.code == "calculator_not_approved":
             method = self._find(reading.topics[0] if reading.topics else session.topic, "amount")
-            if method:  # offer the approved method, never a number
-                text = f"{reply.text}\nต้องการดูวิธีคำนวณที่รับรองไว้หรือไม่: {method.question}"
-                reply = replace(reply, kind=Kind.CLARIFY, text=text, candidates=(
-                    Candidate(method.faq_id, method.question, 1.0),))
+            if method:  # offer the method, never a number
+                return self._offer_method(reply, method, session)
         entry = self._entries.get(reply.answers[0].faq_id) if reply.answers else None
         if entry and entry.aspect == "comparison" and len(reading.topics) < 2:
             # Similar wording is not enough: a comparison was not what was asked.
             reply = clarify_between([entry], "confirm", "ต้องการถามข้อนี้ใช่หรือไม่")
         return self._remember(reply, session)
+
+    def _offer_method(self, reply: Reply, method: SearchEntry, session: Session) -> Turn:
+        """The method as written for the person's own group. Not knowing the group, the FAQ's own question asks."""
+        fitting = self._fitting(method.faq_id, session.facts)
+        shown = self._gate([fitting], session.facts)
+        if shown.code == "missing:gpf_member" and (method.faq_id, "no") in self._versions:
+            reply = replace(reply, kind=Kind.CLARIFY, text=f"{reply.text}\n{TEXT['method_first']}\n{shown.text}",
+                            choices=(*_MEMBER_BUTTONS, Choice(_UNSURE, _UNSURE)))
+            return Turn(reply, replace(session, waiting_field="gpf_member", waiting_faq=method.faq_id,
+                                       topic=self._topic_of(method.faq_id, session)))
+        # "approved" is said only of an answer that is: a test draft keeps its own label and gets none here.
+        approved = bool(shown.answers) and not any(a.unverified for a in shown.answers)
+        question = self._entries[fitting].question
+        text = f"{reply.text}\nต้องการดูวิธีคำนวณ{'ที่รับรองไว้' if approved else ''}หรือไม่: {question}"
+        return self._remember(replace(reply, kind=Kind.CLARIFY, text=text,
+                                      candidates=(Candidate(fitting, question, 1.0),)), session)
 
     # ----- delivery and state -----
 

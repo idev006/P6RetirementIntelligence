@@ -31,6 +31,9 @@ const FIELDS = {
   parents: { key: 'parents', label: 'บิดามารดาที่ยังมีชีวิต', unit: 'คน', help: '0 ถึง 2' },
 }
 
+// Same words as the bot's reply to "ไม่แน่ใจ" (TEXT["unsure_member"] in orchestration/conversation.py).
+const UNSURE_HINT = 'ดูได้จากแอป กบข. (ถ้าเข้าใช้ได้แปลว่าเป็นสมาชิก) หรือถามฝ่ายการเงินต้นสังกัด'
+
 const who = ref('working')
 const member = ref('')
 const averageUnknown = ref(false)
@@ -48,6 +51,7 @@ const memberNow = computed(() => (who.value === 'working' && !byYears.value && p
 const needsAverage = computed(() => memberNow.value === 'yes' && !averageUnknown.value)
 const reply = ref(null)
 const problem = ref('')
+const problemAt = ref('') // the field the message is about: it is shown there too, not only at the button
 const shared = ref('')
 const busy = ref(false)
 const resultBox = ref(null)
@@ -59,27 +63,34 @@ const shown = computed(() => {
 })
 const REQUIRED = ['last_salary', 'average_salary', 'monthly_pension', 'age']
 
-watch([who, member, averageUnknown, helping, byYears, inputs], () => { reply.value = null; problem.value = ''; shared.value = '' }, { deep: true })
+watch([who, member, averageUnknown, helping, byYears, inputs], () => { reply.value = null; problem.value = ''; problemAt.value = ''; shared.value = '' }, { deep: true })
 
-// What is still missing for someone still serving, in the words shown to them; '' when nothing is.
+function lacks(key, text) {
+  problemAt.value = key
+  problem.value = text
+}
+
+// What is still missing for someone still serving: [field, the words shown to them]; null when nothing is.
 function missingForWorking() {
-  if (!['yes', 'no'].includes(memberNow.value)) return 'กรุณาเลือกว่าเป็นสมาชิก กบข. หรือไม่'
-  if (byYears.value) return inputs.value.years ? '' : 'กรุณากรอกรับราชการกี่ปี'
-  if (!inputs.value.birth) return 'กรุณากรอกวันเกิดให้ครบ วัน เดือน และปี พ.ศ.'
-  if (!inputs.value.start) return 'กรุณากรอกวันบรรจุให้ครบ วัน เดือน และปี พ.ศ.'
-  return ''
+  if (member.value === 'unsure' && memberNow.value !== 'yes') return ['member', `กรุณาเลือกว่าเป็นสมาชิก กบข. หรือไม่ ${UNSURE_HINT}`]
+  if (!['yes', 'no'].includes(memberNow.value)) return ['member', 'กรุณาเลือกว่าเป็นสมาชิก กบข. หรือไม่']
+  if (byYears.value) return inputs.value.years ? null : ['years', 'กรุณากรอกรับราชการกี่ปี']
+  if (!inputs.value.birth) return ['birth', 'กรุณากรอกวันเกิดให้ครบ วัน เดือน และปี พ.ศ.']
+  if (!inputs.value.start) return ['start', 'กรุณากรอกวันบรรจุให้ครบ วัน เดือน และปี พ.ศ.']
+  return null
 }
 
 async function show() {
+  problemAt.value = ''
   if (who.value === 'working') {
     if (!byYears.value && !plan.value && inputs.value.birth && inputs.value.start) await leavingStep.value?.preview()
     const lacking = missingForWorking()
-    if (lacking) { problem.value = lacking; return }
+    if (lacking) { lacks(...lacking); return }
   }
   const missing = shown.value.find((key) => REQUIRED.includes(key) && !inputs.value[key])
-  if (missing) { problem.value = `กรุณากรอก${FIELDS[missing].label}`; return }
+  if (missing) { lacks(missing, `กรุณากรอก${FIELDS[missing].label}`); return }
   const yearly = who.value === 'working' && needsAverage.value && helping.value
-  if (yearly && YEARLY.some((field) => !inputs.value[field.key])) { problem.value = 'กรุณาใส่เงินเดือนให้ครบทั้ง 5 ปี'; return }
+  if (yearly && YEARLY.some((field) => !inputs.value[field.key])) { lacks('average_salary', 'กรุณาใส่เงินเดือนให้ครบทั้ง 5 ปี'); return }
   busy.value = true
   try {
     const filled = Object.fromEntries(shown.value.filter((key) => inputs.value[key]).map((key) => [key, inputs.value[key]]))
@@ -192,6 +203,7 @@ async function share() {
       <LeavingStep
         v-if="who === 'working'" ref="leavingStep" v-model:birth="inputs.birth" v-model:start="inputs.start"
         v-model:leave-year="inputs.leave_year" v-model:years="inputs.years" v-model:by-years="byYears" v-model:plan="plan"
+        :lacking="['birth', 'start', 'years'].includes(problemAt) ? { key: problemAt, text: problem } : null"
       />
 
       <fieldset v-if="who === 'working'" class="min-w-0">
@@ -209,30 +221,33 @@ async function share() {
               @click="member = choice.value"
             >{{ choice.label }}</button>
           </div>
-          <p v-if="member === 'unsure'" class="mt-2 rounded-btn bg-base-200 p-3">
-            ดูได้จากแอป กบข. (ถ้าเข้าใช้ได้แปลว่าเป็นสมาชิก) หรือถามฝ่ายการเงินต้นสังกัด
-          </p>
+          <p v-if="member === 'unsure' && problemAt !== 'member'" class="mt-2 rounded-btn bg-base-200 p-3">{{ UNSURE_HINT }}</p>
+          <p v-if="problemAt === 'member'" data-problem="member" class="mt-2 rounded-btn bg-error/10 px-4 py-3 font-semibold text-error">{{ problem }}</p>
         </template>
       </fieldset>
 
-      <NumberField v-for="key in shown" :key="`${who}-${key}`" v-model="inputs[key]" :field="FIELDS[key]" />
-      <template v-if="who === 'working' && memberNow === 'yes'">
-        <div v-if="needsAverage" class="space-y-4">
-          <template v-if="helping">
-            <p class="rounded-btn bg-base-200 p-3">
-              ใส่เงินเดือนของ 5 ปีสุดท้าย ปีละช่อง ระบบเฉลี่ยให้ (เป็นค่าประมาณ)
-            </p>
-            <NumberField v-for="field in YEARLY" :key="field.key" v-model="inputs[field.key]" :field="field" />
-          </template>
-          <button type="button" class="btn btn-outline h-auto min-h-14 w-full whitespace-normal text-lg" data-testid="help-average" @click="helping = !helping">
-            {{ helping ? 'รู้เงินเดือนเฉลี่ยแล้ว ใส่เอง' : 'ไม่ทราบเงินเดือนเฉลี่ย กด "ช่วยคิด"' }}
-          </button>
-        </div>
+      <template v-for="key in shown.filter((k) => k !== 'average_salary')" :key="`${who}-${key}`">
+        <NumberField v-model="inputs[key]" :field="FIELDS[key]" />
+        <p v-if="problemAt === key" :data-problem="key" class="rounded-btn bg-error/10 px-4 py-3 font-semibold text-error">{{ problem }}</p>
+      </template>
+      <!-- The 60-month average with its two ways out, kept together: let the page work it out, or go on without it. -->
+      <div v-if="who === 'working' && memberNow === 'yes'" class="space-y-3 rounded-box border border-base-300 p-3" data-testid="average-box">
+        <NumberField v-if="shown.includes('average_salary')" v-model="inputs.average_salary" :field="FIELDS.average_salary" />
+        <p v-if="needsAverage && helping" class="rounded-btn bg-base-200 p-3">
+          ใส่เงินเดือนของ 5 ปีสุดท้าย ปีละช่อง ระบบเฉลี่ยให้ (เป็นค่าประมาณ)
+        </p>
+        <p v-if="problemAt === 'average_salary'" data-problem="average_salary" class="rounded-btn bg-error/10 px-4 py-3 font-semibold text-error">{{ problem }}</p>
+        <button v-if="needsAverage" type="button" class="btn btn-outline h-auto min-h-14 w-full whitespace-normal text-lg" data-testid="help-average" @click="helping = !helping">
+          {{ helping ? 'รู้เงินเดือนเฉลี่ยแล้ว ใส่เอง' : 'ไม่ทราบเงินเดือนเฉลี่ย กด "ช่วยคิด"' }}
+        </button>
         <label class="flex min-h-12 cursor-pointer items-center gap-3">
           <input v-model="averageUnknown" type="checkbox" class="checkbox checkbox-primary" data-testid="average-unknown">
           <span>ยังไม่รู้เงินเดือนเฉลี่ย (ขอดูอย่างอื่นก่อน)</span>
         </label>
-      </template>
+        <template v-if="needsAverage && helping">
+          <NumberField v-for="field in YEARLY" :key="field.key" v-model="inputs[field.key]" :field="field" />
+        </template>
+      </div>
 
       <p v-if="problem" role="alert" class="rounded-btn bg-error/10 px-4 py-3 font-semibold text-error">{{ problem }}</p>
       <button type="submit" class="btn btn-primary h-14 w-full text-xl" :disabled="busy || !rule?.open">
@@ -242,6 +257,8 @@ async function share() {
 
     <div v-if="reply" ref="resultBox" class="scroll-mt-4 space-y-4" aria-live="polite">
       <p v-if="reply.warning" class="rounded-box bg-warning/30 px-4 py-3 font-semibold">{{ reply.warning }}</p>
+      <!-- A number that looks mistyped (limits of config/benefit_rules.json "input_sanity"): said first, figures unchanged. -->
+      <p v-for="odd in extra.input_warnings || []" :key="odd" role="alert" data-testid="input-warning" class="rounded-box border-2 border-warning bg-warning/20 px-4 py-3 font-semibold">{{ odd }}</p>
 
       <!-- still serving -->
       <template v-if="view === 'working'">
@@ -254,7 +271,7 @@ async function share() {
           <p v-if="extra.average_estimated" class="text-base">เงินเดือนเฉลี่ยที่ใช้ (ค่าประมาณ) {{ money(extra.average_salary) }} บาท</p>
         </section>
         <section class="space-y-2">
-          <h2 class="text-xl font-bold text-primary">{{ eligible ? 'เกษียณแล้ว เลือกได้ทางเดียว' : 'ท่านได้บำเหน็จ' }}</h2>
+          <h2 class="text-xl font-bold text-primary">{{ eligible ? 'เกษียณแล้ว เลือกรับได้อย่างใดอย่างหนึ่ง' : 'ท่านได้บำเหน็จ' }}</h2>
           <template v-if="eligible">
             <div class="rounded-box border-2 border-primary bg-base-100 p-4" data-testid="choice-pension">
               <p class="font-bold">บำนาญ — รับทุกเดือน ตลอดชีวิต</p>
@@ -297,8 +314,8 @@ async function share() {
             <p>{{ step.what }}</p>
             <p><strong class="text-2xl">{{ money(step.amount) }}</strong> บาท</p>
             <p v-if="step.note" class="text-base">{{ step.note }}</p>
-            <HowTo />
           </div>
+          <HowTo title="แต่ละรายการต้องทำอย่างไร" />
         </section>
       </template>
 
@@ -314,17 +331,16 @@ async function share() {
           <p><strong class="text-3xl">{{ money(r.living_now) }}</strong> บาท</p>
           <p v-for="next in extra.later" :key="next.age">เมื่ออายุ {{ next.age }} (อีก {{ next.years }} ปี) เบิกได้เพิ่ม {{ money(next.amount) }} บาท</p>
           <p class="text-base">ไม่ใช่เงินแถม จะถูกหักจากเงินที่ครอบครัวได้เมื่อท่านเสียชีวิต</p>
-          <HowTo />
         </div>
         <div v-for="right in rights.slice(0, 2)" :key="right.label" class="rounded-box bg-base-100 p-4 shadow-sm">
           <p class="font-bold">{{ right.label }}</p>
-          <HowTo title="ใช้สิทธิอย่างไร" />
         </div>
         <div class="rounded-box bg-base-100 p-4 shadow-sm">
           <p class="font-bold">เมื่อท่านเสียชีวิต ครอบครัวได้</p>
           <p>บำเหน็จตกทอด <strong>{{ money(r.death) }}</strong> บาท</p>
           <p>เงินช่วยพิเศษ 3 เดือน <strong>{{ money(r.special_aid) }}</strong> บาท</p>
         </div>
+        <HowTo title="ใช้สิทธิแต่ละรายการอย่างไร" />
       </template>
 
       <!-- the family -->

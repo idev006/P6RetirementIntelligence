@@ -72,3 +72,43 @@ def test_under_a_year_there_is_nothing_to_show():
     assert ask(member="no", years="0.4", last_salary=30000).code == "no_rule_for_case"
     # Half a year counts as a year towards the right (GPF Act s.66, Act of 1951 s.29), as the chat already answers.
     assert amounts(ask(member="no", years="0.5", last_salary=30000)) == {"gratuity": 30000}
+
+
+# ----- a number that looks mistyped is warned about in the result, never refused -----
+
+SANITY = RULES["CAL-07"].values["input_sanity"]
+LOWEST, OVER = Decimal(SANITY["lowest_plausible_salary"]), Decimal(SANITY["highest_average_over_last"])
+
+
+def warned(**inputs):
+    return ask(**inputs).data["extra"]["input_warnings"]
+
+
+def test_the_limits_are_marked_as_the_developers_own_and_not_law():
+    assert "NOT law" in SANITY["_comment"] and LOWEST > 0 and OVER >= 1
+
+
+def test_a_last_salary_under_the_limit_is_warned_about_and_the_figures_stay():
+    assert warned(member="no", years=30, last_salary=LOWEST) == []
+    low = ask(member="no", years=30, last_salary=LOWEST - 1)
+    assert len(warned(member="no", years=30, last_salary=LOWEST - 1)) == 1
+    assert "เงินเดือนเดือนสุดท้าย" in low.data["extra"]["input_warnings"][0]
+    assert amounts(low)["pension"] == (LOWEST - 1) * 30 / 50 and low.code == "calculated"
+    typo = ask(member="no", years=30, last_salary=7)
+    assert amounts(typo)["pension"] == Decimal("4.2") and len(typo.data["extra"]["input_warnings"]) == 1
+
+
+def test_an_average_far_above_the_last_salary_is_warned_about_and_the_figures_stay():
+    assert warned(member="yes", years=35, last_salary=50000, average_salary=50000 * OVER) == []
+    assert warned(member="yes", years=35, last_salary=50000, average_salary=45000) == []
+    over = ask(member="yes", years=35, last_salary=50000, average_salary=50000 * OVER + 1)
+    assert len(over.data["extra"]["input_warnings"]) == 1 and "เงินเดือนเฉลี่ย" in over.data["extra"]["input_warnings"][0]
+    typo = ask(member="yes", years=35, last_salary=50000, average_salary=700000)
+    assert amounts(typo)["pension"] == 490000 and len(typo.data["extra"]["input_warnings"]) == 1
+
+
+def test_the_average_worked_out_from_five_salaries_is_checked_the_same_way_and_no_average_means_no_check():
+    yearly = {f"salary_{n}": 700000 for n in range(1, 6)}
+    assert len(warned(member="yes", years=35, last_salary=50000, **yearly)) == 1
+    assert warned(member="yes", years=35, last_salary=50000, average_unknown=1) == []
+    assert len(warned(member="yes", years=35, last_salary=7, average_salary=700000)) == 2  # each is said

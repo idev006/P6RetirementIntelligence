@@ -24,9 +24,10 @@ const isOpen = (calculator) => Boolean(store.byCode[calculator.code]?.open)
       <span>ติดต่อระบบไม่ได้</span>
       <button class="btn btn-sm" @click="store.load(api)">ลองใหม่</button>
     </div>
-    <p v-else-if="store.state === 'ready' && !store.rules.some((r) => r.open)" class="rounded-box bg-base-100 p-4 shadow">
-      เครื่องคำนวณยังไม่เปิดใช้ อยู่ระหว่างให้ผู้เชี่ยวชาญตรวจสูตร
-    </p>
+    <div v-else-if="store.state === 'ready' && !store.rules.some((r) => r.open)" class="rounded-box bg-base-100 p-4 shadow">
+      <p>เครื่องคำนวณยังไม่เปิดใช้ อยู่ระหว่างให้ผู้เชี่ยวชาญตรวจสูตร</p>
+      <p class="mt-1 font-semibold">กรุณาเปิดเครื่องคำนวณจากเมนูในแชต LINE</p>
+    </div>
 
     <component
       :is="store.byCode['CAL-07']?.open ? RouterLink : 'div'" :to="store.byCode['CAL-07']?.open ? '/all' : undefined"

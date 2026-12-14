@@ -1,6 +1,13 @@
 {
   "image": "assets/main-menu.jpg",
   "bar_text": "เมนู",
+  "member_versions": {
+    "_comment": "The same question written twice: [FAQ for GPF members, FAQ for non-members]. The bot hands over the one that fits what the person said about membership (asked for the amount, or answering the membership question of either). Routing only: no answer text, rule or search setting is changed. Remove a pair to switch it off.",
+    "pairs": [
+      ["GPF-CALC-PENSION", "C01-008"],
+      ["GPF-CALC-GRATUITY", "C01-009"]
+    ]
+  },
   "buttons": [
     [
       "เมนูบำเหน็จบำนาญ",

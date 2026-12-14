@@ -119,6 +119,22 @@ def menu_sections(root: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))["sections"] if path.is_file() else {}
 
 
+def member_versions(root: Path) -> list:
+    """Pairs [FAQ for members, the same question for non-members] (config/menu.json); none when not there."""
+    path = root / "config" / "menu.json"
+    found = json.loads(path.read_text(encoding="utf-8")).get("member_versions", {}) if path.is_file() else {}
+    return found.get("pairs", [])
+
+
+def contact_text(root: Path) -> str:
+    """What the bot says when asked for a person: the details of config/contact.json, else the setting's own text."""
+    try:
+        data = json.loads((root / "config" / "contact.json").read_text(encoding="utf-8"))
+        return contact_page.as_text(data) or DEFAULTS["communication.contact"]
+    except (OSError, ValueError, AttributeError):
+        return DEFAULTS["communication.contact"]
+
+
 def not_covered_topics(root: Path) -> list:
     """Subjects the bot must say it cannot answer (config/not_covered.json); none when the file is not there."""
     path = root / "config" / "not_covered.json"
@@ -153,9 +169,10 @@ def build_gateway(faqs: FaqRepository | None = None, clock: Clock | None = None,
     settings = ConfigService(config_store or InMemoryConfigStore(), ai_policy().models)
     ask = AskPipeline(retrieval, answer, chooser=chooser, chooser_for=chooser_for)
     conversation = ConversationEngine(ask, answer, repository, sessions or InMemorySessions(),
-                                      clock, gaps or InMemoryGaps(), DEFAULTS["communication.contact"],
+                                      clock, gaps or InMemoryGaps(), contact_text(PROJECT_ROOT),
                                       questions, menu_sections(PROJECT_ROOT), not_covered_topics(PROJECT_ROOT),
-                                      pension_case(PROJECT_ROOT, clock.today(), preview))
+                                      pension_case(PROJECT_ROOT, clock.today(), preview),
+                                      member_versions(PROJECT_ROOT))
     engines = [answer, retrieval, CalculatorEngine(load_rules(PROJECT_ROOT)), ask, conversation, ThemeEngine(settings),
                ConfigEngine(settings, load_defaults()["profiles"]), VoiceEngine(audio),
                ResourceEngine(resources)]

@@ -12,6 +12,8 @@ const leaveYear = defineModel('leaveYear', { type: String, default: '' }) // Bud
 const years = defineModel('years', { type: String, default: '' })
 const byYears = defineModel('byYears', { type: Boolean, default: false })
 const plan = defineModel('plan', { type: Object, default: null }) // what the server derived, or null
+// What the form found missing here when its button was pressed: { key: 'birth' | 'start' | 'years', text }.
+const props = defineProps({ lacking: { type: Object, default: null } })
 
 const api = inject('api')
 const store = useCalculators()
@@ -64,7 +66,9 @@ function retirementAgain() {
 
     <template v-if="!byYears">
       <ThaiDateField v-model="birth" :field="{ label: 'วันเกิด' }" />
+      <p v-if="props.lacking?.key === 'birth'" data-problem="birth" class="rounded-btn bg-error/10 px-4 py-3 font-semibold text-error">{{ props.lacking.text }}</p>
       <ThaiDateField v-model="start" :field="{ label: 'วันบรรจุเข้ารับราชการ' }" />
+      <p v-if="props.lacking?.key === 'start'" data-problem="start" class="rounded-btn bg-error/10 px-4 py-3 font-semibold text-error">{{ props.lacking.text }}</p>
 
       <div v-if="plan" class="rounded-btn bg-base-200 p-3" data-testid="plan" aria-live="polite">
         <p>
@@ -92,7 +96,10 @@ function retirementAgain() {
         <button type="button" class="btn btn-ghost h-12 w-full text-lg" data-testid="retirement-again" @click="retirementAgain">ใช้วันเกษียณตามเดิม</button>
       </div>
     </template>
-    <NumberField v-else v-model="years" :field="YEARS" />
+    <template v-else>
+      <NumberField v-model="years" :field="YEARS" />
+      <p v-if="props.lacking?.key === 'years'" data-problem="years" class="rounded-btn bg-error/10 px-4 py-3 font-semibold text-error">{{ props.lacking.text }}</p>
+    </template>
 
     <button type="button" class="btn btn-ghost h-auto min-h-12 w-full whitespace-normal text-base underline" data-testid="by-years" @click="byYears = !byYears">
       {{ byYears ? 'ให้ระบบคิดจากวันเกิดและวันบรรจุ' : 'รู้อายุราชการอยู่แล้ว ใส่เป็นปี' }}

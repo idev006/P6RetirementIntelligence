@@ -56,6 +56,18 @@ def render(data: dict) -> str:
             '<footer>อย่าส่งเลขบัตรประชาชนหรือเลขบัญชีให้ผู้ที่ติดต่อมาเอง</footer></body></html>')
 
 
+def as_text(data: dict) -> str:
+    """The same file as lines for a chat reply: each unit that can be called or looked up; '' when none can."""
+    labels = dict(FIELDS)
+    lines = []
+    for unit in data.get("units", []):
+        ways = [f"{labels[key]} {str(unit.get(key, '')).strip()}" for key in ("phone", "website")
+                if str(unit.get(key, "")).strip()]
+        if ways:
+            lines.append(f"- {unit.get('name', '')} {' '.join(ways)}")
+    return "\n".join([f"{data.get('title', 'ติดต่อเจ้าหน้าที่')}ได้ที่", *lines]) if lines else ""
+
+
 def load(path: Path) -> bytes | None:
     """The page as bytes; None when there is no readable file."""
     try:
