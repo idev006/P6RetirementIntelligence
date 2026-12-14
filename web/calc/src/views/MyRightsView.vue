@@ -20,7 +20,7 @@ const WHO = [
   { value: 'family', label: 'ครอบครัวผู้เสียชีวิต' },
 ]
 const FIELDS = {
-  years: { key: 'years', label: 'รับราชการกี่ปี', unit: 'ปี', help: 'นับถึงวันเกษียณ เช่น 32' },
+  years: { key: 'years', label: 'รับราชการกี่ปี', unit: 'ปี', help: 'นับถึงวันเกษียณ มีเศษใส่ทศนิยมได้ เช่น 32 ปี 6 เดือน ใส่ 32.5' },
   last_salary: { key: 'last_salary', label: 'เงินเดือนเดือนสุดท้าย', unit: 'บาท', help: 'ประมาณเงินเดือนตอนเกษียณ' },
   average_salary: { key: 'average_salary', label: 'เงินเดือนเฉลี่ย 5 ปีสุดท้าย', unit: 'บาท', help: 'เฉลี่ยเงินเดือน 60 เดือนสุดท้าย' },
   monthly_pension: { key: 'monthly_pension', label: 'บำนาญเดือนละ', unit: 'บาท', help: 'ยอดบำนาญที่ได้รับต่อเดือน' },

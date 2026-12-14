@@ -10,7 +10,7 @@ Which rights go with which choice is data (the "rights" list of the rule), so an
 from __future__ import annotations
 
 from collections.abc import Mapping
-from decimal import Decimal
+from decimal import ROUND_FLOOR, Decimal
 
 from . import death_lumpsum, heir_shares, living_lumpsum, pension_gpf
 from .common import Calculation, InvalidInput, NoRuleForCase, baht, count, number, positive
@@ -86,14 +86,25 @@ def _working(data: Mapping[str, str], values: Mapping[str, object]) -> Calculati
     member = str(data.get("member", ""))
     if member not in ("yes", "no"):
         raise InvalidInput("ยังไม่ได้เลือกว่าเป็นสมาชิก กบข. หรือไม่")
-    years = positive(data, "years", "เวลาราชการ")
+    served = positive(data, "years", "เวลาราชการ")
     last = positive(data, "last_salary", "เงินเดือนเดือนสุดท้าย")
-    if years < Decimal(str(values["min_years_for_gratuity"])):
+    # Half a year or more counts as a year towards the right, for both groups. For the money a member's
+    # fraction counts as it is (GPF Act s.66); a non-member is paid on whole years (Act of 1951 s.29).
+    counting, clock = values["counting"][member], values["CAL-01"]
+    half = Decimal(clock["half_year_months"]) / Decimal(clock["months_per_year"])
+    whole = served.to_integral_value(rounding=ROUND_FLOOR)
+    for_right = whole + (1 if served - whole >= half else 0)
+    if for_right < Decimal(str(values["min_years_for_gratuity"])):
         raise NoRuleForCase("เวลาราชการยังไม่ครบ 1 ปี ยังไม่มีสิทธิรับบำเหน็จหรือบำนาญ")
+    years = for_right if counting["whole_years_for_amount"] else served
+    steps = []
+    if for_right != served:
+        use = "ทั้งเพื่อให้เกิดสิทธิและเพื่อคิดเงิน" if counting["whole_years_for_amount"] else "เพื่อให้เกิดสิทธิ ส่วนการคิดเงินนับเศษของปีด้วย"
+        steps.append(f"เวลาราชการ {served} ปี นับเป็น {for_right} ปี{use} ({counting['reference']})")
     gratuity = last * years
-    steps = [f"บำเหน็จ: เงินเดือนเดือนสุดท้าย {baht(last)} × {years} ปี = {baht(gratuity)} บาท"]
+    steps.append(f"บำเหน็จ: เงินเดือนเดือนสุดท้าย {baht(last)} × {years} ปี = {baht(gratuity)} บาท")
     result = {"gratuity": gratuity}
-    eligible = years >= Decimal(str(values["min_years_for_pension"]))
+    eligible = for_right >= Decimal(str(values["min_years_for_pension"]))
     # A member who does not know the 60-month average still sees the rest. The last salary is never put in its place.
     unknown = eligible and member == "yes" and str(data.get("average_unknown", "")) == "1"
     if eligible and not unknown:

@@ -21,7 +21,7 @@ watch(parts, () => emit('update:modelValue', isoFromThai(parts.day, parts.month,
 
 <template>
   <fieldset class="min-w-0">
-    <legend class="font-semibold">{{ field.label }}</legend>
+    <legend class="font-semibold">{{ field.label }}<span v-if="field.optional" class="ml-2 text-sm font-normal text-neutral/50">ไม่บังคับ</span></legend>
     <div class="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1.2fr)] gap-2">
       <select v-model="parts.day" class="select select-bordered h-14 w-full min-w-0 pl-3 pr-7 text-base" :aria-label="`${field.label} วันที่`">
         <option value="" disabled>วัน</option>

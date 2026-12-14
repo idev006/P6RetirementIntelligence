@@ -69,4 +69,6 @@ def test_a_member_without_the_average_still_sees_the_gratuity():
 
 
 def test_under_a_year_there_is_nothing_to_show():
-    assert ask(member="no", years="0.5", last_salary=30000).code == "no_rule_for_case"
+    assert ask(member="no", years="0.4", last_salary=30000).code == "no_rule_for_case"
+    # Half a year counts as a year towards the right (GPF Act s.66, Act of 1951 s.29), as the chat already answers.
+    assert amounts(ask(member="no", years="0.5", last_salary=30000)) == {"gratuity": 30000}
