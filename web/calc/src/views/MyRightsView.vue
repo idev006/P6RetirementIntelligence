@@ -1,11 +1,12 @@
 <script setup>
 // "สิทธิของฉัน": what one gets, how much and what to do, for someone still serving, a pensioner, or a family.
-// Design: docs/design/RIGHTS_OVERVIEW_UX.md. All figures come from the server (CAL-07).
+// Design: docs/design/RIGHTS_OVERVIEW_UX.md and CALCULATOR_V2.md section 5. All figures come from the server (CAL-07).
 import { computed, inject, nextTick, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useCalculators } from '../stores/calculators.js'
 import NumberField from '../components/fields/NumberField.vue'
 import HowTo from '../components/HowTo.vue'
+import LeavingStep from '../components/LeavingStep.vue'
 
 // Whole baht: this page is for seeing the picture, and long figures break on a phone.
 const money = (value) => Number(value || 0).toLocaleString('th-TH', { maximumFractionDigits: 0 })
@@ -20,7 +21,6 @@ const WHO = [
   { value: 'family', label: 'ครอบครัวผู้เสียชีวิต' },
 ]
 const FIELDS = {
-  years: { key: 'years', label: 'รับราชการกี่ปี', unit: 'ปี', help: 'นับถึงวันเกษียณ มีเศษใส่ทศนิยมได้ เช่น 32 ปี 6 เดือน ใส่ 32.5' },
   last_salary: { key: 'last_salary', label: 'เงินเดือนเดือนสุดท้าย', unit: 'บาท', help: 'ประมาณเงินเดือนตอนเกษียณ' },
   average_salary: { key: 'average_salary', label: 'เงินเดือนเฉลี่ย 5 ปีสุดท้าย', unit: 'บาท', help: 'เฉลี่ยเงินเดือน 60 เดือนสุดท้าย' },
   monthly_pension: { key: 'monthly_pension', label: 'บำนาญเดือนละ', unit: 'บาท', help: 'ยอดบำนาญที่ได้รับต่อเดือน' },
@@ -34,7 +34,18 @@ const FIELDS = {
 const who = ref('working')
 const member = ref('')
 const averageUnknown = ref(false)
+const helping = ref(false) // "ช่วยคิด": five yearly salaries in place of the average
+const byYears = ref(false) // the length of service typed as years, in place of the two dates
+const plan = ref(null) // the day of leaving and the time served, as the server derived them from the dates
+const leavingStep = ref(null)
 const inputs = ref({})
+const YEARLY = [1, 2, 3, 4, 5].map((n) => ({
+  key: `salary_${n}`, unit: 'บาท', label: `เงินเดือนปีที่ ${n}${n === 1 ? ' (เก่าที่สุด)' : n === 5 ? ' (ปีสุดท้าย)' : ''}`,
+}))
+
+// A person appointed after the fund began is a member by law: the server says so, the page does not ask.
+const memberNow = computed(() => (who.value === 'working' && !byYears.value && plan.value?.member_by_law ? 'yes' : member.value))
+const needsAverage = computed(() => memberNow.value === 'yes' && !averageUnknown.value)
 const reply = ref(null)
 const problem = ref('')
 const shared = ref('')
@@ -44,22 +55,43 @@ const resultBox = ref(null)
 const shown = computed(() => {
   if (who.value === 'retired') return ['monthly_pension', 'age', 'living_received']
   if (who.value === 'family') return ['monthly_pension', 'living_received', 'children', 'spouse', 'parents']
-  return member.value === 'yes' && !averageUnknown.value ? ['years', 'last_salary', 'average_salary'] : ['years', 'last_salary']
+  return needsAverage.value && !helping.value ? ['last_salary', 'average_salary'] : ['last_salary']
 })
-const REQUIRED = ['years', 'last_salary', 'average_salary', 'monthly_pension', 'age']
+const REQUIRED = ['last_salary', 'average_salary', 'monthly_pension', 'age']
 
-watch([who, member, averageUnknown, inputs], () => { reply.value = null; problem.value = ''; shared.value = '' }, { deep: true })
+watch([who, member, averageUnknown, helping, byYears, inputs], () => { reply.value = null; problem.value = ''; shared.value = '' }, { deep: true })
+
+// What is still missing for someone still serving, in the words shown to them; '' when nothing is.
+function missingForWorking() {
+  if (!['yes', 'no'].includes(memberNow.value)) return 'กรุณาเลือกว่าเป็นสมาชิก กบข. หรือไม่'
+  if (byYears.value) return inputs.value.years ? '' : 'กรุณากรอกรับราชการกี่ปี'
+  if (!inputs.value.birth) return 'กรุณากรอกวันเกิดให้ครบ วัน เดือน และปี พ.ศ.'
+  if (!inputs.value.start) return 'กรุณากรอกวันบรรจุให้ครบ วัน เดือน และปี พ.ศ.'
+  return ''
+}
 
 async function show() {
-  if (who.value === 'working' && !['yes', 'no'].includes(member.value)) { problem.value = 'กรุณาเลือกว่าเป็นสมาชิก กบข. หรือไม่'; return }
+  if (who.value === 'working') {
+    if (!byYears.value && !plan.value && inputs.value.birth && inputs.value.start) await leavingStep.value?.preview()
+    const lacking = missingForWorking()
+    if (lacking) { problem.value = lacking; return }
+  }
   const missing = shown.value.find((key) => REQUIRED.includes(key) && !inputs.value[key])
   if (missing) { problem.value = `กรุณากรอก${FIELDS[missing].label}`; return }
+  const yearly = who.value === 'working' && needsAverage.value && helping.value
+  if (yearly && YEARLY.some((field) => !inputs.value[field.key])) { problem.value = 'กรุณาใส่เงินเดือนให้ครบทั้ง 5 ปี'; return }
   busy.value = true
   try {
     const filled = Object.fromEntries(shown.value.filter((key) => inputs.value[key]).map((key) => [key, inputs.value[key]]))
     if (who.value === 'working') {
-      filled.member = member.value
-      if (member.value === 'yes' && averageUnknown.value) filled.average_unknown = '1'
+      filled.member = memberNow.value
+      if (byYears.value) filled.years = inputs.value.years
+      else {
+        Object.assign(filled, { birth: inputs.value.birth, start: inputs.value.start })
+        if (inputs.value.leave_year) filled.leave_year = inputs.value.leave_year
+      }
+      if (memberNow.value === 'yes' && averageUnknown.value) filled.average_unknown = '1'
+      if (yearly) for (const field of YEARLY) filled[field.key] = inputs.value[field.key]
     } else {
       filled.status = who.value
     }
@@ -85,6 +117,11 @@ const eligible = computed(() => Boolean(extra.value.eligible))
 const unknown = computed(() => Boolean(extra.value.pension_unknown))
 const hasPension = computed(() => eligible.value && !unknown.value)
 const rights = computed(() => extra.value.rights || [])
+const leaving = computed(() => extra.value.leaving || null)
+const served = computed(() => {
+  const s = leaving.value?.service
+  return s ? `${s.years} ปี ${s.months} เดือน${s.days ? ` ${s.days} วัน` : ''}` : ''
+})
 
 // The pension choice, in the order life happens.
 const timeline = computed(() => {
@@ -105,6 +142,7 @@ const summary = computed(() => {
   const x = r.value
   const lines = ['สรุปสิทธิ (ประมาณการ ยังไม่ผ่านการรับรอง)']
   if (view.value === 'working') {
+    if (leaving.value) lines.push(`${leaving.value.computed ? 'เกษียณ' : 'ออกจากราชการ'} ${leaving.value.text} อายุราชการ ${served.value}`)
     if (hasPension.value) lines.push(`บำนาญเดือนละ ${money(x.pension)} บาท หรือ`)
     lines.push(`บำเหน็จครั้งเดียว ${money(x.gratuity)} บาท`)
     if (hasPension.value) lines.push(`ถ้าเลือกบำนาญแล้วเสียชีวิต ครอบครัวได้ ${money(x.death)} ถึง ${money(x.death_no_living)} บาท`)
@@ -151,26 +189,50 @@ async function share() {
         </div>
       </fieldset>
 
-      <fieldset v-if="who === 'working'">
-        <legend class="mb-2 font-bold">ท่านเป็นสมาชิก กบข. หรือไม่</legend>
-        <div class="grid grid-cols-3 gap-2">
-          <button
-            v-for="choice in [{ value: 'yes', label: 'เป็นสมาชิก' }, { value: 'no', label: 'ไม่เป็น' }, { value: 'unsure', label: 'ไม่แน่ใจ' }]"
-            :key="choice.value" type="button" :data-member="choice.value" :aria-pressed="member === choice.value"
-            class="btn h-14 px-1 text-lg" :class="member === choice.value ? 'btn-primary' : 'btn-outline'"
-            @click="member = choice.value"
-          >{{ choice.label }}</button>
-        </div>
-        <p v-if="member === 'unsure'" class="mt-2 rounded-btn bg-base-200 p-3">
-          ดูได้จากแอป กบข. (ถ้าเข้าใช้ได้แปลว่าเป็นสมาชิก) หรือถามฝ่ายการเงินต้นสังกัด
+      <LeavingStep
+        v-if="who === 'working'" ref="leavingStep" v-model:birth="inputs.birth" v-model:start="inputs.start"
+        v-model:leave-year="inputs.leave_year" v-model:years="inputs.years" v-model:by-years="byYears" v-model:plan="plan"
+      />
+
+      <fieldset v-if="who === 'working'" class="min-w-0">
+        <legend class="mb-2 font-bold">② สมาชิก กบข. และเงินเดือน</legend>
+        <p v-if="!byYears && plan?.member_by_law" class="rounded-btn bg-base-200 p-3" data-testid="member-by-law">
+          ท่านบรรจุหลังมี กบข. แล้ว จึงเป็นสมาชิก กบข. โดยกฎหมาย ระบบเลือกให้แล้ว
         </p>
+        <template v-else>
+          <p class="mb-2">ท่านเป็นสมาชิก กบข. หรือไม่</p>
+          <div class="grid grid-cols-3 gap-2">
+            <button
+              v-for="choice in [{ value: 'yes', label: 'เป็นสมาชิก' }, { value: 'no', label: 'ไม่เป็น' }, { value: 'unsure', label: 'ไม่แน่ใจ' }]"
+              :key="choice.value" type="button" :data-member="choice.value" :aria-pressed="member === choice.value"
+              class="btn h-auto min-h-14 whitespace-normal px-1 text-lg leading-snug" :class="member === choice.value ? 'btn-primary' : 'btn-outline'"
+              @click="member = choice.value"
+            >{{ choice.label }}</button>
+          </div>
+          <p v-if="member === 'unsure'" class="mt-2 rounded-btn bg-base-200 p-3">
+            ดูได้จากแอป กบข. (ถ้าเข้าใช้ได้แปลว่าเป็นสมาชิก) หรือถามฝ่ายการเงินต้นสังกัด
+          </p>
+        </template>
       </fieldset>
 
       <NumberField v-for="key in shown" :key="`${who}-${key}`" v-model="inputs[key]" :field="FIELDS[key]" />
-      <label v-if="who === 'working' && member === 'yes'" class="flex min-h-12 cursor-pointer items-center gap-3">
-        <input v-model="averageUnknown" type="checkbox" class="checkbox checkbox-primary" data-testid="average-unknown">
-        <span>ยังไม่รู้เงินเดือนเฉลี่ย (ขอดูอย่างอื่นก่อน)</span>
-      </label>
+      <template v-if="who === 'working' && memberNow === 'yes'">
+        <div v-if="needsAverage" class="space-y-4">
+          <template v-if="helping">
+            <p class="rounded-btn bg-base-200 p-3">
+              ใส่เงินเดือนของ 5 ปีสุดท้าย ปีละช่อง ระบบเฉลี่ยให้ (เป็นค่าประมาณ)
+            </p>
+            <NumberField v-for="field in YEARLY" :key="field.key" v-model="inputs[field.key]" :field="field" />
+          </template>
+          <button type="button" class="btn btn-outline h-auto min-h-14 w-full whitespace-normal text-lg" data-testid="help-average" @click="helping = !helping">
+            {{ helping ? 'รู้เงินเดือนเฉลี่ยแล้ว ใส่เอง' : 'ไม่ทราบเงินเดือนเฉลี่ย กด "ช่วยคิด"' }}
+          </button>
+        </div>
+        <label class="flex min-h-12 cursor-pointer items-center gap-3">
+          <input v-model="averageUnknown" type="checkbox" class="checkbox checkbox-primary" data-testid="average-unknown">
+          <span>ยังไม่รู้เงินเดือนเฉลี่ย (ขอดูอย่างอื่นก่อน)</span>
+        </label>
+      </template>
 
       <p v-if="problem" role="alert" class="rounded-btn bg-error/10 px-4 py-3 font-semibold text-error">{{ problem }}</p>
       <button type="submit" class="btn btn-primary h-14 w-full text-xl" :disabled="busy || !rule?.open">
@@ -183,6 +245,14 @@ async function share() {
 
       <!-- still serving -->
       <template v-if="view === 'working'">
+        <section v-if="leaving || extra.average_estimated" class="rounded-box bg-base-100 p-4 shadow-sm" data-testid="leaving">
+          <template v-if="leaving">
+          <p>{{ leaving.computed ? 'เกษียณ' : 'ออกจากราชการ (ปีที่ท่านเลือก)' }} <strong class="whitespace-nowrap text-xl">{{ leaving.text }}</strong> อายุ {{ leaving.age }} ปี</p>
+          <p>อายุราชการ <strong class="whitespace-nowrap">{{ served }}</strong></p>
+          <p class="text-base">ใช้คิดเงิน {{ extra.years_for_amount }} ปี · ใช้ตัดสินสิทธิ {{ extra.years_for_right }} ปี</p>
+          </template>
+          <p v-if="extra.average_estimated" class="text-base">เงินเดือนเฉลี่ยที่ใช้ (ค่าประมาณ) {{ money(extra.average_salary) }} บาท</p>
+        </section>
         <section class="space-y-2">
           <h2 class="text-xl font-bold text-primary">{{ eligible ? 'เกษียณแล้ว เลือกได้ทางเดียว' : 'ท่านได้บำเหน็จ' }}</h2>
           <template v-if="eligible">

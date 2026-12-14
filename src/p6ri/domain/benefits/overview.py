@@ -1,6 +1,9 @@
 """CAL-07: everything one person gets, for three kinds of reader (input "status").
 
-working (the default): retiring at 60, side by side for the two choices, pension or gratuity.
+working (the default): retiring at 60, side by side for the two choices, pension or gratuity. The time served is
+either `years`, or worked out from `birth` and `start` (ISO dates) up to retirement, or up to 30 September of
+`leave_year` (Buddhist era) when given: see leaving.py. With `preview` = 1 only that derivation is returned.
+A member may give `salary_1`..`salary_5` (one a year, the latest last) in place of `average_salary`.
 retired: what a pensioner still has coming. family: what the family gets when a pensioner dies.
 
 The formulas of the other rules are used, not copied: `values` carries their figures under their codes.
@@ -12,12 +15,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from decimal import ROUND_FLOOR, Decimal
 
-from . import death_lumpsum, heir_shares, living_lumpsum, pension_gpf
-from .common import Calculation, InvalidInput, NoRuleForCase, baht, count, number, positive
+from . import death_lumpsum, heir_shares, leaving, living_lumpsum, pension_gpf
+from .common import Calculation, InvalidInput, NoRuleForCase, baht, count, number, positive, years_text
 
 NOTES = ("คิดกรณีเกษียณเมื่ออายุครบ 60 ปี",
          "ยังไม่รวมเงินช่วยค่าครองชีพ (ช.ค.บ.) ภาษี และเวลาราชการทวีคูณที่ยังไม่ได้ใส่ในเวลาราชการ")
 MEMBER_NOTE = "เงินในบัญชี กบข. ของแต่ละคนไม่เท่ากัน ดูยอดจริงจาก กบข."
+ESTIMATE_NOTE = "เงินเดือนเฉลี่ย 60 เดือนเป็นค่าประมาณจากเงินเดือนปีละค่าเดียวที่ท่านใส่ ค่าจริงขอได้ที่ฝ่ายการเงินต้นสังกัด"
 
 
 def calculate(data: Mapping[str, str], values: Mapping[str, object]) -> Calculation:
@@ -28,7 +32,32 @@ def calculate(data: Mapping[str, str], values: Mapping[str, object]) -> Calculat
         return _family(data, values)
     if status != "working":
         raise InvalidInput("ยังไม่ได้เลือกว่าท่านเป็นใคร")
+    if str(data.get("preview", "")) == "1":
+        return _preview(data, values)
     return _working(data, values)
+
+
+def _preview(data: Mapping[str, str], values: Mapping[str, object]) -> Calculation:
+    """The day of leaving and the time served, before the salaries are known."""
+    left = leaving.derive(data, values)
+    result = {key: left.result[key] for key in ("years", "months", "days")} | {"age": Decimal(left.extra["age"])}
+    return Calculation(result, left.steps, left.notes,
+                       extra={"status": "working", "leaving": dict(left.extra), "member_by_law": left.member_by_law})
+
+
+def _average(data: Mapping[str, str], values: Mapping[str, object]) -> tuple[Decimal, list[str]]:
+    """The 60-month average as given, or estimated from one salary for each of the last years."""
+    yearly = [f"salary_{n}" for n in range(1, int(values["average_helper_years"]) + 1)]
+    filled = [key for key in yearly if str(data.get(key, "") or "").strip()]
+    if not filled:
+        return positive(data, "average_salary", "เงินเดือนเฉลี่ย 60 เดือนสุดท้าย"), []
+    if str(data.get("average_salary", "") or "").strip():
+        raise InvalidInput(f"ใส่เงินเดือนเฉลี่ย หรือเงินเดือน {len(yearly)} ปีสุดท้าย อย่างใดอย่างหนึ่ง")
+    if len(filled) < len(yearly):
+        raise InvalidInput(f"กรุณาใส่เงินเดือนให้ครบทั้ง {len(yearly)} ปี")
+    total = sum((positive(data, key, f"เงินเดือนปีที่ {n}") for n, key in enumerate(yearly, 1)), Decimal(0))
+    average = total / len(yearly)
+    return average, [f"เงินเดือนเฉลี่ย (ค่าประมาณ): เงินเดือน {len(yearly)} ปีสุดท้ายรวม {baht(total)} ÷ {len(yearly)} = {baht(average)} บาท"]
 
 
 def _continuing(values: Mapping[str, object]) -> list[dict]:
@@ -83,10 +112,11 @@ def _family(data: Mapping[str, str], values: Mapping[str, object]) -> Calculatio
 
 
 def _working(data: Mapping[str, str], values: Mapping[str, object]) -> Calculation:
-    member = str(data.get("member", ""))
+    left = leaving.derive(data, values) if leaving.given(data) else None
+    member = "yes" if left and left.member_by_law else str(data.get("member", ""))
     if member not in ("yes", "no"):
         raise InvalidInput("ยังไม่ได้เลือกว่าเป็นสมาชิก กบข. หรือไม่")
-    served = positive(data, "years", "เวลาราชการ")
+    served = left.served if left else positive(data, "years", "เวลาราชการ")
     last = positive(data, "last_salary", "เงินเดือนเดือนสุดท้าย")
     # Half a year or more counts as a year towards the right, for both groups. For the money a member's
     # fraction counts as it is (GPF Act s.66); a non-member is paid on whole years (Act of 1951 s.29).
@@ -97,25 +127,27 @@ def _working(data: Mapping[str, str], values: Mapping[str, object]) -> Calculati
     if for_right < Decimal(str(values["min_years_for_gratuity"])):
         raise NoRuleForCase("เวลาราชการยังไม่ครบ 1 ปี ยังไม่มีสิทธิรับบำเหน็จหรือบำนาญ")
     years = for_right if counting["whole_years_for_amount"] else served
-    steps = []
+    steps = list(left.steps) if left else []
     if for_right != served:
         use = "ทั้งเพื่อให้เกิดสิทธิและเพื่อคิดเงิน" if counting["whole_years_for_amount"] else "เพื่อให้เกิดสิทธิ ส่วนการคิดเงินนับเศษของปีด้วย"
-        steps.append(f"เวลาราชการ {served} ปี นับเป็น {for_right} ปี{use} ({counting['reference']})")
+        steps.append(f"เวลาราชการ {years_text(served)} ปี นับเป็น {for_right} ปี{use} ({counting['reference']})")
     gratuity = last * years
-    steps.append(f"บำเหน็จ: เงินเดือนเดือนสุดท้าย {baht(last)} × {years} ปี = {baht(gratuity)} บาท")
+    steps.append(f"บำเหน็จ: เงินเดือนเดือนสุดท้าย {baht(last)} × {years_text(years)} ปี = {baht(gratuity)} บาท")
     result = {"gratuity": gratuity}
     eligible = for_right >= Decimal(str(values["min_years_for_pension"]))
     # A member who does not know the 60-month average still sees the rest. The last salary is never put in its place.
     unknown = eligible and member == "yes" and str(data.get("average_unknown", "")) == "1"
+    average, estimated = None, []
     if eligible and not unknown:
         if member == "yes":
-            pension = pension_gpf.calculate(data, values["CAL-03"]).result["amount"]
-            steps.append(f"บำนาญ: เงินเดือนเฉลี่ย 60 เดือน × {years} ปี ÷ {values['CAL-03']['divisor']} "
-                         f"(มีเพดาน) = เดือนละ {baht(pension)} บาท")
+            average, estimated = _average(data, values)
+            figured = pension_gpf.calculate({"average_salary": f"{average:f}", "years": f"{years:f}"}, values["CAL-03"])
+            pension = figured.result["amount"]
+            steps += [*estimated, *(f"บำนาญ: {step}" for step in figured.steps)]
         else:
             divisor = Decimal(str(values["non_member_divisor"]))
             pension = last * years / divisor
-            steps.append(f"บำนาญ: เงินเดือนเดือนสุดท้าย {baht(last)} × {years} ปี ÷ {divisor} = เดือนละ {baht(pension)} บาท")
+            steps.append(f"บำนาญ: เงินเดือนเดือนสุดท้าย {baht(last)} × {years_text(years)} ปี ÷ {divisor} = เดือนละ {baht(pension)} บาท")
 
         def living(age: int) -> Decimal:  # the most that may have been received by this age
             asked = {"monthly_pension": str(pension), "age": str(age)}
@@ -129,7 +161,17 @@ def _working(data: Mapping[str, str], values: Mapping[str, object]) -> Calculati
     rights = [{"label": r["label"], "pension": eligible, "gratuity": bool(r["with_gratuity"]), "reference": r["reference"]}
               for r in values["rights"] if member == "yes" or not r.get("members_only")]
     notes = NOTES + ((MEMBER_NOTE,) if member == "yes" else ())
+    if left:  # a chosen year is not retirement at 60, and says so in its own note
+        notes = (*left.notes, *(notes if left.computed else notes[1:]))
+    if estimated:
+        notes = (ESTIMATE_NOTE, *notes)
     if not eligible:
         notes = (f"เวลาราชการไม่ถึง {values['min_years_for_pension']} ปี ได้บำเหน็จเท่านั้น ไม่มีสิทธิบำนาญ", *notes)
-    return Calculation(result, tuple(steps), notes, extra={
-        "status": "working", "member": member, "eligible": eligible, "pension_unknown": unknown, "rights": rights})
+    extra = {"status": "working", "member": member, "eligible": eligible, "pension_unknown": unknown, "rights": rights,
+             "years_for_amount": years_text(years), "years_for_right": years_text(for_right),
+             "member_by_law": bool(left and left.member_by_law), "average_estimated": bool(estimated)}
+    if average is not None:
+        extra["average_salary"] = f"{average:f}"
+    if left:
+        extra["leaving"] = dict(left.extra)
+    return Calculation(result, tuple(steps), notes, extra=extra)

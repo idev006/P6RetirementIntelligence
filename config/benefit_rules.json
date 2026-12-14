@@ -116,6 +116,20 @@
       "non_member_divisor": "50",
       "special_aid_months": "3",
       "min_years_for_gratuity": 1,
+      "retirement": {
+       "age": 60,
+       "fiscal_year_end_month": 9,
+       "fiscal_year_end_day": 30,
+       "reference": "พ.ร.บ.บำเหน็จบำนาญข้าราชการ พ.ศ. 2494 มาตรา 19",
+       "_comment_oldest": "oldest_age_on_leaving is not a figure of any law: it only refuses a mistyped year of leaving.",
+       "oldest_age_on_leaving": 70
+      },
+      "gpf_member_by_law": {
+       "_comment": "UNCONFIRMED (docs/design/CALCULATOR_V2.md, expert question 4): the day from which a newly appointed person is a member by law. The project's library only says '180 days after the Act came into force'. Set from_unconfirmed to null to switch the automatic choice off.",
+       "from_unconfirmed": "1997-03-27",
+       "reference": "พ.ร.บ.กบข. มาตรา 35"
+      },
+      "average_helper_years": 5,
       "counting": {
        "yes": {"whole_years_for_amount": false, "reference": "พ.ร.บ.กบข. มาตรา 66"},
        "no": {"whole_years_for_amount": true, "reference": "พ.ร.บ.บำเหน็จบำนาญข้าราชการ พ.ศ. 2494 มาตรา 29"}

@@ -13,7 +13,7 @@ async function start(path, { open = true, reply } = {}) {
   const sent = []
   const api = {
     calculators: async (code) => ({ rules: rules(open && Boolean(code)), trial: open && Boolean(code) }),
-    compute: async (rule, inputs, code) => { sent.push({ rule, inputs, code }); return reply },
+    compute: async (rule, inputs, code) => { sent.push({ rule, inputs, code }); return typeof reply === 'function' ? reply(inputs) : reply },
   }
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -83,6 +83,7 @@ test('my rights: the home page leads there, and the two choices are shown side b
   await wrapper.find('form').trigger('submit')
   expect(wrapper.text()).toContain('กรุณาเลือกว่าเป็นสมาชิก')
   await wrapper.find('[data-member="yes"]').trigger('click')
+  await wrapper.find('[data-testid="by-years"]').trigger('click') // the old way in: the length of service as years
   await wrapper.find('input[name="years"]').setValue('32')
   await wrapper.find('input[name="last_salary"]').setValue('47000')
   await wrapper.find('input[name="average_salary"]').setValue('45000')
@@ -126,6 +127,7 @@ test('my rights: without the salary average the rest is still shown, never a mad
   await wrapper.find('[data-member="yes"]').trigger('click')
   await wrapper.find('[data-testid="average-unknown"]').setValue(true)
   expect(wrapper.find('input[name="average_salary"]').exists()).toBe(false)
+  await wrapper.find('[data-testid="by-years"]').trigger('click')
   await wrapper.find('input[name="years"]').setValue('32')
   await wrapper.find('input[name="last_salary"]').setValue('47000')
   await wrapper.find('form').trigger('submit')
@@ -133,6 +135,106 @@ test('my rights: without the salary average the rest is still shown, never a mad
   expect(sent[0].inputs).toEqual({ member: 'yes', years: '32', last_salary: '47000', average_unknown: '1' })
   expect(wrapper.find('[data-testid="choice-pension"]').text()).toContain('ยังคำนวณไม่ได้')
   expect(wrapper.text()).toContain('1,504,000')
+})
+
+// Phase 2 of docs/design/CALCULATOR_V2.md: the dates go to the server, and what it derives is shown as it is.
+const LEAVING = {
+  date: '2028-09-30', text: '30 ก.ย. 2571', year: 2571, computed: true, retirement_date: '2028-09-30',
+  retirement_text: '30 ก.ย. 2571', age: 60, service: { years: 38, months: 5, days: 0 },
+}
+const derived = (leaving = LEAVING, byLaw = false) => (inputs) => (inputs.preview
+  ? { code: 'calculated', result: {}, steps: [], notes: [], extra: { status: 'working', leaving, member_by_law: byLaw } }
+  : { code: 'calculated', warning: '', disclaimer: '', steps: [], notes: [], result: { gratuity: '1805583.33', pension: '31500' },
+      extra: { status: 'working', eligible: true, rights: [], leaving, years_for_amount: '38.4167', years_for_right: '38', average_estimated: true, average_salary: '45000' } })
+
+async function fillDate(wrapper, label, [day, month, year]) {
+  await wrapper.find(`select[aria-label="${label} วันที่"]`).setValue(day)
+  await wrapper.find(`select[aria-label="${label} เดือน"]`).setValue(month)
+  await wrapper.find(`input[aria-label="${label} ปี พ.ศ."]`).setValue(year)
+  await flushPromises()
+}
+
+test('my rights: from two dates the server gives the retirement day, and five salaries stand in for the average', async () => {
+  const { wrapper, sent } = await start('/me?team=abc', { reply: derived() })
+  expect(wrapper.find('input[name="years"]').exists()).toBe(false)
+  await fillDate(wrapper, 'วันเกิด', ['15', '5', '2511'])
+  expect(sent).toHaveLength(0) // nothing is asked until both dates are complete
+  await fillDate(wrapper, 'วันบรรจุเข้ารับราชการ', ['1', '5', '2533'])
+  expect(sent).toEqual([{ rule: 'CAL-07', inputs: { birth: '1968-05-15', start: '1990-05-01', preview: '1' }, code: 'abc' }])
+  const plan = wrapper.find('[data-testid="plan"]').text()
+  for (const words of ['ระบบคิดว่าท่านเกษียณ', '30 ก.ย. 2571', 'อายุวันออก 60 ปี', '38 ปี 5 เดือน']) expect(plan).toContain(words)
+  await wrapper.find('[data-member="yes"]').trigger('click')
+  await wrapper.find('input[name="last_salary"]').setValue('47000')
+  await wrapper.find('[data-testid="help-average"]').trigger('click')
+  expect(wrapper.find('input[name="average_salary"]').exists()).toBe(false)
+  await wrapper.find('input[name="salary_1"]').setValue('43000')
+  await wrapper.find('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.text()).toContain('กรุณาใส่เงินเดือนให้ครบทั้ง 5 ปี')
+  for (const n of [2, 3, 4, 5]) await wrapper.find(`input[name="salary_${n}"]`).setValue(String(42000 + n * 1000))
+  await wrapper.find('form').trigger('submit')
+  await flushPromises()
+  expect(sent.at(-1).inputs).toEqual({
+    member: 'yes', birth: '1968-05-15', start: '1990-05-01', last_salary: '47000',
+    salary_1: '43000', salary_2: '44000', salary_3: '45000', salary_4: '46000', salary_5: '47000',
+  })
+  const result = wrapper.find('[data-testid="leaving"]').text()
+  for (const words of ['เกษียณ', '30 ก.ย. 2571', '38 ปี 5 เดือน', '38.4167', 'ค่าประมาณ', '45,000']) expect(result).toContain(words)
+  expect(wrapper.text()).toContain('31,500')
+})
+
+test('my rights: the year of leaving can be changed, and the server says what that gives', async () => {
+  const early = { ...LEAVING, date: '2026-09-30', text: '30 ก.ย. 2569', year: 2569, computed: false, age: 58, service: { years: 36, months: 5, days: 0 } }
+  const { wrapper, sent } = await start('/me?team=abc', { reply: (inputs) => derived(inputs.leave_year ? early : LEAVING)(inputs) })
+  await fillDate(wrapper, 'วันเกิด', ['15', '5', '2511'])
+  await fillDate(wrapper, 'วันบรรจุเข้ารับราชการ', ['1', '5', '2533'])
+  expect(wrapper.find('input[name="leave_year"]').exists()).toBe(false)
+  await wrapper.find('[data-testid="change-year"]').trigger('click')
+  await wrapper.find('input[name="leave_year"]').setValue('256')
+  await flushPromises()
+  expect(sent).toHaveLength(1) // a year still being typed is not sent
+  await wrapper.find('input[name="leave_year"]').setValue('2569')
+  await flushPromises()
+  expect(sent.at(-1).inputs).toEqual({ birth: '1968-05-15', start: '1990-05-01', leave_year: '2569', preview: '1' })
+  const plan = wrapper.find('[data-testid="plan"]').text()
+  for (const words of ['คิดตามปีที่ท่านเลือกออก', '30 ก.ย. 2569', '36 ปี 5 เดือน', 'วันเกษียณตามอายุคือ 30 ก.ย. 2571']) expect(plan).toContain(words)
+  await wrapper.find('[data-member="no"]').trigger('click')
+  await wrapper.find('input[name="last_salary"]').setValue('47000')
+  await wrapper.find('form').trigger('submit')
+  await flushPromises()
+  expect(sent.at(-1).inputs).toEqual({ member: 'no', birth: '1968-05-15', start: '1990-05-01', leave_year: '2569', last_salary: '47000' })
+  await wrapper.find('[data-testid="retirement-again"]').trigger('click')
+  await flushPromises()
+  expect(sent.at(-1).inputs).toEqual({ birth: '1968-05-15', start: '1990-05-01', preview: '1' })
+  expect(wrapper.find('[data-testid="leaving"]').exists()).toBe(false) // the old result does not stay beside a new year
+})
+
+test('my rights: a person appointed after the fund began is not asked about membership', async () => {
+  const { wrapper, sent } = await start('/me?team=abc', { reply: derived(LEAVING, true) })
+  await fillDate(wrapper, 'วันเกิด', ['1', '1', '2518'])
+  await fillDate(wrapper, 'วันบรรจุเข้ารับราชการ', ['27', '3', '2540'])
+  expect(wrapper.find('[data-testid="member-by-law"]').text()).toContain('เป็นสมาชิก กบข. โดยกฎหมาย')
+  expect(wrapper.find('[data-member="no"]').exists()).toBe(false)
+  await wrapper.find('input[name="last_salary"]').setValue('40000')
+  await wrapper.find('form').trigger('submit')
+  expect(wrapper.text()).toContain('กรุณากรอกเงินเดือนเฉลี่ย') // the last salary never takes its place
+  await wrapper.find('input[name="average_salary"]').setValue('38000')
+  await wrapper.find('form').trigger('submit')
+  await flushPromises()
+  expect(sent.at(-1).inputs).toEqual({ member: 'yes', birth: '1975-01-01', start: '1997-03-27', last_salary: '40000', average_salary: '38000' })
+})
+
+test('my rights: dates the server refuses are answered in its words, and nothing is derived on the page', async () => {
+  const refuse = () => ({ code: 'invalid_input', message: 'วันเกิดต้องก่อนวันบรรจุ' })
+  const { wrapper } = await start('/me?team=abc', { reply: refuse })
+  await fillDate(wrapper, 'วันเกิด', ['1', '5', '2533'])
+  await fillDate(wrapper, 'วันบรรจุเข้ารับราชการ', ['15', '5', '2511'])
+  expect(wrapper.find('[data-testid="plan"]').exists()).toBe(false)
+  expect(wrapper.find('[data-testid="plan-problem"]').text()).toBe('วันเกิดต้องก่อนวันบรรจุ')
+  await wrapper.find('[data-member="no"]').trigger('click')
+  await wrapper.find('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.text()).toContain('กรุณากรอกเงินเดือนเดือนสุดท้าย')
 })
 
 test('a slow answer without the code never closes a page the team link has opened', async () => {

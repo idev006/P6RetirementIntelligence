@@ -52,6 +52,12 @@ def baht(amount: Decimal) -> str:
     return f"{amount.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP):,}"
 
 
+def years_text(years: Decimal) -> str:
+    """A length of service for showing: as given, but never more than four decimal places."""
+    text = f"{years:f}"
+    return f"{years:.4f}" if len(text.partition(".")[2]) > 4 else text
+
+
 def number(data: Mapping[str, str], key: str, label: str, default: str | None = None) -> Decimal:
     raw = str(data.get(key, "") or "").replace(",", "").strip()
     if not raw:

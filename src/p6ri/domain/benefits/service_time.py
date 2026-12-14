@@ -63,4 +63,5 @@ def calculate(data: Mapping[str, str], values: Mapping[str, object]) -> Calculat
     steps.append(f"เวลาราชการ {years} ปี {months} เดือน {days} วัน")
     steps.append(f"นับเพื่อคำนวณเงิน {exact:.4f} ปี · นับเพื่อให้เกิดสิทธิ {for_right} ปี")
     return Calculation({"years": Decimal(years), "months": Decimal(months), "days": Decimal(days),
-                        "years_for_amount": exact, "years_for_right": Decimal(for_right)}, tuple(steps))
+                        "years_for_amount": exact, "years_for_right": Decimal(for_right)}, tuple(steps),
+                       extra={"counted_from": counted_from.isoformat()})
