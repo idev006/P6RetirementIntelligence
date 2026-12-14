@@ -31,9 +31,7 @@ SIMPLE = r"[A-Za-z0-9][A-Za-z0-9._-]*"
 ALLOWED = re.compile(rf"data/documents/{SIMPLE}\.txt|data/audio/{SIMPLE}\.m4a")
 CODE = "src/p6ri/adapters/knowledge_db.py"  # where the server's code says which schema it needs
 REVISION = re.compile(r"^SCHEMA_REVISION\s*=\s*[\"'](\w+)[\"']", re.MULTILINE)
-UNHEARD = "LIVE (ไม่มีคนฟัง)"  # audio the bot made while answering (adapters/audio_catalog.py)
 BACKUPS_KEPT = 5
-AUDIO_COLUMNS = "key,text,voice,file,duration_ms,sha256,created,approved_by,approved_at"
 TOTALS = (("faq_items", "คำถามทั้งหมด"), ("faq_versions", "คำตอบทุกฉบับ"), ("phrasings", "วิธีถามแบบอื่น"),
           ("documents", "เอกสาร"), ("audio_assets", "ไฟล์เสียง"), ("releases", "รอบเผยแพร่"))
 
@@ -136,7 +134,7 @@ def _examine(incoming: Path, expected: str) -> None:
         raise Refused("ฐานความรู้ใน zip เสียหาย (quick_check ไม่ผ่าน)")
 
 
-def _swap(live: Path, incoming: Path, keep: Path, prepare=None) -> None:
+def _swap(live: Path, incoming: Path, keep: Path) -> None:
     """Copy the live file to `keep` byte for byte, then put `incoming` in its place in one step.
 
     A write lock is held meanwhile, so the copy is not taken in the middle of the bot's own write.
@@ -154,29 +152,11 @@ def _swap(live: Path, incoming: Path, keep: Path, prepare=None) -> None:
         if _sha(keep.read_bytes()) != _sha(live.read_bytes()):
             shutil.rmtree(keep.parent) if keep.name == "knowledge.db" else keep.unlink()
             raise Refused("สำรองฐานความรู้ไม่สำเร็จ (สำเนาไม่ตรงกับต้นฉบับ): ยังไม่ได้เปลี่ยนอะไร")
-        if prepare:
-            prepare()
         if os.name == "nt":  # Windows cannot replace a file that is open
             lock.close()
         os.replace(incoming, live)
     finally:
         lock.close()
-
-
-def _carry_audio(incoming: Path, live: Path) -> int:
-    """Keep the record of audio the server made while answering, so those files stay playable."""
-    connection = sqlite3.connect(incoming)
-    try:
-        connection.execute("ATTACH DATABASE ? AS old", (str(live),))
-        carried = connection.execute(
-            f"INSERT INTO audio_assets({AUDIO_COLUMNS}) SELECT {AUDIO_COLUMNS} FROM old.audio_assets o "
-            "WHERE o.approved_by=? AND o.key NOT IN (SELECT key FROM audio_assets) "
-            "AND o.file NOT IN (SELECT file FROM audio_assets)", (UNHEARD,)).rowcount
-        connection.commit()
-        connection.execute("DETACH DATABASE old")
-        return carried
-    finally:
-        connection.close()
 
 
 def _report(out, before: dict, after: dict) -> None:
@@ -220,12 +200,11 @@ def apply(pack_file: Path, root: Path, out=print, now=None) -> Path:
     folder = live.parent / "backups" / f"library-{_stamp(now)}"
     if folder.exists():
         raise Refused(f"มีชุดสำรอง {folder.name} อยู่แล้ว รอสักครู่แล้วลองใหม่")
-    carried: list[int] = []
     try:
         _write(incoming, files[DATABASE])
         _examine(incoming, expected)
         before = counts(live)
-        _swap(live, incoming, folder / "knowledge.db", lambda: carried.append(_carry_audio(incoming, live)))
+        _swap(live, incoming, folder / "knowledge.db")
     finally:
         incoming.unlink(missing_ok=True)
     overwritten = []
@@ -247,7 +226,7 @@ def apply(pack_file: Path, root: Path, out=print, now=None) -> Path:
     out(f"สำเร็จ: ใช้คลังความรู้ที่แพ็กเมื่อ {manifest.get('made_at')} จากโค้ด {manifest.get('source_commit')}")
     out("ก่อน -> หลัง")
     _report(out, before, after)
-    out(f"  เสียงที่บอทสร้างเองบนเซิร์ฟเวอร์ เก็บไว้ต่อ: {carried[0]} ไฟล์")
+    out("คลังถูกแทนที่ทั้งหมด: รายการเสียงที่บอทสร้างเองบนเซิร์ฟเวอร์ไม่ถูกยกมา (บอทสร้างใหม่ได้เมื่อมีคนถาม)")
     out(f"สำรองของเดิมไว้ที่ {folder.relative_to(root).as_posix()}")
     out("ประวัติแชต (data/state/) และ .env ไม่ถูกแตะ")
     out("ขั้นต่อไป: กด Reload ที่หน้า Web แล้วทดลองถามบอทหนึ่งคำถาม")

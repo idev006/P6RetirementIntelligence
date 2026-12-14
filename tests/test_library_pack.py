@@ -22,7 +22,7 @@ from p6ri.infrastructure.migrate import upgrade
 
 SECRET = "-".join(("PRETEND", "KEY", "0123456789", "NOT", "REAL"))  # made up; must never be in a pack
 HISTORY = b"pretend chat history of the server " * 40
-LIVE = applying.UNHEARD
+LIVE = "LIVE (ไม่มีคนฟัง)"  # how the bot marks audio it made while answering
 DB = "data/knowledge/knowledge.db"
 
 
@@ -149,7 +149,8 @@ def test_apply_backs_up_replaces_and_reports_and_leaves_the_history_alone(pc, se
     assert "คำถามทั้งหมด" in text and "1 -> 3" in text and "abc1234" in text and "Reload" in text and "rollback" in text
 
 
-def test_audio_the_server_made_while_answering_is_kept(pc, server):
+def test_the_library_is_replaced_whole_and_audio_the_server_made_is_not_carried_over(pc, server):
+    """The Owner's choice (2026-12-14): a plain replacement. The bot makes such a clip again when asked."""
     add_audio(server, "bbbb", b"made on the server", LIVE)
     made, _ = packing.pack(pc, commit="abc1234")
     lines: list[str] = []
@@ -157,8 +158,8 @@ def test_audio_the_server_made_while_answering_is_kept(pc, server):
     connection = sqlite3.connect(server / DB)
     rows = dict(connection.execute("SELECT key, approved_by FROM audio_assets"))
     connection.close()
-    assert rows == {"aaaa": "ผู้ฟัง", "bbbb": LIVE}
-    assert (server / "data" / "audio" / "bbbb.m4a").read_bytes() == b"made on the server"
+    assert rows == {"aaaa": "ผู้ฟัง"} and any("แทนที่ทั้งหมด" in line for line in lines)
+    assert (server / "data" / "audio" / "bbbb.m4a").read_bytes() == b"made on the server"  # files are never deleted
 
 
 def test_a_library_for_other_code_is_refused_and_nothing_changes(pc, server):
